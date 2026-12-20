@@ -2631,6 +2631,8 @@ function mightySingleAttack(item, actor) {
         ...base(item, { time: "free" }),
         targeting: { target: "the creature the Strike hits", range: "touch", area: null },
         trigger: { event: "strike-activity" },
+        // (Recheck 102: only the creature the Strike hit rolls it.)
+        lockTargets: true,
         resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [prone] }, criticalFailure: { ...none(), effects: [prone] } } }
     };
     return {

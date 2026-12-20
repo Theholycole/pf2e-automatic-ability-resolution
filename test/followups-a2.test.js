@@ -113,3 +113,79 @@ test("Blood Draw: after a proboscis hit, on that creature, 1d6 for an animal, 1d
     await live.playAbility(item, plan, fly, [man]);
     assert.equal(cards().length, 2);
 });
+
+// (Recheck 102) The victim found again; another token's or an earlier turn's hit refused; the save locked; the +8 back only after that Strike's
+// own damage; failed toggles told; a replacement or the GM's sheet switch puts it back or cancels; a failed post keeps the hit.
+test("recheck 102: Blood Draw victim swap, gone, twin, later turn, failed post; Overhand Smash lock, damage match, veto, replace, turn, cancel", async () => {
+    const goat = tokenOf("Goat2", 100, ["animal"]);
+    const man = tokenOf("Man2", 100, ["humanoid"]);
+    const draw = async (mode) => {
+        warns.length = 0; posted.length = 0;
+        const fly = tokenOf(`Fly-${mode}`, 0);
+        const twin = tokenOf(`Twin-${mode}`, 0); twin.actor = fly.actor;
+        scene.tokens = [fly, twin, goat, man];
+        game.combat = { id: "c", started: true, round: 1, turn: 0 };
+        const item = { type: "action", name: "Blood Draw", uuid: null, actor: fly.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, rules: [], description: { value: DRAW } } };
+        const plan = compileAbility(item, { actor: fly.actor });
+        const original = goat.actor;
+        await attack(fly, goat, { name: "Proboscis", type: "melee", uuid: "Item.prob2", actor: fly.actor, system: { traits: { value: [] } } }, "success");
+        if (mode === "swap") goat.actor = man.actor;
+        if (mode === "gone") scene.tokens = [fly, twin, man];
+        if (mode === "later") game.combat.round++;
+        const create = ChatMessage.create;
+        if (mode === "nullPost") ChatMessage.create = async () => null;
+        await live.playAbility(item, plan, mode === "twin" ? twin : fly, [man]);
+        ChatMessage.create = create;
+        if (mode === "nullPost") await live.playAbility(item, plan, fly, []);
+        goat.actor = original;
+        const card = cards()[0]?.flags[ID].card;
+        return { targets: card?.targets.map((row) => row.actorUuid), warn: warns.at(-1) ?? "" };
+    };
+    for (const mode of ["swap", "gone"]) assert.match((await draw(mode)).warn, /isn't there any more/, mode);
+    assert.match((await draw("twin")).warn, /not this token's/);
+    assert.match((await draw("later")).warn, /earlier turn/);
+    assert.deepEqual((await draw("nullPost")).targets, ["Actor.Goat2"]);
+
+    const smash = async (mode) => {
+        warns.length = 0; posted.length = 0;
+        const { t, toggles } = volodmyra();
+        t.actor.uuid += `.${mode}`;
+        const twin = tokenOf("VTwin", 0); twin.actor = t.actor;
+        scene.tokens = [t, twin, goat, man];
+        game.combat = { id: "c", started: true, round: 1, turn: 0 };
+        const item = smashItem(t.actor);
+        const plan = compileAbility(item, { actor: t.actor });
+        const axe = { name: "Greataxe", type: "melee", uuid: "Item.axe2", actor: t.actor, system: { traits: { value: [] } } };
+        const real = t.actor.toggleRollOption;
+        t.actor.toggleRollOption = async (...args) => (mode === (args[3] ? "vetoOn" : "vetoOff") ? null : real(...args));
+        const on = () => Boolean(t.actor.rollOptions.damage["overhand-smash"]);
+        await live.playAbility(item, plan, t, [goat]);
+        if (mode === "replace") { await live.playAbility({ ...item, name: "Other" }, { builtin: "strike-activity", strikeAssist: true, strike: "fist", gmText: "Fist" }, t, [goat]); return { on: on() }; }
+        if (mode === "cancel") { t.actor.rollOptions.damage["overhand-smash"] = false; live.toggleChanged(t.actor); }
+        if (mode === "turn") { game.combat.turn = 1; await live.togglesAtTurn(); return { on: on(), toggles }; }
+        await attack(mode === "twin" ? twin : t, goat, axe, "success");
+        const card = cards()[0];
+        let refused = null;
+        if (mode === "redirect" && card) { game.user.isSelf = true; card.getFlag = function (id, key) { return this.flags[id][key]; }; card.update = async function () { return this; }; await live.asGM(card, "targets", null, { targetUuids: [man.uuid] }).catch((error) => { refused = error.message; }); }
+        const damage = (origin, target) => live.toggleAfterDamage({ actor: t.actor, token: t, flags: { pf2e: { origin: { uuid: origin }, context: { type: "damage-roll", target: { token: target } } } } });
+        if (mode === "otherDamage") { await damage("Item.spell", man.uuid); const mid = on(); await damage(axe.uuid, goat.uuid); return { mid, on: on() }; }
+        const before = on();
+        await damage(axe.uuid, goat.uuid);
+        return { before, on: on(), card: Boolean(card), save: card?.flags[ID].card.targets.map((row) => row.name), refused, warn: warns.join(" ") };
+    };
+    const redirect = await smash("redirect");
+    assert.match(redirect.refused, /fixed/);
+    assert.deepEqual(redirect.save, ["Goat2"]);
+    assert.deepEqual(await smash("otherDamage"), { mid: true, on: false }, "a spell's damage leaves it; the greataxe's puts it back");
+    const vetoOn = await smash("vetoOn");
+    assert.match(vetoOn.warn, /couldn't be switched on/);
+    const vetoOff = await smash("vetoOff");
+    assert.deepEqual([vetoOff.on, /couldn't be switched back off/.test(vetoOff.warn)], [true, true]);
+    assert.equal((await smash("replace")).on, false);
+    assert.equal((await smash("turn")).on, false);
+    const twin = await smash("twin");
+    assert.equal(twin.card, false, "another token's Strike doesn't take it");
+    const cancel = await smash("cancel");
+    assert.deepEqual([cancel.card, cancel.on], [false, false], "switched off on the sheet: no save card");
+    game.combat = null;
+});
