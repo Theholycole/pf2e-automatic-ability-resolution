@@ -20,7 +20,7 @@ import { pickWays, strikesFor, withRow } from "../src/live/random.js";
 import { exposedAgain, pseudoAfflictionSource } from "../src/live/afflictions.js";
 import { startZone } from "./zones.js";
 import { startConjure } from "./conjure.js";
-import { trapStrikes } from "./reactions.js";
+import { markUsed, reactionAvailable, trapStrikes } from "./reactions.js";
 import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
@@ -570,7 +570,18 @@ async function rollsToChat(item, sourceToken, rolls, lines, { secret = false } =
 // A monster's or a hazard's ability as compiled (or the way a random table picked): its card, its effect, its note.
 // targets: the tokens it's aimed at, the user's own when not given (2026-10-30: the feat module's character feats, at the targets their
 // player had, which it records on the message).
-export async function playAbility(item, plan, sourceToken, targets = null) {
+export async function playAbility(item, plan, sourceToken, targets = null, { spend = false } = {}) {
+    // (Recheck 64, Perverse Prayer's Sustain from the sheet: in an encounter it's the creature's reaction — the same queue and budget as its offers;
+    // none left, nothing posted; spent only once its card is posted.)
+    if (!spend && plan?.trigger?.sustain && plan.trigger.reaction && game.combat?.started && item?.actor) {
+        return serially(`reaction:${item.actor.uuid}`, async () => {
+            if (!reactionAvailable(item.actor, item.name)) {
+                ui.notifications?.warn?.(`${item.name}: ${sourceToken?.name ?? item.actor.name} has no reaction left this round.`);
+                return;
+            }
+            return playAbility(item, plan, sourceToken, targets, { spend: true });
+        });
+    }
     // (Recheck 8: Foundry's UserTargets is a Set — one array for every check below.)
     // (Recheck 14: each creature once, however it was passed.)
     let chosenTargets = [...new Map([...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id ?? token, token])).values()];
@@ -746,7 +757,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             : taking ? tokensAround(sourceToken, taking).filter((token) => (token.document ?? token).disposition !== sourceToken.disposition && (token.actor?.itemTypes?.condition ?? []).some((condition) => condition.slug === "persistent-damage" && condition.system?.persistent?.damageType === plan.targeting.taking))
             : [...chosenTargets];
         // (Batch 119: its notes for the GM on the card — Double Breath's second area, a lingering gas.)
-        await postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens, warning: [warning, ...(plan.notes ?? [])].filter(Boolean).join(" ") || null });
+        const posted = await postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens, warning: [warning, ...(plan.notes ?? [])].filter(Boolean).join(" ") || null });
+        if (spend && posted && sourceToken) await markUsed(item.actor, sourceToken.document ?? sourceToken, item.name);
         return;
     }
     // A PF2e effect on itself, its allies or a target (Battle Cry, Fiery Rhetoric): the card applies it. Not its own
