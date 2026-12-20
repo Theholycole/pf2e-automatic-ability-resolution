@@ -1,0 +1,31 @@
+{
+ "Call to Halt": {
+  "pack": "extinction-curse-bestiary",
+  "creature": "Andera Paldreen",
+  "actions": 2,
+  "traits": [
+   "auditory",
+   "concentrate",
+   "emotion",
+   "mental"
+  ],
+  "description": "<p>Andera makes an @Check[intimidation] check and compares it to the Will DC of each creature she chooses within 30 feet. Regardless of her result, the targets are temporarily immune for 10 minutes.</p>\n<hr />\n<p><strong>Critical Success</strong> The target is @UUID[Compendium.pf2e.conditionitems.Item.6uEgoh53GbXuHpTF]{Paralyzed} for 1 minute and becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2}.</p>\n<p><strong>Success</strong> The target takes a –10-foot penalty to all its Speeds for 1 minute and becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.pvA97TXnq7wCbXp6]{Effect: Call to Halt (Success)}</p>"
+ },
+ "Distracting Drone": {
+  "pack": "pathfinder-npc-core",
+  "creature": "Street Musician",
+  "actions": 1,
+  "traits": [],
+  "description": "<p><strong>Requirements</strong> The street musician is playing their instrument</p><hr /><p><strong>Effect</strong> The street musician attempts a @Check[type:performance|against:will|options:inflicts:fascinated,inflicts:off-guard] check compared to the Will DC of an observer within 30 feet. On a success, the target is @UUID[Compendium.pf2e.conditionitems.Item.AdPVz7rbaVSRxHFg]{Fascinated} by the street musician and @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} for 1 round.</p>"
+ },
+ "Snuff": {
+  "pack": "quest-for-the-frozen-flame-bestiary",
+  "creature": "Venexus",
+  "actions": 1,
+  "traits": [
+   "arcane",
+   "water"
+  ],
+  "description": "<p>Venexus releases a wave of sleet, which douses open flames within 30 feet. All non-magical fire is automatically extinguished. All creatures in the area suffering from persistent fire damage immediately attempt a @Check[flat|dc:10] to end the persistent damage. If Snuff overlaps with an ongoing fire effect, Snuff attempts to counteract the fire effect.</p>"
+ }
+}

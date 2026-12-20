@@ -11082,10 +11082,40 @@ function rewordedSave(item, actor = null) {
 function skillAgainstAll(item, actor) {
     const html = String(item.system?.description?.value ?? "");
     const match = /@Check\[(acrobatics|athletics|deception|intimidation|stealth|thievery)\]( check)? and compares the result to the (Fortitude|Reflex|Will) DC of (?:all creatures|each creature) in its space\.( This counts as two attacks for (?:the [\w' -]+?['’]s|its) multiple attack penalty\.)?/i.exec(html);
-    if (!match) return null;
+    if (!match) return chosenAgainstEach(item, actor) ?? typedAgainstOne(item, actor);
     const plan = compileSkillAction(withDescription(item, html.replace(match[0], `@Check[${match[1]}|against:${match[3].toLowerCase()}]${match[2] ?? ""} against every creature sharing its space.`)), { actor });
     if (!plan?.resolution) return null;
-    return { ...plan, targeting: { target: "every creature sharing its space", range: "touch", area: null }, notes: [...(plan.notes ?? []), "One check, compared with every creature sharing its space.", ...(match[4] ? ["It counts as two attacks for its multiple attack penalty."] : [])] };
+    // (Step 4: one roll — its total compared with each creature's DC, check.once.)
+    return { ...plan, resolution: onceCheck(plan.resolution), targeting: { target: "every creature sharing its space", range: "touch", area: null }, notes: [...(plan.notes ?? []), "One check, compared with every creature sharing its space.", ...(match[4] ? ["It counts as two attacks for its multiple attack penalty."] : [])] };
+}
+const onceCheck = (resolution) => ({ ...resolution, check: { ...resolution.check, once: true } });
+// Call to Halt (follow-up audit A4): "Andera makes an @Check[intimidation] check and compares it to the Will DC of each creature she chooses within
+// 30 feet. Regardless of her result, the targets are temporarily immune for 10 minutes." → one check, its total against each target's DC (the GM's
+// targets within that distance); the immunity on every degree as the text reads. null otherwise.
+function chosenAgainstEach(item, actor) {
+    const html = String(item.system?.description?.value ?? "");
+    const match = /@Check\[(acrobatics|athletics|deception|diplomacy|intimidation|performance|stealth|thievery)\]( check)? and compares (?:it|the result) to the (Fortitude|Reflex|Will) DC of each creature (?:she|he|it|they) chooses? within (\d+) feet\./i.exec(html);
+    if (!match) return null;
+    const plan = compileSkillAction(withDescription(item, html.replace(match[0], `@Check[${match[1]}|against:${match[3].toLowerCase()}]${match[2] ?? ""} against each creature it chooses within ${match[4]} feet.`)), { actor });
+    if (!plan?.resolution || plan.resolution.check?.against?.dc !== "target") return null;
+    return { ...plan, resolution: onceCheck(plan.resolution), targeting: { target: "each creature it chooses", range: `${match[4]} feet`, area: null }, notes: [...(plan.notes ?? []), `One check, compared with each target's ${match[3]} DC.`] };
+}
+// Distracting Drone (follow-up audit A4): "@Check[type:performance|against:will|options:…] check compared to the Will DC of an observer within 30
+// feet. On a success, …" → that skill against the target's DC, read as its plain form; a requirement it has, a note. null otherwise.
+function typedAgainstOne(item, actor) {
+    const html = String(item.system?.description?.value ?? "");
+    const match = /@Check\[type:(acrobatics|athletics|deception|diplomacy|intimidation|performance|stealth|thievery)\|against:(fortitude|reflex|will)(?:\|options:[^\]|]*)?\]( check)? compared to the (Fortitude|Reflex|Will) DC of (?:an observer|a creature|one creature) within (\d+) feet\./i.exec(html);
+    if (!match || match[2].toLowerCase() !== match[4].toLowerCase()) return null;
+    const plan = compileSkillAction(withDescription(item, html.replace(match[0], `@Check[${match[1]}|against:${match[2].toLowerCase()}]${match[3] ?? ""} against an observer within ${match[5]} feet.`)), { actor });
+    if (!plan?.resolution || plan.resolution.check?.against?.dc !== "target") return null;
+    const requirement = /<strong>\s*Requirements?\s*<\/strong>\s*([^<]+)/i.exec(html)?.[1]?.trim();
+    // (Its skill's own higher modifier for what the requirement already says it's doing — the street musician's "+11 when playing an instrument":
+    // PF2e leaves such a line out of the roll, so the difference is the check's bonus.)
+    const skill = actor?.system?.skills?.[match[1].toLowerCase()];
+    const special = requirement && /\bplaying (?:an? |their |its |his |her )?instrument\b/i.test(requirement) ? (skill?.special ?? []).find((entry) => /\bplaying an instrument\b/i.test(String(entry?.label ?? "")) && !entry.predicate?.length) : null;
+    const extra = special && Number.isFinite(Number(special.base)) && Number.isFinite(Number(skill?.base)) ? Number(special.base) - Number(skill.base) : 0;
+    if (extra > 0) plan.resolution = { ...plan.resolution, check: { ...plan.resolution.check, bonus: { value: extra, type: "untyped" } } };
+    return { ...plan, targeting: { ...plan.targeting, target: "1 creature", range: `${match[5]} feet` }, ...(requirement ? { notes: [...(plan.notes ?? []), `Only if ${requirement.replace(/^The /, "the ").replace(/\.$/, "")}.`] } : {}) };
 }
 
 // Scattershot (2026-10-11, batch 56): "The dragon exhales a cloud of small balls of pure energy that deal @Damage[(11d4+11)[force]] damage in
@@ -11126,6 +11156,29 @@ function stokeFlames(item) {
         targeting: { target: null, range: null, area: { type: "emanation", value: Number(match[1]) }, foes: true, taking: match[2].toLowerCase() },
         trigger: { event: "use" },
         resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: hit, failure: none(), criticalFailure: none() }, reminders: [`Only foes taking persistent ${match[2].toLowerCase()} damage.`] }
+    };
+}
+
+// Snuff (follow-up audit A4): "… douses open flames within 30 feet. All non-magical fire is automatically extinguished. All creatures in the area
+// suffering from persistent fire damage immediately attempt a @Check[flat|dc:10] to end the persistent damage. If Snuff overlaps with an ongoing
+// fire effect, Snuff attempts to counteract the fire effect." → each creature within that distance taking persistent damage of that type (allies
+// and foes: targeting.taking, no foes), its own flat check, a success ending that type's persistent damage and no other; the rest the GM's notes.
+// null otherwise.
+function snuffFlames(item) {
+    if (item.system?.actionType?.value !== "action") return null;
+    const html = String(item.system?.description?.value ?? "");
+    const plain = htmlToPlainText(html.replace(/@Check\[flat\|dc:(\d+)\](?:\{[^}]*\})?/g, "@FLAT$1")).replace(/\s+/g, " ").trim();
+    const match = /^(?:(?:The )?[^.@]+? within (\d+) feet\.) ((?:[^.@]+\. )*?)All creatures in the area suffering from persistent (\w+) damage immediately attempt a @FLAT(\d+) (?:flat check )?to end the persistent damage\.((?: [^.@]+\.)*)$/i.exec(plain);
+    if (!match) return null;
+    const type = match[3].toLowerCase();
+    const end = { damage: none().damage, effects: [{ kind: "end-condition", slugs: [`persistent-damage-${type}`] }] };
+    const notes = [match[2], match[5]].join(" ").split(/(?<=\.)\s+/).map((line) => line.trim()).filter(Boolean);
+    return {
+        ...base(item),
+        targeting: { target: null, range: null, area: { type: "emanation", value: Number(match[1]) }, taking: type },
+        trigger: { event: "use" },
+        resolution: { kind: "check", check: { roll: "flat", statistic: "flat", against: { dc: "fixed", value: Number(match[4]) } }, sharedDamage: null, outcomes: { criticalSuccess: end, success: end, failure: none(), criticalFailure: none() }, reminders: [`Only creatures taking persistent ${type} damage; other persistent damage stays.`] },
+        ...(notes.length ? { notes } : {})
     };
 }
 
@@ -11749,7 +11802,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     if (after) return after;
     // Poisons, diseases and curses with stages, delivered by the Strikes that list them.
     if (/<strong>\s*Stage\s+1\s*<\/strong>/i.test(item.system?.description?.value ?? "")) return compileAffliction(item, base(item));
-    const plan = compileBuiltin(withHeads(item, actor), slug) ?? (item.system?.actionType?.value === "action" ? focusedAssault(item, actor) ?? mightySingleAttack(item, actor) ?? strikeException(item, actor) ?? strikeActivity(item, actor) : null) ?? ownStrikeSkill(item, basicActions) ?? otherSkillManeuver(item, basicActions) ?? maneuverThenStrike(item, actor, basicActions) ?? variedManeuver(item, basicActions) ?? damagedManeuver(item, basicActions) ?? maneuverAfterMove(item, actor, basicActions) ?? provokedSkill(item, basicActions, actor) ?? provokedStrike(item) ?? downsDemoralize(item, basicActions) ?? trapFall(item) ?? trapDrop(item) ?? stokeFlames(item) ?? teleportFoe(item) ?? noSaveArea(item) ?? rewordedSave(item, actor) ?? inlineSave(unmarkedBasic(item) ?? item, actor) ?? skillAgainstAll(item, actor) ?? compileSkillAction(item, { actor }) ?? effectAbility(item) ?? automaticEffect(item, actor);
+    const plan = compileBuiltin(withHeads(item, actor), slug) ?? (item.system?.actionType?.value === "action" ? focusedAssault(item, actor) ?? mightySingleAttack(item, actor) ?? strikeException(item, actor) ?? strikeActivity(item, actor) : null) ?? ownStrikeSkill(item, basicActions) ?? otherSkillManeuver(item, basicActions) ?? maneuverThenStrike(item, actor, basicActions) ?? variedManeuver(item, basicActions) ?? damagedManeuver(item, basicActions) ?? maneuverAfterMove(item, actor, basicActions) ?? provokedSkill(item, basicActions, actor) ?? provokedStrike(item) ?? downsDemoralize(item, basicActions) ?? trapFall(item) ?? trapDrop(item) ?? stokeFlames(item) ?? snuffFlames(item) ?? teleportFoe(item) ?? noSaveArea(item) ?? rewordedSave(item, actor) ?? inlineSave(unmarkedBasic(item) ?? item, actor) ?? skillAgainstAll(item, actor) ?? compileSkillAction(item, { actor }) ?? effectAbility(item) ?? automaticEffect(item, actor);
     // (Batch 154, Exit Stage: once per mask it carries, each use breaking one — the masks on its sheet; with no creature given, the GM counts.)
     if (plan?.builtin === "ferocity" && plan.perMask) {
         delete plan.perMask;

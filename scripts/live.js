@@ -791,8 +791,9 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         if (ownArea(plan) && !fixed) { ui.notifications?.warn?.(`${item.name}: its area is around its token — use it from the token on the scene.`); return; }
         const tokens = plan.targeting?.target === "self" ? (sourceToken ? [sourceToken.object ?? sourceToken] : [])
             : fixed ? fixed
-            : area && sourceToken ? tokensAround(sourceToken, area).filter((token) => (token.document ?? token).disposition === sourceToken.disposition)
-            : taking ? tokensAround(sourceToken, taking).filter((token) => (token.document ?? token).disposition !== sourceToken.disposition && (token.actor?.itemTypes?.condition ?? []).some((condition) => condition.slug === "persistent-damage" && condition.system?.persistent?.damageType === plan.targeting.taking))
+            : area && sourceToken ? tokensAround(sourceToken, area).filter((token) => (token.document ?? token).disposition === (sourceToken.document ?? sourceToken).disposition)
+            // (Snuff: every creature, allies too, unless it says foes.)
+            : taking ? tokensAround(sourceToken, taking).filter((token) => (!plan.targeting.foes || (token.document ?? token).disposition !== (sourceToken.document ?? sourceToken).disposition) && (token.actor?.itemTypes?.condition ?? []).some((condition) => condition.slug === "persistent-damage" && condition.system?.persistent?.damageType === plan.targeting.taking))
             : [...chosenTargets];
         // (Batch 119: its notes for the GM on the card — Double Breath's second area, a lingering gas.)
         const posted = await postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens, warning: [warning, ...(plan.notes ?? [])].filter(Boolean).join(" ") || null });
@@ -1594,7 +1595,8 @@ function retireWatch(watch) {
 export async function retireOutsideWatches(combat) {
     if (!combat?.started) return;
     for (const watch of allWatches()) if (!watch.turn && inCombat(combat, watch.pending.token)) retireWatch(watch);
-    for (const [actorUuid, pending] of [...pendingActivities]) if (pending.plan?.series && !pending.turn && inCombat(combat, pending.token)) await retirePending(actorUuid);
+    // (Recheck 111: by identity — a newer use made while an earlier retirement awaited stays.)
+    for (const [actorUuid, pending] of [...pendingActivities]) if (pending.plan?.series && !pending.turn && inCombat(combat, pending.token) && pendingActivities.get(actorUuid) === pending) await retirePending(actorUuid);
 }
 // (Recheck 108: watches whose GM question is open — still reached by the turn, removal and encounter-end retirement until their final check.)
 const askingWatches = new Set();
@@ -2346,7 +2348,9 @@ export function adjacentTo(source, token) {
     return sameLevel(a, b) && distanceFeet(box(a, grid.size), box(b, grid.size), grid) <= 5;
 }
 
-export function tokensAround(token, radius, { foes = false, hidden = false } = {}) {
+export function tokensAround(placed, radius, { foes = false, hidden = false } = {}) {
+    // (Follow-up audit A4, found live: a token on the canvas as well as its document — a placeable's parent isn't its scene.)
+    const token = placed?.document ?? placed;
     const scene = token?.parent;
     const grid = scene ? gridOf(scene) : null;
     if (!grid || !radius) return [];
@@ -2464,6 +2468,12 @@ async function rollTarget(message, target) {
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
     const secret = state.check.secret ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
+    // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
+    if (state.check.kind === "save" && state.check.statistic === "flat") {
+        const { Check, CheckModifier } = game.pf2e ?? {};
+        if (!Check?.roll || !CheckModifier) throw new Error("PF2e's check roller isn't available.");
+        return Check.roll(new CheckModifier(`${state.ability.name}: flat check`, { modifiers: [] }, []), { actor, type: "flat-check", identifier, item, dc: { value: state.check.dc, label: `${state.ability.name} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
+    }
     if (state.check.kind === "save") {
         const statistic = actor?.getStatistic?.(state.check.statistic);
         // (2026-10-27: a Lore it hasn't — untrained, its Intelligence modifier.)
@@ -2534,6 +2544,7 @@ async function recordResult(message) {
         // (2026-12-20, Astra's full Ability review spec 3: a row keeps its first roll; a later roll for it counts only as PF2e's reroll of it
         // (a Hero Point, a fortune) — a second copy or a stray roll is told to the GM, not taken.)
         const row = state.targets.find((target) => target.id === id.targetId);
+        // (Follow-up audit A4: a once check's other rows filled by its first roll — a later roll for one of them is a second check.)
         if (row?.degree && !context.isReroll) {
             const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
             try { await ChatMessage.create({ whisper: gms, content: `<p>${htmlEscape(row.name)} already rolled for ${htmlEscape(state.ability?.name ?? "this card")} (${htmlEscape(row.degree)}); this second roll wasn't taken. Reroll with PF2e's reroll to replace it.</p>` }); } catch { /* the note is best-effort */ }
@@ -2613,7 +2624,9 @@ async function press(message, action, targetId, data = {}) {
         return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     }
     if (action === "roll-all") {
-        for (const target of state.targets.filter((entry) => !entry.degree)) await rollTarget(message, target);
+        // (Follow-up audit A4: one check for them all — one roll.)
+        const open = state.targets.filter((entry) => !entry.degree);
+        for (const target of state.check?.once ? open.slice(0, 1) : open) await rollTarget(message, target);
         return null;
     }
     if (action === "targets") {
@@ -3362,9 +3375,11 @@ export async function applyChange(change, state) {
                 return `${target.name} is stabilized (still unconscious)`;
             }
             const slugs = change.what?.conditions ?? [];
-            const gone = actor.itemTypes.condition.filter((condition) => slugs.includes(condition.slug));
+            // (Follow-up audit A4, Snuff: "persistent-damage-fire" — that type's persistent damage, no other.)
+            const gone = actor.itemTypes.condition.filter((condition) => slugs.includes(condition.slug) || (condition.slug === "persistent-damage" && slugs.includes(`persistent-damage-${condition.system?.persistent?.damageType}`)));
             if (gone.length) await actor.deleteEmbeddedDocuments("Item", gone.map((condition) => condition.id));
-            return gone.length ? `${target.name} is no longer ${[...new Set(gone.map((condition) => condition.slug))].join(" or ")}` : null;
+            const words = (condition) => (condition.slug === "persistent-damage" ? `taking persistent ${condition.system?.persistent?.damageType ?? ""} damage`.replace(/ {2,}/g, " ") : condition.slug);
+            return gone.length ? `${target.name} is no longer ${[...new Set(gone.map(words))].join(" or ")}` : null;
         }
         // Healing on the creature (batch 31: Drink Blood's "regains 10 Hit Points, gaining any excess as temporary Hit Points").
         case "heal": {

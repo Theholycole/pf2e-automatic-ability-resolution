@@ -68,7 +68,10 @@ export function cardCheck(plan) {
     if (check.roll === "automatic") return { kind: "automatic" };
     // (A bonus of its own, "a +4 status bonus to the Athletics check", batch 36: added to the roll.)
     // (Batch 288: a set modifier of its own — Envelop's "+16", a spell attack modifier in place of Athletics — rolled as that.)
-    if (check.roll === "skill" && check.against?.dc === "target") return { kind: "check", statistic: [].concat(check.statistic)[0], against: check.against.statistic, ...(Number(check.bonus?.value) ? { bonus: { value: Number(check.bonus.value), type: check.bonus.type ?? "untyped" } } : {}), ...(Number.isFinite(check.modifier) ? { modifier: check.modifier } : {}), ...(check.secret ? { secret: true } : {}) };
+    // (Follow-up audit A4, Snuff: each target's flat check against a fixed DC — rolled by the target, as a save is.)
+    if (check.roll === "flat" && check.against?.dc === "fixed" && Number(check.against.value) > 0) return { kind: "save", statistic: "flat", dc: Number(check.against.value), basic: false };
+    // (Follow-up audit A4, Call to Halt: once — one roll, its total against each target's DC.)
+    if (check.roll === "skill" && check.against?.dc === "target") return { kind: "check", statistic: [].concat(check.statistic)[0], against: check.against.statistic, ...(check.once ? { once: true } : {}), ...(Number(check.bonus?.value) ? { bonus: { value: Number(check.bonus.value), type: check.bonus.type ?? "untyped" } } : {}), ...(Number.isFinite(check.modifier) ? { modifier: check.modifier } : {}), ...(check.secret ? { secret: true } : {}) };
     // (2026-10-27, the item module's Mindsponge: the user's own skill against a fixed DC, its rows on each target — "a DC 28 Medicine check".)
     // (2026-10-30, the feat module's Guiding Words: "against the hard DC for the target's level" — each target's own, by its level.)
     if (check.roll === "skill" && check.against?.dc === "level") return { kind: "check", statistic: [].concat(check.statistic)[0], against: null, dc: null, levelDC: { adjustment: Number(check.against.adjustment) || 0 }, ...(check.secret ? { secret: true } : {}) };
@@ -218,7 +221,19 @@ export function parseIdentifier(identifier) {
 // Records a roll on the card. Returns the new state (or the same one if the target isn't there).
 export function recordRoll(state, targetId, { total, natural, degree }) {
     if (!DEGREE_LABELS[degree]) return state;
-    return { ...state, targets: state.targets.map((target) => (target.id === targetId ? { ...target, total, natural, degree } : target)) };
+    const next = { ...state, targets: state.targets.map((target) => (target.id === targetId ? { ...target, total, natural, degree } : target)) };
+    // (Follow-up audit A4) One check for every target (check.once): its total against each other row's DC too — rows still open, or every row
+    // when it's PF2e's reroll of that one check.
+    if (!state.check?.once || !Number.isFinite(total)) return next;
+    return { ...next, targets: next.targets.map((target) => (target.id === targetId || !Number.isFinite(target.dc) ? target : { ...target, total, natural, degree: degreeFrom(total, natural, target.dc), shared: targetId })) };
+}
+// PF2e's degree: 10 over the DC or more a critical success, 10 under or more a critical failure; a natural 20 one better, a natural 1 one worse.
+const DEGREE_ORDER = ["criticalFailure", "failure", "success", "criticalSuccess"];
+export function degreeFrom(total, natural, dc) {
+    let index = total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1;
+    if (natural === 20) index = Math.min(3, index + 1);
+    if (natural === 1) index = Math.max(0, index - 1);
+    return DEGREE_ORDER[index];
 }
 
 // The DC for a level (levels −1 to 25) and the words for its adjustments.
