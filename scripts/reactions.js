@@ -56,6 +56,7 @@ const serially = (label, task) => {
 export function setUpReactions({ compileItem }) {
     registerGMWork("reaction", (message, { action, slug, targetUuids, fromUser }) => use(message, action, slug, targetUuids, fromUser));
     compile = compileItem;
+    Hooks.on("updateItem", onItemUpdate);
     Hooks.on("moveToken", (token, movement) => {
         if (isActiveGM()) serially("move", () => onMove(token, movement));
     });
@@ -128,13 +129,82 @@ export const reactionsLeft = (actor) => reactionCount(allowances(actor), usedNam
 // item's full UUID, so a fresh copy of the same item stays blocked.
 const unrecordedUse = new Set();
 
-// (Live check 12-20) A PT1M use this module spent, back at its maximum once 60 seconds of world time have passed since.
-async function refillMinute(item) {
+// (Live check 12-20; recheck 96) PF2e refills a PT1M/PT10M use only on a day's rest — never for an NPC in play. A use this module spent on an
+// NPC's reaction carries a timer, flags.<module>.timedUse = { at: world time, value: the count it left }; once that much world time has passed
+// (60 s, 600 s) the count returns to its maximum. A count the GM changed since (the hook below, or a count that no longer matches) voids the
+// timer: the GM's count stands. Only the module's own writes carry OWN_WRITE.
+const TIMED_SECONDS = { PT1M: 60, PT10M: 600 };
+const OWN_WRITE = `${MODULE_ID}-timedUse`;
+const timedSeconds = (item) => item?.actor?.type === "npc" ? TIMED_SECONDS[item?.system?.frequency?.per] ?? null : null;
+const timerOf = (item) => item?.flags?.[MODULE_ID]?.timedUse ?? null;
+const readBack = (item) => globalThis.fromUuidSync?.(item.uuid) ?? item;
+const warnedOnce = new Set();
+const warnOnce = (key, text) => { if (warnedOnce.has(key)) return; warnedOnce.add(key); ui.notifications?.warn?.(text); };
+
+// (Recheck 96: a frequency count changed by anyone but this module — a GM's restore or spend, the sheet's own Use — voids its timer, by the
+// active GM.)
+export function onItemUpdate(item, changes, options = {}) {
+    if (options?.[OWN_WRITE] || !timerOf(item)) return;
+    const flat = changes && Object.prototype.hasOwnProperty.call(changes, "system.frequency.value");
+    if (!flat && !(changes?.system?.frequency && "value" in changes.system.frequency)) return;
+    if (game.users?.activeGM && game.users.activeGM.id !== game.user?.id) return;
+    return Promise.resolve().then(() => item.update({ [`flags.${MODULE_ID}.-=timedUse`]: null }, { [OWN_WRITE]: true })).catch(() => null);
+}
+
+// (Recheck 96) Its use back once its time has passed — at the offer and at the queued Use. The update and its read-back caught together;
+// both fields checked; an incomplete write told to the GM once; a timer that no longer matches the count is only cleared, never refills.
+async function refillTimed(item, name = item?.name) {
     const frequency = item?.system?.frequency;
-    const spentAt = item?.flags?.[MODULE_ID]?.spentAt;
+    const timer = timerOf(item);
+    if (!timer || !frequency) return;
+    const seconds = timedSeconds(item);
     const now = game.time?.worldTime;
-    if (frequency?.per !== "PT1M" || !(Number(frequency.value) < Number(frequency.max)) || typeof spentAt !== "number" || typeof now !== "number" || now - spentAt < 60) return;
-    await Promise.resolve(item.update({ "system.frequency.value": Number(frequency.max), [`flags.${MODULE_ID}.-=spentAt`]: null })).catch(() => null);
+    const value = frequency.value;
+    const max = Number(frequency.max);
+    const stale = !seconds || typeof timer.at !== "number" || typeof timer.value !== "number" || value !== timer.value || !(Number(value) < max);
+    if (!stale && (typeof now !== "number" || now - timer.at < seconds)) return;
+    const changes = stale ? { [`flags.${MODULE_ID}.-=timedUse`]: null } : { "system.frequency.value": max, [`flags.${MODULE_ID}.-=timedUse`]: null };
+    let done = false;
+    try {
+        await item.update(changes, { [OWN_WRITE]: true });
+        const back = readBack(item);
+        done = !timerOf(back) && (stale || back?.system?.frequency?.value === max);
+    } catch { done = false; }
+    if (!done) warnOnce(`refill:${item.uuid}`, stale
+        ? `${name}: its old use timer couldn't be cleared on the sheet — it won't refill on its own; restore its use by hand when due.`
+        : `${name}: its use couldn't be restored on the sheet — restore it by hand.`);
+}
+
+// (Recheck 91–93, 96) A module-paid use: the count, and on a timed NPC use its timer, written together and read back. Returns whether the
+// count was recorded. An unrecorded count blocks the ability until reload; a lost timer is the GM's to reset. The action itself stands.
+async function spendUse(item, name) {
+    const seconds = timedSeconds(item);
+    const now = game.time?.worldTime;
+    const left = Number(item?.system?.frequency?.value);
+    const timer = seconds && typeof now === "number" ? { at: now, value: Math.max(0, left - 1) } : null;
+    let recorded = false;
+    let timed = false;
+    try {
+        await item.update({ "system.frequency.value": Math.max(0, left - 1), ...(timer ? { [`flags.${MODULE_ID}.timedUse`]: timer } : {}) }, { [OWN_WRITE]: true });
+        const back = readBack(item);
+        const raw = back?.system?.frequency?.value;
+        // (Recheck 93: only a real number read back counts — null or a blank isn't a recorded 0.)
+        recorded = typeof raw === "number" && Number.isFinite(raw) && Number.isFinite(left) && raw <= left - 1;
+        const kept = timerOf(back);
+        timed = !timer || (kept?.at === timer.at && kept?.value === timer.value);
+    } catch { recorded = false; }
+    if (!recorded) {
+        unrecordedUse.add(item.uuid);
+        ui.notifications?.warn?.(`${name}: its card is posted, but the use couldn't be recorded on the sheet — mark it spent by hand (it won't be offered again until reload).`);
+    } else if (!timed) ui.notifications?.warn?.(`${name}: its use is spent, but its ${seconds >= 600 ? "10-minute" : "1-minute"} timer couldn't be saved — restore the use on its sheet by hand once that time has passed.`);
+    return recorded;
+}
+
+// (Recheck 96) Its use at the queued Use: refilled if its time has passed; none left, or an unrecorded one, refused before anything happens.
+async function useLeft(item, name) {
+    if (!item || !Number.isFinite(Number(item.system?.frequency?.value))) return;
+    await refillTimed(item, name);
+    if (Number(item.system.frequency.value) <= 0 || unrecordedUse.has(item.uuid)) throw new Error(`${name} has no use left; the reaction isn't spent.`);
 }
 
 export function encounterOf(token) {
@@ -871,9 +941,8 @@ async function ownStrike(message, context, scene, combat, token) {
         const trigger = plan.trigger;
         if (!trigger?.reaction || trigger.event !== "own-strike" || !trigger.on?.includes(context.outcome)) continue;
         // (Follow-up audit, Voltaic Surge: "Frequency once per minute" — PF2e's frequency; none left (or a use not recorded), no offer.
-        // Live check 12-20: PF2e refills a PT1M use only on a day's rest, never for an NPC in play — so a use this module spent comes back once a
-        // minute of world time has passed since (10 rounds of combat).)
-        await refillMinute(item);
+        // Live check 12-20, recheck 96: a timed use this module spent comes back once its time has passed — refillTimed.)
+        await refillTimed(item);
         if (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item.uuid)) continue;
         const conditions = [...(target.actor.conditions ?? [])].map((condition) => condition.slug);
         if (!ownStrikeSetsOff(trigger, { outcome: context.outcome, strikeName: strike.name, options: context.options ?? [], conditions, ownTurn: combat?.combatant ? combat.combatant.tokenId === mine.token.id : null }) || !fitsSize(target.actor.size, trigger.maxSize)) continue;
@@ -947,8 +1016,9 @@ async function onConditionGained(item) {
     if (gained) await offer({ kind: "card", item: gained.item, monster: token, actor: mine.actor, target: null, trigger: `became ${item.name}`, note: gained.plan.notes?.join(" ") || null , encounter: combat });
     const entry = mine?.reactions.find(({ plan }) => plan.builtin === "negate-condition" && (!plan.conditions || plan.conditions.includes(slug)));
     if (!entry) return;
+    await refillTimed(entry.item);
     const left = Number(entry.item.system?.frequency?.value);
-    if (Number.isFinite(left) && left <= 0) return;
+    if ((Number.isFinite(left) && left <= 0) || unrecordedUse.has(entry.item.uuid)) return;
     // (Batch 226, Fearless Rush: the condition 1 lower, then a Stride toward an enemy — the GM's move.)
     const reduceBy = Number(entry.plan.reduceBy) || 0;
     await offer({ kind: "negate", item: entry.item, monster: token, actor: mine.actor, target: null, trigger: `it would be ${item.name}`, negate: { itemId: item.id, name: item.name, ...(reduceBy ? { reduceBy, slug } : {}), ...(Number(entry.plan.flat) > 0 ? { flat: Number(entry.plan.flat) } : {}) }, note: entry.plan.stride ? "Then it Strides toward an enemy: move its token." : null , encounter: combat });
@@ -990,8 +1060,10 @@ async function saveAnswers(message, context, scene, combat, saver) {
             if (plan.ally && ["save-reroll", "save-bonus-reaction"].includes(plan.builtin) && (!self || plan.self)) {
                 if (!self && (token.disposition !== saver.disposition || (plan.within && feetBetween(token, saver, grid) > plan.within))) continue;
                 if ((plan.save && plan.save !== statistic) || (plan.against && ![plan.against].flat().some((trait) => effectTraits.has(trait))) || (plan.animal && !saver.actor?.traits?.has?.("animal"))) continue;
+                if (plan.builtin === "save-reroll") await refillTimed(item);
                 const left = Number(item.system?.frequency?.value);
                 if (plan.uses && Number.isFinite(left) && left <= 0) continue;
+                if (plan.builtin === "save-reroll" && unrecordedUse.has(item.uuid)) continue;
                 // (Each helper's own offer; the GM picks.)
                 if (plan.builtin === "save-reroll") {
                     // (Batch 181: the new result kept, a critical failure on it a failure — the GM's to apply.)
@@ -1026,8 +1098,9 @@ async function saveAnswers(message, context, scene, combat, saver) {
                 if (plan.against === "spell" && !fromSpell) continue;
                 // (Batch 266, All This Will Happen Again: only against an effect with that trait.)
                 if (plan.against && plan.against !== "spell" && !effectTraits.has(plan.against)) continue;
+                await refillTimed(item);
                 const left = Number(item.system?.frequency?.value);
-                if (Number.isFinite(left) && left <= 0) continue;
+                if ((Number.isFinite(left) && left <= 0) || unrecordedUse.has(item.uuid)) continue;
                 return offer({ kind: "reroll", item, monster: token, actor, target: null, trigger: `failed its ${statistic ?? ""} save`.replace(/ {2,}/g, " "), attack: { messageId: message.id, keep: plan.keep ?? "higher" }, free: !!plan.free, note: [plan.mythic ? "It costs a Mythic Point." : null, ...(plan.notes ?? [])].filter(Boolean).join(" ") || null });
             }
             // (Batch 87, Occult Ward: a bonus to its own save, offered when it turns the failure around; against a spell, a spell's save.)
@@ -1436,10 +1509,19 @@ export async function trapStrikes({ item, plan, sourceToken }) {
 }
 
 // The whispered offer, unless one for the same monster and creature is still open.
+// (Recheck 96) Offers whose use this module now pays: a withdrawal, a critical hit downgraded with no check.
+const paysUse = (kind, attack) => kind === "move" || (kind === "flat" && attack?.dc == null && !attack?.or && !attack?.text);
+
 async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, ownTurn = false, chooseFrom = null, release = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false, encounter = undefined }) {
     // (Its trigger window: an open offer from an earlier round of the running encounter doesn't hold this one back.)
     // (Recheck 73: the reacting creature's own encounter when the caller resolved it — not whichever one the GM is viewing.)
     // (Recheck 76: otherwise the started encounter the reacting token is in — every producer at once; a token in none keeps the one in view.)
+    // (Recheck 96: Putrid Evanescence's withdrawal, Twist Fate's downgrade — a frequency the module pays: refilled when its time has passed; none
+    // left, or an unrecorded one, no offer.)
+    if (paysUse(kind, attack) && item && Number.isFinite(Number(item.system?.frequency?.value))) {
+        await refillTimed(item);
+        if (Number(item.system.frequency.value) <= 0 || unrecordedUse.has(item.uuid)) return;
+    }
     const combat = encounter !== undefined ? (encounter?.started ? encounter : null) : encounterOf(monster) ?? (game.combat?.started ? game.combat : null);
     // (Recheck 48: one offered as its own turn begins — that turn only, the combatant's own.)
     const window = combat ? { combatId: combat.id, round: combat.round, ...(ownTurn ? { turn: combat.turn, combatantId: combat.combatant?.id ?? null } : {}) } : null;
@@ -1735,7 +1817,11 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         result = `${state.target.name} is back at ${ally.system?.attributes?.hp?.value ?? 1} HP${rule.back && rule.dying ? `, Dying ${rule.dying}` : rule.back && rule.stable ? ", stable" : ""}.`;
     } else if (state.kind === "move") {
         // (Batch 98: where it goes is the GM's.)
+        // (Recheck 96, Putrid Evanescence: its use checked at the queued Use and spent, verified.)
+        const used = await fromUuid(state.ability.uuid);
+        await useLeft(used, state.ability.name);
         result = `${state.monster.name} uses ${state.ability.name}: ${state.note ?? "move its token."}`;
+        if (used && Number.isFinite(Number(used.system?.frequency?.value))) await spendUse(used, state.ability.name);
     } else if (state.kind === "skill") {
         // (Batch 88: PF2e's maneuver as a card on the creature, its penalty or bonus on the check.)
         const item = await fromUuid(state.ability.uuid);
@@ -1880,28 +1966,14 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         if (onTrigger && state.target?.actorUuid && tokens[0]?.actor?.uuid !== state.target.actorUuid) throw new Error(`${state.target.name ?? "The triggering creature"}'s token is now another creature; the reaction isn't spent.`);
         // (Recheck 91: its use checked again in the queue — none left, or one whose debit wasn't recorded, nothing posted or spent.)
         const counted = plan?.trigger?.event === "own-strike" && item && Number.isFinite(Number(item.system?.frequency?.value));
-        if (plan?.trigger?.event === "own-strike" && item && (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item.uuid))) throw new Error(`${state.ability.name} has no use left; the reaction isn't spent.`);
+        if (plan?.trigger?.event === "own-strike") await useLeft(item, state.ability.name);
         const cardPlan = onTrigger ? { ...plan, lockTargets: true } : plan;
         // (Recheck 63: no card posted — nothing spent, the offer open to try again.)
         const posted = applications.length ? await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens }) : await postCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
         if (!posted) throw new Error(`${state.ability.name}: its card couldn't be posted; the reaction isn't spent.`);
         // (Follow-up audit, Voltaic Surge: an own-Strike reaction with PF2e's frequency — a use of it spent once its card is posted. Recheck 91: read back;
         // a debit that failed or was vetoed doesn't undo the posted card — the GM is told, and it isn't offered again this encounter.)
-        if (counted) {
-            // (Recheck 92: the whole debit and its read-back caught — a throw of any kind after posting is an unrecorded use, never a reopened offer.)
-            let recorded = false;
-            try {
-                const left = Number(item.system.frequency.value);
-                await item.update({ "system.frequency.value": Math.max(0, left - 1), [`flags.${MODULE_ID}.spentAt`]: game.time?.worldTime ?? null });
-                // (Recheck 93: only a real number read back counts — null or a blank isn't a recorded 0.)
-                const raw = (globalThis.fromUuidSync?.(item.uuid) ?? item)?.system?.frequency?.value;
-                recorded = typeof raw === "number" && Number.isFinite(raw) && Number.isFinite(left) && raw <= left - 1;
-            } catch { recorded = false; }
-            if (!recorded) {
-                unrecordedUse.add(item.uuid);
-                ui.notifications?.warn?.(`${state.ability.name}: its card is posted, but the use couldn't be recorded on the sheet — mark it spent by hand (it won't be offered again until reload).`);
-            }
-        }
+        if (counted) await spendUse(item, state.ability.name);
         result = applications.length ? `${state.ability.name}: its effect card is posted${ownEffect || tokens.length ? "; Apply gives the effect" : "; target the creatures it affects, then Use my targets"}.` : tokens.length ? `${state.ability.name}: its card is posted.` : `${state.ability.name}: its card is posted; target the creatures it affects, then Use my targets.`;
         // (A free action doesn't use the reaction.)
         if (state.free) return settle(message, state, "used", result);
@@ -1909,10 +1981,11 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         // Cat's Luck (batch 53): the save rerolled through PF2e, the better kept; a use of its frequency spent.
         const save = game.messages.get(state.attack.messageId);
         if (!save) throw new Error("The saving throw is gone.");
-        await game.pf2e.Check.rerollFromMessage(save, { keep: state.attack.keep ?? "higher" });
+        // (Recheck 96, Avatar's Resistance: its use checked at the queued Use, refilled when its time has passed; spent verified.)
         const item = await fromUuid(state.ability.uuid);
-        const left = Number(item?.system?.frequency?.value);
-        if (item && Number.isFinite(left)) await item.update({ "system.frequency.value": Math.max(0, left - 1) });
+        await useLeft(item, state.ability.name);
+        await game.pf2e.Check.rerollFromMessage(save, { keep: state.attack.keep ?? "higher" });
+        if (item && Number.isFinite(Number(item.system?.frequency?.value))) await spendUse(item, state.ability.name);
         result = `${state.ability.name}: the save is rerolled, ${state.attack.keep === "new" ? "the new result taken" : "keeping the better"}.`;
         if (state.free) return settle(message, state, "used", result);
     } else if (state.kind === "save-skill") {
@@ -1958,6 +2031,9 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         // (Batch 226, Fearless Rush: only lowered.)
         // (Trigger family, Slough: its flat check first, rolled in chat; the condition ends only on a success — the reaction spent either way.)
         let shed = true;
+        // (Recheck 96, Dogged Persistence: its use checked at the queued Use, refilled when its time has passed; spent verified.)
+        const used = await fromUuid(state.ability.uuid);
+        await useLeft(used, state.ability.name);
         // (Recheck 51: the very condition it was offered for, still on it — gone already, nothing rolled or spent.)
         const condition = state.negate.reduceBy ? null : actor.items.get(state.negate.itemId);
         if (!state.negate.reduceBy && !condition) return settle(message, state, "declined", `${state.negate.name} is already gone; nothing was rolled or spent.`);
@@ -1972,9 +2048,7 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         else await condition.delete().catch((error) => console.warn(`${MODULE_ID} |`, error));
         // (Recheck 51: read back — a condition PF2e keeps (granted by another item) stays, and the GM's told so; the roll stands.)
         const stays = shed && !state.negate.reduceBy && actor.items.get(state.negate.itemId);
-        const item = await fromUuid(state.ability.uuid);
-        const left = Number(item?.system?.frequency?.value);
-        if (item && Number.isFinite(left)) await item.update({ "system.frequency.value": Math.max(0, left - 1) });
+        if (used && Number.isFinite(Number(used.system?.frequency?.value))) await spendUse(used, state.ability.name);
         if (stays) result = `${state.ability.name}: ${state.negate.flat ? "the flat check succeeded, but " : ""}${state.negate.name} couldn't be removed (something else grants it) — it stays; the GM removes its source.`;
         else if (shed) result = state.negate.reduceBy ? `${state.ability.name}: ${state.negate.name} is ${state.negate.reduceBy} lower.` : state.negate.flat ? `${state.ability.name}: the flat check succeeded; ${state.negate.name} ends.` : `${state.ability.name}: ${state.negate.name} is negated.`;
     } else if (state.kind === "ac") {
@@ -1999,6 +2073,10 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             result = `The critical hit stands; ${state.target.name} is ${state.attack.or.label}.`;
         } else if (state.attack.dc == null) {
             // No check (Collapse, Twist Fate): a normal hit; Collapse's conditions on the monster.
+            // (Recheck 96, Twist Fate: its use checked at the queued Use and spent, verified — not Shell Game's resistance note or a choice.)
+            const used = paysUse("flat", state.attack) ? await fromUuid(state.ability.uuid) : null;
+            await useLeft(used, state.ability.name);
+            if (used && Number.isFinite(Number(used.system?.frequency?.value))) await spendUse(used, state.ability.name);
             if (state.attack.collapse) for (const slug of ["immobilized", "off-guard"]) if (!actor.hasCondition?.(slug)) await actor.increaseCondition(slug);
             result = state.attack.text ?? `The critical hit becomes a normal hit; apply the attack's normal damage.${state.attack.collapse ? ` ${state.monster.name} is Immobilized and Off-Guard until it re-forms (an action).` : ""}`;
         } else {

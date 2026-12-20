@@ -64,7 +64,7 @@ async function post(id,list){
  return posted.find(m=>m.flags?.[ID]?.card)
 }
 const apply=async m=>{await live.asGM(m,'apply');console.log(clean(m).slice(-210))}
-const { testing } = await import('../scripts/reactions.js')
+const { testing, onItemUpdate } = await import('../scripts/reactions.js')
 globalThis.Roll=class{constructor(f){this.f=f}async evaluate(){return {total:this.f==="1d4"?4:Number.parseInt(this.f)||3}}}
 const turns=scene.tokens.map(t=>({tokenId:t.id,token:t}))
 scene.id='test'
@@ -88,7 +88,7 @@ async function scenario(rx, id, mode, item, p) {
  src.actor.itemTypes.action=[item]
  item.system.frequency={max:1,value:1,per:'PT1M'}
  let failRead=false
- item.update=d=>{if(mode==='sync')throw Error('synchronous debit');if(mode==='read')failRead=true;if(mode==='normal')item.system.frequency.value=0;return Promise.resolve(null)}
+ item.update=d=>{if(mode==='sync')throw Error('synchronous debit');if(mode==='read')failRead=true;if(mode==='normal'){item.system.frequency.value=0;const t=Object.entries(d).find(([k])=>k.endsWith('.timedUse'));if(t)item.flags={[ID]:{timedUse:t[1]}}}return Promise.resolve(null)}
  posted.length=0;game.messages.clear();src.actor.itemTypes.effect.length=0;combat.round=1
  const savedActor=ally.actor
  globalThis.fromUuid=async u=>u==='Strike'?{name:'Fist'}:u===item.uuid?current:orig(u)
@@ -164,7 +164,7 @@ test("a nested withPlan restores the outer plan for the next Strike", async () =
 test("a spent once-per-minute use returns after a minute of world time", async () => {
  const [item, p] = itemFor(362)
  item.uuid += '.minute'; item.system.actionType = { value: 'reaction' }; item.system.frequency = { max: 1, value: 1, per: 'PT1M' }; item.flags = {}
- item.update = async (d) => { for (const [k, v] of Object.entries(d)) { if (k === 'system.frequency.value') item.system.frequency.value = v; else if (k.endsWith('.spentAt')) (item.flags[ID] ??= {}).spentAt = v; else if (k.endsWith('-=spentAt')) delete item.flags[ID]?.spentAt } return item }
+ item.update = async (d) => { for (const [k, v] of Object.entries(d)) { if (k === 'system.frequency.value') item.system.frequency.value = v; else if (k.endsWith('-=timedUse')) delete item.flags[ID]?.timedUse; else if (k.endsWith('.timedUse')) (item.flags[ID] ??= {}).timedUse = v } return item }
  src.actor.itemTypes.action = [item]
  globalThis.fromUuid = async (u) => u === 'Strike' ? { name: 'Fist' } : u === item.uuid ? item : orig(u)
  globalThis.fromUuidSync = (u) => u === item.uuid ? item : scene.tokens.find((t) => t.uuid === u)
@@ -172,11 +172,91 @@ test("a spent once-per-minute use returns after a minute of world time", async (
  await testing.withPlan(p, async (api) => {
   const strike = async () => { const n = posted.length; await api.ownStrike({ outcome: 'criticalSuccess', target: { token: ally.uuid }, options: [] }, scene, combat, src); const off = posted.slice(n).find((m) => m.flags?.[ID]?.reaction); if (off) off.update = async (d) => { if (d['flags.' + ID + '.reaction']) off.flags[ID].reaction = d['flags.' + ID + '.reaction']; return off }; return off }
   const first = await strike(); await api.press(first)
-  assert.deepEqual([item.system.frequency.value, item.flags[ID].spentAt], [0, 1000])
+  assert.deepEqual([item.system.frequency.value, item.flags[ID].timedUse], [0, { at: 1000, value: 0 }])
   game.time.worldTime = 1054; combat.round = 10; src.actor.itemTypes.effect.length = 0
   assert.equal(await strike(), undefined, '54 s later: none')
   game.time.worldTime = 1060; combat.round = 11
   assert.ok(await strike(), '60 s later: offered')
   assert.equal(item.system.frequency.value, 1)
+ })
+})
+
+// (Recheck 96) The timer: void on a GM's count change (no Strike between), verified on the debit, its refill caught and checked; PT10M at 600 s;
+// a day's use never timed.
+async function timedCase(label, { per = 'PT1M', update = null } = {}) {
+ const [item, p] = itemFor(362)
+ item.uuid += '.' + label + '.' + (++runs); item.system.actionType = { value: 'reaction' }; item.system.frequency = { max: 1, value: 1, per }; item.flags = {}
+ const store = (d) => { for (const [k, v] of Object.entries(d)) { if (k === 'system.frequency.value') item.system.frequency.value = v; else if (k.endsWith('-=timedUse')) delete item.flags[ID]?.timedUse; else if (k.endsWith('.timedUse')) (item.flags[ID] ??= {}).timedUse = v } return item }
+ item.update = (d, o) => update ? update(d, o, store) : Promise.resolve(store(d))
+ src.actor.itemTypes.action = [item]
+ globalThis.fromUuid = async (u) => u === 'Strike' ? { name: 'Fist' } : u === item.uuid ? item : orig(u)
+ globalThis.fromUuidSync = (u) => u === item.uuid ? item : scene.tokens.find((t) => t.uuid === u)
+ game.time = { worldTime: 1000 }; combat.round = 1; warned.length = 0
+ return { item, p }
+}
+const strikeWith = async (api) => { src.actor.itemTypes.effect.length = 0; combat.round++; const n = posted.length; await api.ownStrike({ outcome: 'criticalSuccess', target: { token: ally.uuid }, options: [] }, scene, combat, src); const off = posted.slice(n).find((m) => m.flags?.[ID]?.reaction); if (off) { off.update = async (d) => { if (d['flags.' + ID + '.reaction']) off.flags[ID].reaction = d['flags.' + ID + '.reaction']; return off }; await api.press(off) } return off }
+const timerWarn = () => warned.some((text) => /timer couldn't be saved/.test(text))
+
+test("a GM's restore and spend void the module's timer, with no Strike between", async () => {
+ const { item, p } = await timedCase('override')
+ await testing.withPlan(p, async (api) => {
+  assert.ok(await strikeWith(api))
+  game.time.worldTime = 1040; item.system.frequency.value = 1; await onItemUpdate(item, { system: { frequency: { value: 1 } } }, {})
+  game.time.worldTime = 1055; item.system.frequency.value = 0; await onItemUpdate(item, { 'system.frequency.value': 0 }, {})
+  game.time.worldTime = 1060
+  assert.equal(await strikeWith(api), undefined, "the GM's spend stands")
+  assert.equal(item.system.frequency.value, 0)
+  assert.equal(item.flags[ID]?.timedUse, undefined)
+ })
+})
+
+test("a debit whose timer is lost: the card settled, the GM told to reset by hand, no refill", async () => {
+ const { item, p } = await timedCase('loststamp', { update: (d, o, store) => { delete d[Object.keys(d).find((k) => k.endsWith('.timedUse'))]; return Promise.resolve(store(d)) } })
+ await testing.withPlan(p, async (api) => {
+  const off = await strikeWith(api)
+  assert.equal(off.flags[ID].reaction.status, 'used')
+  assert.ok(timerWarn())
+  game.time.worldTime = 1060
+  assert.equal(await strikeWith(api), undefined)
+ })
+})
+
+for (const mode of ['throw', 'veto', 'lostclear']) test(`a refill that ${mode === 'throw' ? 'throws' : mode === 'veto' ? 'is vetoed' : "doesn't clear its timer"}: caught, the GM told, never refilled twice`, async () => {
+ let refilling = false
+ const { item, p } = await timedCase('refill-' + mode, { update: (d, o, store) => {
+  if (!refilling || !('system.frequency.value' in d) || d['system.frequency.value'] !== 1) return Promise.resolve(store(d))
+  if (mode === 'throw') throw new Error('sync refill')
+  if (mode === 'veto') return Promise.resolve(null)
+  item.system.frequency.value = 1; return Promise.resolve(item)
+ } })
+ await testing.withPlan(p, async (api) => {
+  assert.ok(await strikeWith(api))
+  refilling = true; game.time.worldTime = 1060
+  const again = await strikeWith(api)
+  assert.ok(warned.some((text) => /couldn't be restored|couldn't be cleared/.test(text)), 'warned')
+  if (mode === 'lostclear') {
+   assert.ok(again, 'the count did return')
+   item.system.frequency.value = 0; delete item.flags[ID].timedUse
+   game.time.worldTime = 1065
+   assert.equal(await strikeWith(api), undefined, 'no second refill from the old mark')
+  } else {
+   assert.equal(again, undefined)
+   assert.equal(item.system.frequency.value, 0)
+  }
+ })
+})
+
+test("PT10M: 599 s none, 600 s back; a day's use gets no timer", async () => {
+ const { item, p } = await timedCase('ten', { per: 'PT10M' })
+ await testing.withPlan(p, async (api) => {
+  assert.ok(await strikeWith(api))
+  game.time.worldTime = 1599; assert.equal(await strikeWith(api), undefined)
+  game.time.worldTime = 1600; assert.ok(await strikeWith(api))
+ })
+ const day = await timedCase('day', { per: 'day' })
+ await testing.withPlan(day.p, async (api) => {
+  assert.ok(await strikeWith(api))
+  assert.equal(day.item.flags[ID]?.timedUse, undefined)
+  game.time.worldTime = 100000; assert.equal(await strikeWith(api), undefined)
  })
 })
