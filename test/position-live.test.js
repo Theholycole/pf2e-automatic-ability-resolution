@@ -260,6 +260,7 @@ test("Transpose limits, Winds confirmation, Ripping Grab's target and Pin", asyn
     const tPlan = compile(tItem, { actor: amal.actor, pack: "hells-destiny-bestiary" });
     const cards = () => posted.filter((m) => m.flags?.[ID]?.card);
     posted.length = 0;
+    answer = false;
     await live.playAbility(tItem, tPlan, amal, [token("A1"), token("A2"), token("A3")]);
     assert.match(warns.at(-1), /target 1–2 creatures/);
     const far = token("Far1");
@@ -274,6 +275,12 @@ test("Transpose limits, Winds confirmation, Ripping Grab's target and Pin", asyn
     await live.playAbility(tItem, tPlan, amal, [amal, token("Pal")]);
     const swap = cards()[0];
     assert.deepEqual([swap.flags[ID].card.targets.map((t) => t.name), swap.flags[ID].card.plan.lockTargets], [["Pal"], true]);
+    // (Recheck 45: a willing target the GM names — off the card; both willing, no card, a note.)
+    answer = true;
+    posted.length = 0;
+    await live.playAbility(tItem, tPlan, amal, [token("Will1"), token("Will2")]);
+    assert.equal(cards().length, 0);
+    assert.match(JSON.stringify(posted), /no save/);
     const frenzy = token("Frenzy");
     const wItem = { type: "action", name: "Ravenous Winds", uuid: null, actor: frenzy.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: [] }, rules: [], description: { value: "<p>The gale frenzy combines its powers over the wind to draw prey closer. Each segment of the troop selects a different target within 20 feet; a targeted creature must succeed at a @Check[fortitude|dc:28] save or be pulled adjacent to that segment of the troop. If a target was pulled off the ground and cannot fly, it then falls as normal.</p>" } } };
     const wPlan = compile(wItem, { actor: frenzy.actor, pack: "myth-speaker-bestiary" });
@@ -292,11 +299,18 @@ test("Transpose limits, Winds confirmation, Ripping Grab's target and Pin", asyn
     await live.playAbility(rItem, rPlan, wyvern, [token("Ally2"), token("Far2")]);
     await live.playAbility(rItem, rPlan, wyvern, [token("Loose")]);
     assert.equal(cards().length, 0);
-    assert.match(warns.at(-1), /isn't Grabbed by it/);
+    assert.match(warns.at(-1), /isn't Grabbed by its Ripping Grab/);
+    // (Recheck 45: another grab of its own isn't this ability's.)
+    const other = token("OtherGrab", { held: true, by: "Actor.Wyvern" });
+    Object.assign(other.actor.itemTypes.effect[0], { id: "og1", name: "Grab: Grabbed" });
+    await live.playAbility(rItem, rPlan, wyvern, [other]);
+    assert.equal(cards().length, 0);
     const held = token("Held", { held: true, by: "Actor.Wyvern" });
+    Object.assign(held.actor.itemTypes.effect[0], { id: "rg1", name: "Ripping Grab: Grabbed" });
     await live.playAbility(rItem, rPlan, wyvern, [held]);
     assert.equal(cards()[0].flags[ID].card.plan.resolution.outcomes.success.damage.mode, "none");
     const pinned = token("Pinned", { held: true, by: "Actor.Wyvern" });
+    Object.assign(pinned.actor.itemTypes.effect[0], { id: "rg2", name: "Ripping Grab: Grabbed" });
     pinned.actor.itemTypes.condition.push({ slug: "immobilized", active: true });
     await live.playAbility(rItem, rPlan, wyvern, [pinned]);
     assert.deepEqual(cards()[1].flags[ID].card.plan.resolution.outcomes.success.damage.formulas, [{ formula: "4d12[piercing]" }]);

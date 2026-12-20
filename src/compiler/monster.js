@@ -2278,6 +2278,9 @@ function inlineSave(item, actor = null, { afterHit = false } = {}) {
                     ...plan,
                     trigger: { ...(plan.trigger ?? { event: "use" }), recharge: { formula: listedTypes[6], unit: "rounds" } },
                     resolution: { ...plan.resolution, casterChoice: { kind: "damage-type", label: "Damage type", values: types } },
+                    // (Recheck 45: its printed area-effect save and area-damage, to PF2e's rolls and IWR.)
+                    ...(/options:[^\]|]*area-effect/.test(listedTypes[3]) ? { saveOptions: ["area-effect"] } : {}),
+                    ...(/area-damage/.test(listedTypes[5]) ? { damageOptions: ["area-damage"] } : {}),
                     notes: [...(plan.notes ?? []), `The next time it uses its ${listedTypes[4]}, a different damage type than this one.`]
                 };
             }
@@ -2824,7 +2827,8 @@ function flurryByActions(item, actor) {
     const rewritten = `<p>${match[1]}(${match[5]} save). Damage depends on the number of actions.</p><p><span class="action-glyph">1</span> ${match[2]}</p><p><span class="action-glyph">2</span> ${match[3]}</p><p><span class="action-glyph">3</span> ${match[4]}</p>`;
     const plan = actionCountSave(withDescription(item, rewritten), actor);
     // (All adjacent creatures, its allies too.)
-    return plan ? { ...plan, targeting: { target: null, range: null, area: { type: "emanation", value: 5 } }, notes: [...(plan.notes ?? []), "Every adjacent creature, allies too."] } : null;
+    // (Recheck 45: the creatures around it, as the card finds them — not the GM's selection.)
+    return plan ? { ...plan, targeting: { target: null, range: null, area: { type: "emanation", value: 5 }, around: true }, notes: [...(plan.notes ?? []), "Every adjacent creature, allies too."] } : null;
 }
 
 function actionCountSave(item, actor) {
@@ -3906,9 +3910,9 @@ function positionThree(item, actor) {
     const transpose = one && /^(?:The )?[\w' -]+? chooses up to two destabilized creatures it can see within (\d+) feet and swaps their positions, or moves one such creature to an unoccupied space it can see within range\. If (?:the )?[\w' -]+? chooses two creatures, it can choose itself as a target, but both targets must be the same size\. An unwilling creature can attempt an? @C save\. If either target succeeds at this saving throw, both are unaffected\.$/i.exec(plain);
     if (transpose) {
         // (Recheck 44: one or two within its distance, a pair the same size, itself only in a pair (no save for it); "Neither moves." on any success.)
-        const plan = saveOn("up to 2 creatures", `${transpose[1]} feet`, { ...none(), manualInstructions: ["{target} is swapped or moved (teleportation), unless another target succeeded (move the tokens)."] }, ["Only destabilized creatures it can see. A willing creature needn't save: leave it off the card.", "If either target succeeds, neither moves."]);
-        for (const degree of ["criticalSuccess", "success"]) plan.resolution.outcomes[degree].manualInstructions = ["Neither moves."];
-        return { ...plan, targetLimits: { min: 1, max: 2, within: Number(transpose[1]), pairSameSize: true, selfInPairOnly: true } };
+        // (Recheck 45: one result for the group after Apply, not a line on each row; a willing target the GM names doesn't roll.)
+        const plan = saveOn("up to 2 creatures", `${transpose[1]} feet`, none(), ["Only destabilized creatures it can see."]);
+        return { ...plan, targetLimits: { min: 1, max: 2, within: Number(transpose[1]), pairSameSize: true, selfInPairOnly: true, askWilling: true }, groupResult: { anySuccess: "A target succeeded — neither moves.", allFail: "Swap the two, or move the one (teleportation): move the tokens." } };
     }
     const winds = one && /^(?:The )?[\w' -]+? combines its powers over the wind to draw prey closer\. Each segment of the troop selects a different target within (\d+) feet; a targeted creature must succeed at an? @C save or be pulled adjacent to that segment of the troop\. If a target was pulled off the ground and cannot fly, it then falls as normal\.$/i.exec(plain);
     if (winds) return { ...saveOn("1 creature per segment", `${winds[1]} feet`, { ...none(), manualInstructions: ["{target} is pulled adjacent to its segment (move its token); pulled off the ground without a fly Speed, it falls."] }, [`A different creature for each segment of the troop, each within ${winds[1]} feet of its segment.`]), confirmTargets: `Did each segment choose a different one of these, within ${winds[1]} feet of it?` };
@@ -3934,6 +3938,8 @@ function positionThree(item, actor) {
             targeting: { target: "1 creature", range: "touch", area: null },
             trigger: { event: "use" },
             requires: `Its last action was a success with a ${ripping[1]} Strike against it, or it has it Grabbed using this action`,
+            // (Recheck 45: its Grab on every creature it has grabbed with this ability renewed, in place.)
+            renewOwn: true,
             resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: damage ? { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" } : none().damage, effects: [grabbed], ...(extra ? { manualInstructions: [extra] } : {}) }, failure: none(), criticalFailure: none() } },
             notes: [ripping[3]]
         });
@@ -10792,7 +10798,8 @@ function fillMissingDCs(source, actor) {
     let filled = html.replace(/@Check\[([^\]]*)\]/g, (all, inner) => {
         // (2026-12-20, saves audit "Variable" family, Vomit Flotsam: "… with a @Check[type:reflex|against:fortitude|basic] save against the floodslain's
         // Fortitude DC" — its own save's DC, 10 + its modifier.)
-        const against = /(?:^|\|)against:(fortitude|reflex|will)(?=\||$)/.exec(inner)?.[1];
+        // (Only a saving throw's: a skill check "against" a statistic reads as before.)
+        const against = /^(?:type:)?(?:fortitude|reflex|will)(?=\||$)/i.test(inner) ? /(?:^|\|)against:(fortitude|reflex|will)(?=\||$)/.exec(inner)?.[1] : null;
         const mod = against ? Number(actor?.system?.saves?.[against]?.value ?? actor?.saves?.[against]?.mod) : NaN;
         if (against && !/\bdc:\d/.test(inner)) return Number.isFinite(mod) ? `@Check[${inner.replace(/\|?against:\w+/, "")}|dc:${10 + mod}]` : all;
         if (!/\bdc:(?=\||$)/.test(inner)) return all;

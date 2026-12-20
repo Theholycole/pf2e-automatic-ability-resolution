@@ -565,6 +565,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Recheck 14: each creature once, however it was passed.)
     let chosenTargets = [...new Map([...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id ?? token, token])).values()];
     // (Recheck 9: any other ability it uses comes between — a "last action was a Strike that hit" no longer holds.)
+    // (Recheck 45: Ripping Grab reads the one just before — kept here, the map cleared all the same.)
+    const priorStrike = lastStrikes.get(item?.actor?.uuid) ?? null;
     if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
     // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first. Recheck 16: any plan that holds to one creature in
     // reach.)
@@ -684,9 +686,14 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             }
             if (rule.selfInPairOnly && chosenTargets.some(isSource) && chosenTargets.length !== 2) { refuse("it can be a target only as one of two."); return; }
             if (rule.pairSameSize && chosenTargets.length === 2 && sizeOf(chosenTargets[0]) !== sizeOf(chosenTargets[1])) { refuse("two targets must be the same size."); return; }
+            // (Recheck 45: every target checked first; then a willing one, the GM says, doesn't save — off the card, counted as moving.)
             const self = chosenTargets.find(isSource);
-            if (self) chosenTargets = chosenTargets.filter((token) => !isSource(token));
-            plan = { ...plan, lockTargets: true, ...(self ? { notes: [...(plan.notes ?? []), `${self.name} is the other of the pair (no save for it).`] } : {}) };
+            const willing = [];
+            if (rule.askWilling) for (const token of chosenTargets.filter((entry) => !isSource(entry))) if (await confirmWords(item, sourceToken, `${token.name} is a target.`, "Is it willing (no save)?").catch(() => false)) willing.push(token);
+            const named = [self, ...willing].filter(Boolean);
+            chosenTargets = chosenTargets.filter((token) => !isSource(token) && !willing.includes(token));
+            if (!chosenTargets.length) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: no save — ${htmlEscape(plan.groupResult?.allFail ?? "it takes effect.")}`]); return; }
+            plan = { ...plan, lockTargets: true, ...(named.length ? { notes: [...(plan.notes ?? []), `${named.map((token) => token.name).join(" and ")}: no save (${self && named.length === 1 ? "itself" : "itself or willing"}).`] } : {}) };
         }
         // (Recheck 44, Ravenous Winds: which creature each segment chose, and its range from that segment, the GM confirms; then fixed.)
         if (plan.confirmTargets) {
@@ -699,18 +706,21 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         if (plan.hitOrHeld) {
             const holder = sourceToken?.document ?? sourceToken;
             const target = chosenTargets.length === 1 ? chosenTargets[0] : null;
-            if (!target || !holder) { ui.notifications?.warn?.(`${item.name}: target exactly one creature — the one its ${plan.hitOrHeld.strike} Strike just hit, or one it has Grabbed.`); return; }
-            const last = lastStrikes.get(item.actor.uuid);
-            const fresh = last && Date.now() - last.at <= ACTIVITY_WAIT ? last : null;
+            if (!target || !holder) { ui.notifications?.warn?.(`${item.name}: target exactly one creature — the one its ${plan.hitOrHeld.strike} Strike just hit, or one it has Grabbed with ${item.name}.`); return; }
+            const fresh = priorStrike && Date.now() - priorStrike.at <= ACTIVITY_WAIT ? priorStrike : null;
             const sameToken = (a, b) => ((a?.document ?? a)?.uuid ?? a?.id) === ((b?.document ?? b)?.uuid ?? b?.id);
-            const hit = fresh && sameToken(fresh.targetToken ?? fresh.target, target) && followUpFits({ strike: plan.hitOrHeld.strike, melee: false, on: ["success", "criticalSuccess"] }, { outcome: fresh.context.outcome, strikeName: fresh.strike.name, ranged: !!fresh.strike.isRanged, attackEffects: fresh.strike.system?.attackEffects?.value ?? [] });
+            const hit = Boolean(fresh && sameToken(fresh.targetToken ?? fresh.target, target) && followUpFits({ strike: plan.hitOrHeld.strike, melee: false, on: ["success", "criticalSuccess"] }, { outcome: fresh.context.outcome, strikeName: fresh.strike.name, ranged: !!fresh.strike.isRanged, attackEffects: fresh.strike.system?.attackEffects?.value ?? [] }));
+            // (Recheck 45: held, by this ability's own grab — another of its grabs isn't it; bound before any question and checked after, and at Apply.)
+            const ability = { uuid: item.uuid ?? null, name: item.name };
             const hold = hit ? null : holdState(holder, target);
-            if (!hit && (hold === "no" || hold === "other")) { ui.notifications?.warn?.(`${item.name}: ${target.name} wasn't just hit by its ${plan.hitOrHeld.strike} Strike and isn't Grabbed by it.`); return; }
+            const binding = hold === "known" || hold === "unknown" ? holdBinding(target, hold, holder.actor?.uuid, ability) : null;
+            const own = hold === "unknown" || (hold === "known" && binding.effects.length > 0);
+            if (!hit && !own) { ui.notifications?.warn?.(`${item.name}: ${target.name} wasn't just hit by its ${plan.hitOrHeld.strike} Strike and isn't Grabbed by its ${item.name}.`); return; }
             if (hold === "unknown" && !(await confirmHold(item, sourceToken, target, plan))) return;
-            if (hit) lastStrikes.delete(item.actor.uuid);
             const immobilized = (target.actor?.itemTypes?.condition ?? []).some((entry) => entry.slug === "immobilized" && entry.active !== false);
             const pinned = immobilized && plan.pinned && (await confirmWords(item, sourceToken, `${target.name} is Immobilized.`, `Is that from ${plan.pinned.effect}? (Yes: ripped free, ${plan.pinned.damage} damage.)`));
-            plan = { ...(pinned ? plan.pinned.plan : plan), lockTargets: true, ...(hold === "known" ? { heldBinding: holdBinding(target, hold, holder.actor?.uuid) } : {}) };
+            if (binding && !heldStill(holder, target, binding)) { ui.notifications?.warn?.(`${item.name}: ${target.name}'s hold changed — use it again.`); return; }
+            plan = { ...(pinned ? plan.pinned.plan : plan), lockTargets: true, ...(binding ? { heldBinding: binding } : {}) };
         }
         // (Saves audit, Ball Lightning Breath: one damage roll; the primary's card, then the arcs' to its nearest creatures at their own DC.)
         if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
@@ -1000,10 +1010,12 @@ export function holdState(holder, other) {
 }
 
 // (Recheck 38) What a held card's creature is held by when it's posted: its Grabbed/Restrained condition ids, and the holder its grab Effect names.
-function holdBinding(target, hold, holderUuid = null) {
+// (Recheck 45: with ability, that ability's own grab Effects only — Ripping Grab's "it has a creature Grabbed using this action".)
+const ownGrab = (effect, ability) => !ability || effect.flags?.[MODULE_ID]?.timedCondition?.ability === (ability.uuid ?? ability.name) || String(effect.name ?? "").startsWith(`${ability.name}: `);
+function holdBinding(target, hold, holderUuid = null, ability = null) {
     const actor = (target?.document ?? target)?.actor ?? target?.actor;
     // (Recheck 39: this holder's grab Effects only — another's surviving one isn't this hold.)
-    const effects = (actor?.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug) && (!holderUuid || effect.flags[MODULE_ID].timedCondition.sourceActorUuid === holderUuid)).map((effect) => effect.id ?? null).filter(Boolean);
+    const effects = (actor?.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug) && (!holderUuid || effect.flags[MODULE_ID].timedCondition.sourceActorUuid === holderUuid) && ownGrab(effect, ability)).map((effect) => effect.id ?? null).filter(Boolean);
     // (Recheck 40: every Grabbed or Restrained, a suppressed duplicate too — PF2e shows one of several; where this holder's Effect granted its own,
     // that one only.)
     const all = (actor?.itemTypes?.condition ?? []).filter((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.id);
@@ -1011,13 +1023,13 @@ function holdBinding(target, hold, holderUuid = null) {
     // (Recheck 41: a hold of unknown source — the Grabbed shown now, not a suppressed duplicate that could take its place.)
     const shown = all.filter((entry) => entry.active !== false);
     const conditions = (granted.length ? granted : hold === "unknown" ? shown : all).map((entry) => entry.id);
-    return { hold, conditions, all: all.map((entry) => entry.id), active: shown.map((entry) => entry.id), effects, holder: holderUuid };
+    return { hold, conditions, all: all.map((entry) => entry.id), active: shown.map((entry) => entry.id), effects, holder: holderUuid, ...(ability ? { ability } : {}) };
 }
 function heldStill(holder, target, binding) {
     const now = holdState(holder, target);
     if (now === "no" || now === "other") return false;
     if (!binding) return true;
-    const current = holdBinding(target, now, binding.holder ?? holder.actor?.uuid ?? null);
+    const current = holdBinding(target, now, binding.holder ?? holder.actor?.uuid ?? null, binding.ability ?? null);
     // (The same Grabbed or Restrained it had — not a new one in its place; a known holder's grab Effect still there; an unknown hold still unknown.)
     // (Recheck 41: an unknown hold's bound Grabbed still the one shown; a known holder's own, shown or suppressed.)
     const present = binding.hold === "unknown" ? current.active : current.all;
@@ -2277,7 +2289,7 @@ async function applyCardNow(message) {
     if (!state || state.status !== "open") return null;
     if (state.kind !== "effect" && !allRolled(state)) throw new Error("Not every target has rolled yet.");
     // (Recheck 37: on the creature it holds — still held, not by another, before anything's applied.)
-    if (state.plan?.targeting?.held) {
+    if (state.plan?.targeting?.held || state.plan?.heldBinding) {
         const holder = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
         for (const target of state.targets) {
             const token = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
@@ -2455,6 +2467,12 @@ async function applyCardNow(message) {
             return `${who.join(", ")}: ${own ? `@UUID[${own.uuid}]{${htmlEscape(own.name)}}` : htmlEscape(rider.item ?? "")} — ${htmlEscape(rider.text)}`;
         }).filter(Boolean);
         if (lines.length) await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(state.ability.name)}</strong> — for the GM:</p>${lines.map((line) => `<p>${line}</p>`).join("")}`, speaker: { alias: "GM" }, whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) })).catch(() => null);
+    }
+    // (Recheck 45, Transpose: one result for the group — any success, neither moves; otherwise the move.)
+    if (next.plan?.groupResult) {
+        const any = next.targets.some((target) => ["success", "criticalSuccess"].includes(target.degree));
+        const line = any ? next.plan.groupResult.anySuccess : next.plan.groupResult.allFail;
+        await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(state.ability.name)}</strong>: ${htmlEscape(line)}</p>`, speaker: { alias: "GM" }, whisper: ChatMessage.getWhisperRecipients?.("GM")?.map((user) => user.id) ?? [] })).catch(() => null);
     }
     if (next.mirrorId) await refreshMirror(game.messages?.get?.(message.id) ?? message).catch(() => null);
     return updated;
@@ -2878,17 +2896,26 @@ async function timedCondition(actor, slug, value, duration, state, { recurring =
     const rounds = timed ? turnRounds(duration, duration.anchor === "target-turn" ? actor.uuid : duration.anchor === "source-turn" ? state.source.actorUuid : null) : -1;
     const origin = duration.anchor === "target-turn" ? actor.uuid : state.source.actorUuid;
     const label = `${template.name}${Number.isFinite(value) ? ` ${value}` : ""}`;
-    // (Recheck 44, Ripping Grab used again: its own grab renewed — the same ability's Grabbed or Restrained from the same creature replaced, not doubled;
-    // another's left alone.)
-    if (["grabbed", "restrained"].includes(slug)) {
-        const old = (actor.itemTypes?.effect ?? []).filter((effect) => effect.flags?.[MODULE_ID]?.timedCondition?.slug === slug && effect.flags[MODULE_ID].timedCondition.sourceActorUuid === state.source.actorUuid && effect.name === `${state.ability.name}: ${label}`).map((effect) => effect.id).filter(Boolean);
-        if (old.length) await actor.deleteEmbeddedDocuments("Item", old);
+    // (Recheck 45, Ripping Grab: "extends the duration of the monster's Grab until the end of its next turn for all creatures grabbed by it" — this
+    // ability's own Grabbed from this creature, on every creature on the scene, renewed in place (its grant kept; nothing deleted); a new one only
+    // where it had none. Other effects of the same name or another source untouched.)
+    const abilityKey = state.ability.uuid ?? state.ability.name;
+    const ownOf = (other) => (other?.itemTypes?.effect ?? []).filter((effect) => effect.flags?.[MODULE_ID]?.timedCondition?.slug === slug && effect.flags[MODULE_ID].timedCondition.sourceActorUuid === state.source.actorUuid && effect.flags[MODULE_ID].timedCondition.ability === abilityKey);
+    const renewed = timed ? { "system.duration.value": rounds, "system.start.value": game.time.worldTime, "system.start.initiative": combat?.started ? combat.combatant?.initiative ?? null : null } : null;
+    if (state.plan?.renewOwn && renewed) {
+        const scene = state.source.tokenUuid ? (await fromUuid(state.source.tokenUuid).catch(() => null))?.parent : null;
+        for (const other of new Set([...(scene?.tokens ?? [])].map((token) => token.actor).filter((entry) => entry && entry !== actor))) {
+            const theirs = ownOf(other);
+            if (theirs.length) await other.updateEmbeddedDocuments("Item", theirs.map((effect) => ({ _id: effect.id, ...renewed })));
+        }
     }
+    const mine = state.plan?.renewOwn ? ownOf(actor) : [];
+    if (mine.length && renewed) { await actor.updateEmbeddedDocuments("Item", mine.map((effect) => ({ _id: effect.id, ...renewed }))); return; }
     await actor.createEmbeddedDocuments("Item", [{
         name: `${state.ability.name}: ${label}`,
         type: "effect",
         img: template.img,
-        flags: { [MODULE_ID]: { timedCondition: { slug, sourceActorUuid: state.source.actorUuid }, ...(duration.escape ? { escape: { dc: Number(duration.escape.dc), ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(recurring ? { saveEnds: { ...recurring, slug, what: label }, ability: state.ability.name } : {}) } },
+        flags: { [MODULE_ID]: { timedCondition: { slug, sourceActorUuid: state.source.actorUuid, ability: abilityKey }, ...(duration.escape ? { escape: { dc: Number(duration.escape.dc), ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(recurring ? { saveEnds: { ...recurring, slug, what: label }, ability: state.ability.name } : {}) } },
         system: {
             description: { value: `<p>${label} from <strong>${state.ability.name}</strong> (${state.source.name}).${escapeWords(duration.escape)}${recurringNote(recurring)}</p>` },
             duration: timed ? { value: rounds, unit: duration.unit, expiry: duration.expiry ?? "turn-start", sustained: false } : { value: -1, unit: "unlimited", expiry: null, sustained: false },
