@@ -1003,6 +1003,8 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         await retirePending(item.actor.uuid);
         // (Recheck 104: an earlier use's toggle still waiting for its damage — put back now; its late damage then lacks the bonus, said so.)
         await releaseArmed(item.actor.uuid, null, sourceToken);
+        // (Recheck B2 2: an earlier Visceral Reap's unknown bleed asked now, on its own.)
+        closeSweep(item.actor.uuid);
         const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike, plan.series?.count ?? 1) : null;
         const at = Date.now();
         await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
@@ -1513,7 +1515,14 @@ export async function togglesAtTurn(combat = null, ended = false) {
     for (const [actorUuid, watch] of [...sweepWatches]) {
         if (!watch.turn || (combat && !watch.turn.startsWith(`${combat.id}:`))) continue;
         if (!ended && sameTurn(watch.turn, watch.pending.token)) continue;
-        await closeSweep(actorUuid);
+        closeSweep(actorUuid);
+    }
+    // (Recheck B2 2: a five-Strike counter still waiting for its last damage, released with the turn or encounter it belongs to.)
+    for (const [actorUuid, entry] of [...seriesCounters]) {
+        const { pending } = entry;
+        if (!pending.turn || (combat && !pending.turn.startsWith(`${combat.id}:`))) continue;
+        if (!ended && sameTurn(pending.turn, pending.token)) continue;
+        await releaseCounter(pending.item?.actor ?? (await Promise.resolve(fromUuid(actorUuid)).catch(() => null)), pending);
     }
     for (const [actorUuid, record] of [...armedToggles]) {
         if (!combat || !record.turn?.startsWith(`${combat.id}:`)) continue;
@@ -1529,6 +1538,9 @@ export async function dropCombatant(combatant) {
     for (const watch of allWatches()) if (watch.turn?.startsWith(`${combatant.parent.id}:`) && uuidOf(watch.pending.token)?.endsWith(`Token.${tokenId}`)) retireWatch(watch);
     // (Recheck 104: its hits in that encounter too.)
     for (const [actorUuid, last] of [...lastStrikes]) if (last.turn?.startsWith(`${combatant.parent.id}:`) && last.from?.endsWith(`Token.${tokenId}`)) lastStrikes.delete(actorUuid);
+    // (Recheck B2 2: its five-Strike counter and Visceral Reap question too.)
+    for (const [actorUuid, entry] of [...seriesCounters]) if (entry.pending.turn?.startsWith(`${combatant.parent.id}:`) && (entry.pending.token?.document ?? entry.pending.token)?.id === tokenId) await releaseCounter(entry.pending.item?.actor ?? (await Promise.resolve(fromUuid(actorUuid)).catch(() => null)), entry.pending);
+    for (const [actorUuid, watch] of [...sweepWatches]) if (watch.turn?.startsWith(`${combatant.parent.id}:`) && (watch.pending.token?.document ?? watch.pending.token)?.id === tokenId) closeSweep(actorUuid);
 }
 // (Rechecks 102–103) After a reload: any toggle a Strike activity left on, back off — world actors and every scene's unlinked tokens.
 export async function togglesAfterReload() {
@@ -1764,7 +1776,8 @@ async function finishSeries(pending, actor, sourceToken) {
 // shown losing nothing is skipped; anything unclear, or no damage shown by its next attack or turn's end, is the GM's choice, or none.)
 const sweepWatches = new Map();
 async function sweepStrike(message, pending, { actor, sourceToken, strike, entry }) {
-    await closeSweep(actor.uuid);
+    // (Recheck B2 2: an earlier window closed at once — its question runs on its own; this one registered before any chat waits.)
+    closeSweep(actor.uuid);
     const { sweep } = pending.plan.series;
     const name = pending.item.name;
     const roll = message.rolls?.[0];
@@ -1809,36 +1822,37 @@ async function sweepStrike(message, pending, { actor, sourceToken, strike, entry
     }
     if (!others) lines.push(`no other foe targeted when it was used — compare its attack roll to ${sweep.foes > 2 ? "the others'" : "another foe's"} AC by hand.`);
     if (hits.length) lines.push(`Its ${htmlEscape(pending.item.name)} bleed goes to the first of them its damage reaches — read from PF2e's damage messages; if that can't be told, you'll be asked.`);
+    if (hits.length) sweepWatches.set(actor.uuid, { pending, actor, sourceToken, strike: entry.strike, strikeName: strike?.name ?? "its Strike", hits: hits.map((each) => ({ ...each, zero: false })), done: false, turn: pending.turn ?? null, at: pending.at });
     await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(name)}</strong>, its one attack roll: ${lines.join(" ")}`]).catch(() => null);
-    if (!hits.length) return;
-    sweepWatches.set(actor.uuid, { pending, actor, sourceToken, strike: entry.strike, strikeName: strike?.name ?? "its Strike", hits: hits.map((each) => ({ ...each, zero: false })), done: false, turn: pending.turn ?? null, at: pending.at });
 }
+const dropSweep = (watch) => { watch.done = true; if (sweepWatches.get(watch.actor.uuid) === watch) sweepWatches.delete(watch.actor.uuid); };
 async function sweepAfterDamage(origin, speaker, applied, lost) {
+    // (Recheck B2 2: a message without its damage data says nothing; automatic evidence needs the creature's own actor.)
+    if (!applied) return;
     for (const watch of [...sweepWatches.values()]) {
         if (watch.done || watch.strike !== origin) continue;
         const candidates = watch.hits.filter((each) => !each.zero);
         if (!speaker) {
-            if (applied && candidates.some((each) => each.actor === applied.uuid)) await askSweep(watch);
+            if (candidates.some((each) => each.actor === applied.uuid)) askSweep(watch).catch(() => null);
             continue;
         }
-        const struck = candidates.find((each) => each.victim === speaker && (!applied || applied.uuid === each.actor));
+        const struck = candidates.find((each) => each.victim === speaker && applied.uuid === each.actor);
         if (!struck) continue;
-        if (!lost) { struck.zero = true; if (watch.hits.every((each) => each.zero)) { watch.done = true; sweepWatches.delete(watch.actor.uuid); } continue; }
-        watch.done = true;
-        sweepWatches.delete(watch.actor.uuid);
+        if (!lost) { struck.zero = true; if (watch.hits.every((each) => each.zero)) dropSweep(watch); continue; }
+        dropSweep(watch);
         await postSweep(watch, struck);
     }
 }
-// (Its next attack, the end of its turn, or the GM's End: what's still unknown is asked, once.)
-async function closeSweep(actorUuid) {
+// (Its next attack, the end of its turn, its next use or the GM's End: what's still unknown is asked, once — not waited on; a late answer
+// only ever posts for its own use.)
+function closeSweep(actorUuid) {
     const watch = sweepWatches.get(actorUuid);
-    if (!watch || watch.done) return;
-    await askSweep(watch);
+    if (!watch || watch.done) return Promise.resolve();
+    return askSweep(watch).catch(() => null);
 }
 async function askSweep(watch) {
     if (watch.done) return;
-    watch.done = true;
-    sweepWatches.delete(watch.actor.uuid);
+    dropSweep(watch);
     const name = htmlEscape(watch.pending.item.name);
     for (const each of watch.hits.filter((entry) => !entry.zero)) {
         if (await gmConfirms(watch.pending.item.name, `Was ${htmlEscape(each.name ?? "this creature")} the first creature ${name} damaged (Hit Points or temporary Hit Points lost after resistances)? Answer no for each until the first one; no to all, and none takes its bleed.`)) return postSweep(watch, each);
@@ -2188,7 +2202,7 @@ export async function cardsForRiders(message) {
     // (Recheck B2: a finished series' counter, its last damage still unrolled, released before this attack; Visceral Reap's unknown asked.)
     const counted = seriesCounters.get(actor.uuid);
     if (counted?.release && !pendingActivities.get(actor.uuid)?.plan?.series) await releaseCounter(actor, counted.pending);
-    if (!pendingActivities.get(actor.uuid)?.plan?.series) closeSweep(actor.uuid).catch(() => null);
+    if (!pendingActivities.get(actor.uuid)?.plan?.series) closeSweep(actor.uuid);
     // (Recheck 105: a finished series' damage windows close at the creature's next attack.)
     if (!pendingActivities.get(actor.uuid)?.plan?.series) seriesAfterAttack(actor);
     // (The activity's Strike, hit or miss, uses it up.)

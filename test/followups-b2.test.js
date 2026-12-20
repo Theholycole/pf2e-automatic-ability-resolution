@@ -356,3 +356,52 @@ test("Blade Barrage (five Strikes): kept through the fifth Strike's damage — o
     assert.deepEqual(x.badge(), [7]);
     assert.match(warns.join(" "), /already has an Effect: Blade Barrage the module didn't place — it's left as it is; its counter should be 1/);
 });
+
+// (Recheck B2 2 on 1d27c9b: a counter waiting for the fifth Strike's damage goes with its turn, encounter or combatant; another encounter's
+// turn keeps it.)
+test("Blade Barrage (five Strikes): the turn's end, the encounter's end or its combatant's removal releases a counter waiting for its last damage", async () => {
+    for (const name of ["Blade Barrage | Takatorra (Level 13)", "Blade Barrage | Takatorra (Daitengu Form)"]) for (const mode of ["turn", "ended", "removed", "other"]) {
+        fresh();
+        const x = counterCreature(name);
+        const combat = (game.combat = { id: `cb-${mode}`, round: 1, turn: 0, started: true, combatants: [{ token: x.c.t }] });
+        await x.start();
+        for (let i = 0; i < 5; i++) await x.hit();
+        assert.deepEqual(x.badge(), [4], mode);
+        combat.turn++;
+        if (mode === "removed") await live.dropCombatant({ parent: combat, tokenId: x.c.t.id });
+        else await live.togglesAtTurn(mode === "other" ? { ...combat, id: "elsewhere" } : combat, mode === "ended");
+        assert.deepEqual(x.badge(), mode === "other" ? [4] : [], `${name} ${mode}`);
+        game.combat = null;
+    }
+});
+
+test("Visceral Reap: registered before its GM note; a damage message without damage data is ignored; the next use asks about the last at once; a late answer leaves the newer use alone", async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+    for (const mode of ["slowNote", "noApplied", "nextUse", "overlap"]) {
+        fresh();
+        const c = creature("Visceral Reap | Ryhasphinea Arudora");
+        const [a, b] = foes(`WA-${mode}`, `WB-${mode}`);
+        const w = c.weapon("Scything Blade");
+        const use = () => live.playAbility(c.item, c.plan, c.t, [a, b]);
+        let unlock; const gate = new Promise((resolve) => { unlock = resolve; });
+        const create = ChatMessage.create;
+        await use();
+        if (mode === "slowNote") ChatMessage.create = async (data) => { if (!data.flags?.["pf2e-automatic-ability-resolution"]?.card) await gate; return create(data); };
+        const first = attack(c.t, a, w, "success");
+        await tick();
+        if (mode === "noApplied") await live.seriesAfterDamage({ token: a, flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: w.uuid } } } });
+        let late = null;
+        if (mode === "overlap") globalThis.foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); await gate; return true; };
+        if (mode === "nextUse" || mode === "overlap") { await use(); await tick(); assert.ok(asked.length >= 1, `${mode}: asked at the next use`); assert.match(asked[0], new RegExp(`Was WA-${mode} the first`)); }
+        if (mode === "overlap") late = attack(c.t, a, w, "success");
+        await tick();
+        if (mode !== "nextUse") await taken(a, w, 5);
+        unlock(); await Promise.all([first, late]); await tick();
+        ChatMessage.create = create;
+        const names = cards().map((each) => each.targets[0].name);
+        if (mode === "nextUse") assert.deepEqual(names, [], mode);
+        else if (mode === "overlap") assert.deepEqual(names, [`WA-${mode}`, `WA-${mode}`], "the newer use's own card from its damage, and the earlier one's from the GM's late yes");
+        else assert.deepEqual(names, [`WA-${mode}`], mode);
+        globalThis.foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); return asked.answer ?? false; };
+    }
+});
