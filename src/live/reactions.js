@@ -198,7 +198,7 @@ export function golemAnswer(plan, { kinds, area = false }) {
 
 // The reactions the module offers by itself as their trigger happens (scripts/reactions.js): its builtins for them (moved here from
 // scripts/reactions.js on 2026-10-13, batch 296, so the reminders know them too), and the trigger events its hooks watch.
-export const REACTION_KINDS = new Set(["reactive-strike", "reaction-strike", "ac-reaction", "attack-misfortune", "death-strike", "ferocity", "retributive-strike", "champion-reaction", "crit-downgrade", "conceal-reaction", "crit-resistance", "negate-condition", "save-boost", "save-reroll", "ally-ac-reaction", "resist-damage", "escape-guard", "save-bonus-reaction", "withdraw", "follow", "crit-recharge", "crit-upgrade", "intercept", "rescue", "save-skill", "redirect-attack", "heal-siphon"]);
+export const REACTION_KINDS = new Set(["reactive-strike", "reaction-strike", "ac-reaction", "attack-misfortune", "death-strike", "ferocity", "retributive-strike", "champion-reaction", "crit-downgrade", "conceal-reaction", "crit-resistance", "negate-condition", "save-boost", "save-reroll", "ally-ac-reaction", "resist-damage", "escape-guard", "save-bonus-reaction", "withdraw", "follow", "crit-recharge", "crit-upgrade", "intercept", "rescue", "save-skill", "redirect-attack", "heal-siphon", "spell-absorb"]);
 // (Played by their own hooks: Attack of Opportunity as Reactive Strike, Fast Swallow after a grab, the initiative warnings; Shield Block by
 // PF2e itself, as damage is applied.)
 const PLAYED_ELSEWHERE = new Set(["attack-of-opportunity", "fast-swallow", "initiative-warning", "shield-block"]);

@@ -97,3 +97,8 @@ test("Gadget Defense: Crafting in place of any save, the GM confirming the effec
     assert.deepEqual([p.builtin, p.skill, p.against, p.instead, p.confirm], ["save-skill", "crafting", undefined, true, "Would that effect deal Hit Point damage?"]);
     assert.match(p.notes[0], /24 hours/);
 });
+
+test("Spellblock Ledger: targeted by a spell — a DC 5 flat check to absorb it; recharge 1d4 rounds either way", () => {
+    const p = make("Spellblock Ledger", "<p><strong>Trigger</strong> Cizoboseth is targeted by a spell</p><hr /><p><strong>Effect</strong> Cizoboseth flings a ledger from his personal archive at the spell. He attempts a @Check[flat|dc:5]. On a success, the ledger fully absorbs the effects of the spell and burns up into a harmless pile of ash. Regardless of the result, Cizoboseth can't use this ability again for [[/gmr 1d4 #Recharge this ability]]{1d4 rounds}.</p>");
+    assert.deepEqual(p, { builtin: "spell-absorb", dc: 5, recharge: "1d4" });
+});

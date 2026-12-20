@@ -2279,7 +2279,7 @@ export function readReaction(item, text) {
     if (undyingHp && /^Cost all (?:of )?[^.]*?Mythic Points\b/i.test(text.trim())) return { builtin: "mythic", kind: "undying", amount: Number(undyingHp[1]) };
     // (Counterspell, Read the Cards: the GM's, the user's choice of 2026-10-11.)
     if (readGmSpellcasting(text)) return { builtin: "no-effect" };
-    const withdraw = readWithdraw(text) ?? readFollow(text) ?? readCritRecharge(text) ?? readCritUpgrade(text) ?? readGuardian(text) ?? readAllySave(text) ?? readAuraReroll(text, item) ?? readSaveSkill(text) ?? readInitiativeWarning(text, item) ?? readRedirect(text) ?? readHealSiphon(text) ?? readInitiativeStrike(text);
+    const withdraw = readSpellAbsorb(text) ?? readWithdraw(text) ?? readFollow(text) ?? readCritRecharge(text) ?? readCritUpgrade(text) ?? readGuardian(text) ?? readAllySave(text) ?? readAuraReroll(text, item) ?? readSaveSkill(text) ?? readInitiativeWarning(text, item) ?? readRedirect(text) ?? readHealSiphon(text) ?? readInitiativeStrike(text);
     if (withdraw) return withdraw;
     // (Batch 40, with no labels: "If a goblin ally ends a move action adjacent to the goblin warrior, the warrior can use their reaction
     // to Step"; "When a creature within the reach of the warg's bite attacks one of its allies, the warg can spend its reaction to make a
@@ -4173,6 +4173,18 @@ function readSpellstrike(item, text) {
 // Drain Bonded Item ("cast one prepared spell … already cast … without spending a spell slot"), Reach Spell ("increase that spell's
 // range by 30 feet"), Counterspell ("expends a prepared spell to counter the triggering creature's casting of that same spell"), Shuffle
 // the Deck (rerolled initiative), Read the Cards (a suit's effects as it rolls initiative).
+// (Trigger family, Spellblock Ledger: "Trigger Cizoboseth is targeted by a spell Effect … He attempts a DC 5 flat check. On a success, the ledger fully
+// absorbs the effects of the spell and burns up into a harmless pile of ash. Regardless of the result, Cizoboseth can't use this ability again for
+// 1d4 rounds." → { builtin: "spell-absorb", dc, recharge }: offered on a spell's roll at it — its flat check; a success, the spell's effects on it
+// ignored (the GM's); its recharge started either way.)
+function readSpellAbsorb(text) {
+    const plain = String(text).trim().replace(/@Check\[flat\|dc:(\d+)\](?:\{[^}]*\})?/gi, "DC $1 flat check").replace(/\[\[\/gmr (\d+d\d+)[^\]]*\]\](?:\{[^}]*\})?/gi, "$1 rounds").replace(/\s+/g, " ");
+    const split = /^Trigger (?:The )?[\w' -]+? is targeted by a spell\.? Effect (.+)$/i.exec(plain);
+    if (!split) return null;
+    const said = /^(?:[^.]+\. )?(?:The [\w' -]+?|It|He|She|They) attempts? an? DC (\d+) flat check\. On a success, [^.]*?\b(?:fully )?absorbs the effects of the spell\b[^.]*\. Regardless of the result, (?:the [\w' -]+?|it|he|she|they|[A-Z][\w'-]+) can['’]t use this ability again for (\d+d\d+) rounds\.$/i.exec(split[1].trim());
+    return said ? { builtin: "spell-absorb", dc: Number(said[1]), recharge: said[2] } : null;
+}
+
 function readGmSpellcasting(text) {
     const said = String(text).trim();
     return /\bcast one prepared spell (?:that )?(?:they|he|she|it) (?:had )?(?:already )?(?:previously )?(?:prepared today and already )?cast\b[^.]*\bwithout spending a spell slot\b/i.test(said)

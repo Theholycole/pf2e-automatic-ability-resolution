@@ -31,7 +31,7 @@ import { box, gridOf, inEncounter, runningCombat } from "./auras.js";
 import { startZone } from "./zones.js";
 import { startConjure } from "./conjure.js";
 import { zoneDamagePlan } from "../src/live/zones.js";
-import { endRecharge, noteToGM, rechargeWarning } from "./recharge.js";
+import { endRecharge, noteToGM, rechargeWarning, startRecharge } from "./recharge.js";
 import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
@@ -306,6 +306,9 @@ async function onMessage(message) {
         const entry = mine && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ plan }) => plan.trigger?.reaction && targetedSetsOff(plan.trigger, event) && !(plan.trigger.from && apart < plan.trigger.from)) : null;
         // (Recheck 63: a verbal component the module can't see, asked before anything's spent.)
         if (entry) await offer({ ...(entry.plan.trigger.verbal ? { confirm: "Did it have a verbal component?" } : {}), kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: `aimed ${event.spell ? "a spell" : "an effect"} at it (${event.traits.filter((trait) => entry.plan.trigger.traits?.includes(trait)).join(", ") || "spell"})`, free: !!entry.plan.trigger.free });
+        // (Trigger family, Spellblock Ledger: a spell aimed at it — its flat check; a success, the spell's effects on it ignored; recharging, not offered.)
+        const absorb = mine && event.spell && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ item, plan }) => plan.builtin === "spell-absorb" && !rechargeWarning(mine.actor, item.name)) : null;
+        if (absorb) await offer({ kind: "flat", item: absorb.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: "aimed a spell at it", note: `It rolls a DC ${absorb.plan.dc} flat check; on a success, the spell's effects on it are absorbed. It recharges in ${absorb.plan.recharge} rounds either way.`, attack: { messageId: message.id, dc: absorb.plan.dc, success: `success. The spell is absorbed: ignore its effects on ${mine.token.name}.`, failure: "failure. The spell affects it as normal.", recharge: absorb.plan.recharge } });
         // (Batch 193, Divert Essence: a spell aimed at it — resistance to spells equal to the spell's rank, until the start of its next turn.)
         const divert = mine && event.spell && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ plan }) => plan.builtin === "resist-damage" && plan.spell) : null;
         if (divert) {
@@ -1876,7 +1879,13 @@ async function useClaimed(message, state, actor, monster, slug) {
             // The flat check, rolled for all to see; a success turns the critical hit into a normal hit.
             const roll = await new Roll("1d20").evaluate();
             await roll.toMessage({ flavor: `${state.ability.name}: DC ${state.attack.dc} flat check`, speaker: ChatMessage.getSpeaker({ actor, token: monster }) });
-            result = roll.total >= state.attack.dc ? `${roll.total}: ${state.attack.success ?? "success. The critical hit becomes a normal hit; apply the attack's normal damage."}` : `${roll.total}: ${state.attack.failure ?? "failure. The critical hit stands."}`;
+            // (Spellblock Ledger: its recharge, whatever the roll.)
+            let recharged = "";
+            if (state.attack.recharge) {
+                const ability = await fromUuid(state.ability.uuid).catch(() => null);
+                if (ability) recharged = ` ${await startRecharge({ actor, item: ability, formula: state.attack.recharge, tokenUuid: monster.uuid ?? null })}`;
+            }
+            result = (roll.total >= state.attack.dc ? `${roll.total}: ${state.attack.success ?? "success. The critical hit becomes a normal hit; apply the attack's normal damage."}` : `${roll.total}: ${state.attack.failure ?? "failure. The critical hit stands."}`) + recharged;
         }
         // A free action doesn't use the reaction.
         if (state.attack.free) return settle(message, state, "used", result);
