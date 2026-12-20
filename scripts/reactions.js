@@ -1375,7 +1375,8 @@ export async function trapStrikes({ item, plan, sourceToken }) {
 async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, ownTurn = false, chooseFrom = null, release = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false, encounter = undefined }) {
     // (Its trigger window: an open offer from an earlier round of the running encounter doesn't hold this one back.)
     // (Recheck 73: the reacting creature's own encounter when the caller resolved it — not whichever one the GM is viewing.)
-    const combat = encounter !== undefined ? (encounter?.started ? encounter : null) : game.combat?.started ? game.combat : null;
+    // (Recheck 76: otherwise the started encounter the reacting token is in — every producer at once; a token in none keeps the one in view.)
+    const combat = encounter !== undefined ? (encounter?.started ? encounter : null) : encounterOf(monster) ?? (game.combat?.started ? game.combat : null);
     // (Recheck 48: one offered as its own turn begins — that turn only, the combatant's own.)
     const window = combat ? { combatId: combat.id, round: combat.round, ...(ownTurn ? { turn: combat.turn, combatantId: combat.combatant?.id ?? null } : {}) } : null;
     const open = !!openCard((flags) => {
