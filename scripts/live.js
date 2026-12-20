@@ -643,9 +643,12 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Recheck 12: its one living creature in reach first, before a use is counted; the uses read from the cards in chat — each card posted this
     // round of this encounter for this creature's ability — so a card that failed to post isn't counted, and a reload or another GM counts the
     // same; one at a time per ability on this client.)
-    if (plan?.builtin === "modes" && plan.byUse && game.combat?.started) {
+    // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first.)
+    if (plan?.builtin === "modes" && plan.recipient) {
         const refused = recipientRefusal(plan, item.name, sourceToken, chosenTargets);
         if (refused) { ui.notifications?.warn?.(refused); return; }
+    }
+    if (plan?.builtin === "modes" && plan.byUse && game.combat?.started) {
         const combat = game.combat;
         const key = `${item.actor.uuid}|${item.id ?? item.name}`;
         return serially(`uses:${key}`, async () => {
@@ -971,6 +974,10 @@ function recipientRefusal(plan, name, source, tokens) {
     for (const token of list) {
         const to = token.document ?? token;
         const actor = token.actor ?? to.actor;
+        // (Recheck 13: a creature — not a hazard or an object — and not dead.)
+        if (!actor || (typeof actor.isOfType === "function" && !actor.isOfType("creature"))) return `${name}: ${token.name ?? to.name ?? "that"} isn't a creature.`;
+        const hp = actor.system?.attributes?.hp;
+        if (actor.isDead || (Number(hp?.max) > 0 && Number(hp?.value) <= 0)) return `${name}: ${token.name ?? to.name} is dead.`;
         const mode = actor?.modeOfBeing;
         const traits = actor?.system?.traits?.value ?? [];
         if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
@@ -1755,6 +1762,8 @@ async function press(message, action, targetId, data = {}) {
         if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
         let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
+        // (Recheck 13: each creature once, the same list checked and put on the card.)
+        tokens = [...new Map(tokens.filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id, token])).values()];
         // (Recheck 12: Ball Lightning's arcs — checked on the creatures as found now, each once: every closer one kept, only tied ones swapped in.)
         if (state.plan?.arcSwap) {
             const swap = state.plan.arcSwap;
@@ -1859,6 +1868,13 @@ async function chooseMode(message, state, index) {
         const spell = mode.plan.spell?.uuid ? await fromUuid(mode.plan.spell.uuid).catch(() => null) : null;
         const next = createCastCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, spell: spell ? { uuid: mode.plan.spell.uuid, name: spell.name } : null, rank: mode.plan.rank ?? (spell && item ? defaultRank(spell, item.actor) : null), dc: mode.plan.dc ?? (item ? spellDC(item.actor) : null), warning: state.warning });
         return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    }
+    // (Recheck 13, Heat Beam outside an encounter: its creature checked again as the way is picked — where things stand now.)
+    if (mode.plan.recipient) {
+        const source = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+        const chosen = (await Promise.all(state.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
+        const refused = !source ? `${state.source.name} isn't on the scene any more.` : recipientRefusal(mode.plan, state.ability.name, source, chosen);
+        if (refused) throw new Error(`${refused} Pick again once it is.`);
     }
     const check = cardCheck(mode.plan);
     const targets = [];

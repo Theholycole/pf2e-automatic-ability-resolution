@@ -310,8 +310,12 @@ function purposeOf(stage) {
         }
     }
     const conditions = new Set(failed.flatMap((row) => (row.effects ?? []).filter((effect) => effect?.kind === "condition" && effect.slug !== "persistent-damage").map((effect) => effect.slug)));
-    const parts = [...types, ...conditions];
-    if (parts.length) return `against ${parts.join(" and ")}`;
+    // (Recheck 13: "to avoid being grabbed", "to stay standing" — conditions said as what the save keeps from happening.)
+    const kept = [...conditions].map((slug) => (slug === "prone" ? "knocked prone" : `being ${slug}`));
+    if (types.size && kept.length) return `against ${[...types].join(" and ")} damage and ${kept.join(" and ")}`;
+    if (types.size) return `against ${[...types].join(" and ")}`;
+    if (conditions.size === 1 && conditions.has("prone")) return "to stay standing";
+    if (kept.length) return `to avoid ${kept.join(" and ")}`;
     const said = failed[0]?.manualInstructions?.[0];
     const match = /^\{target\} (\w+?)s (.+?)\.?$/.exec(String(said ?? ""));
     if (!match) return null;

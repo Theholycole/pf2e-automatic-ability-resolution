@@ -79,9 +79,9 @@ test("Lizard Frill: armed for the first sharp edge hit before its next turn; Wil
 
 test("staged saves say what each is against, from its own failure; nested ways too", () => {
     const labels = (p) => [p.resolution.check.purpose, ...new Set(Object.values(p.resolution.outcomes).flatMap((row) => (row.followUps ?? []).map((follow) => follow.check.purpose)))];
-    assert.deepEqual(labels(plan(28)), ["against sonic and deafened", "against piercing"]);
+    assert.deepEqual(labels(plan(28)), ["against sonic damage and being deafened", "against piercing"]);
     assert.deepEqual(labels(plan(13)), ["to avoid falling into the freezing water", "against cold"]);
-    assert.deepEqual(labels(plan(60)), ["against grabbed", "against prone"]);
-    assert.deepEqual(labels(plan(78)), ["against sonic", "against frightened and deafened"]);
-    assert.deepEqual(labels(plan(65).modes[1].plan), ["against sickened", "against fire and poison"]);
+    assert.deepEqual(labels(plan(60)), ["to avoid being grabbed", "to stay standing"]);
+    assert.deepEqual(labels(plan(78)), ["against sonic", "to avoid being frightened and being deafened"]);
+    assert.deepEqual(labels(plan(65).modes[1].plan), ["to avoid being sickened", "against fire and poison"]);
 });

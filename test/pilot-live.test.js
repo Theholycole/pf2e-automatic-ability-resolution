@@ -164,6 +164,32 @@ test("Heat Beam in an encounter: DC 20, then 16, then 12 in the same round; a ne
     } finally { delete game.combat; }
 });
 
+test("Heat Beam: a dead creature or a hazard isn't counted; outside an encounter the picker checks first and again on choosing", async () => {
+    reset(); const count = posted.length;
+    const corpse = token("Corpse", 100); corpse.y = 100; corpse.actor.system.attributes.hp.value = 0;
+    const trap = token("Trap", 100); trap.y = -100; trap.actor.isOfType = (type) => type !== "creature";
+    scene.tokens.push(corpse, trap);
+    game.combat = { id: "c3", started: true, round: 1, turn: 0 };
+    try {
+        await play(11, [corpse]);
+        await play(11, [trap]);
+        await play(11, [ally]);
+        const dcs = posted.slice(count).filter((m) => m.flags?.[ID]?.card).map((m) => m.flags[ID].card.plan.resolution.check.against.value);
+        assert.deepEqual(dcs, [20]);
+        delete game.combat;
+        const before = posted.length;
+        await play(11, [ally, far]);
+        assert.equal(posted.length, before, "the picker refuses two creatures");
+        await play(11, [ally]);
+        const picker = posted.at(-1);
+        ally.x = 1000;
+        await assert.rejects(live.asGM(picker, "mode", null, { mode: 0 }), /within 30 feet/);
+        ally.x = 100;
+        await live.asGM(picker, "mode", null, { mode: 0 });
+        assert.equal(picker.flags[ID].card.check.dc ?? picker.flags[ID].card.plan.resolution.check.against.value, 20);
+    } finally { delete game.combat; scene.tokens.splice(scene.tokens.indexOf(corpse), 2); }
+});
+
 test("Heat Beam: one living creature within 30 feet, checked before a use counts and on retarget; a card that didn't post isn't counted", async () => {
     reset(); const count = posted.length;
     game.combat = { id: "c2", started: true, round: 1, turn: 0 };
@@ -184,5 +210,7 @@ test("Heat Beam: one living creature within 30 feet, checked before a use counts
         await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Ally", "Token.Bog"] }), /exactly one/);
         await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Far"] }), /within 30 feet/);
         await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Zombie"] }), /living/);
+        await live.asGM(card, "targets", null, { targetUuids: ["Token.Ally", "Token.Ally"] });
+        assert.equal(card.flags[ID].card.targets.length, 1, "a repeated creature is one row");
     } finally { ChatMessage.create = create; delete game.combat; scene.tokens.pop(); }
 });
