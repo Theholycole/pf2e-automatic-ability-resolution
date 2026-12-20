@@ -2448,9 +2448,14 @@ function inlineSave(item, actor = null, { afterHit = false } = {}) {
     const immunity = readImmunity(html, [item.name, (actor ?? item.actor ?? item.parent)?.name]);
     // Only creatures it's holding ("each creature it has grabbed").
     const grabbed = /\b(?:creatures?|targets?) (?:it(?:'s| is| has)?|the monster(?:'s| is| has)?) (?:grabbed|grabbing|restrained|restraining)|\b(?:grabbed|restrained) by (?:it|the monster)\b/i.test(plain);
+    // (Recheck 87, Searching Gaze: "When an opponent ends its turn in the aura" — enemies only, as PF2e has them.)
+    const foes = aura && /\bWhen an? (?:opponent|enemy|foe)\b/i.test(plain);
+    // (And what it learns — "learns its surface thoughts (and underlying motive on a critical failure)" — the GM's, a note.)
+    const learns = /\blearns its surface thoughts \(and underlying motive on a critical failure\)/i.test(plain) ? ["On a failure the user learns the creature's surface thoughts, and its underlying motive on a critical failure: the GM tells it."] : [];
     return {
         ...base(item),
-        targeting: { target: area ? null : "1 creature", range: range ? `${range} feet` : area ? null : "touch", area, ...(grabbed ? { grabbed: true } : {}) },
+        ...(learns.length ? { notes: learns, showNotes: true } : {}),
+        targeting: { target: area ? null : "1 creature", range: range ? `${range} feet` : area ? null : "touch", area, ...(grabbed ? { grabbed: true } : {}), ...(foes ? { foes: true } : {}) },
         trigger: { event: aura ? "aura" : dies ? "death" : passive ? "passive" : "use", ...(aura ? readAuraTiming(plain) : {}), ...(aura && readActiveAfter(plain) ? { activeAfter: readActiveAfter(plain) } : {}), ...(recharge ? { recharge: { formula: recharge, unit: "rounds" } } : {}), ...(immunity ? { immunity } : {}) },
         resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: check.basic, against: { dc: "fixed", value: check.dc } }, sharedDamage: components.length ? { rollOnce: true, components } : null, outcomes }
     };
@@ -3677,7 +3682,7 @@ function kindSave(item) {
     if (!first.failure.length || !first.criticalFailure.length || !second.success.length || !second.failure.length || !second.criticalFailure.length) return null;
     return {
         ...base(item),
-        targeting: { target: "each creature in its space", range: null, area: null, living: true },
+        targeting: { target: "each creature in its space", range: null, area: null, inSpace: true, living: true },
         trigger: { event: "use" },
         resolution: { kind: "save", check: { roll: "save", statistic: statistic.toLowerCase(), basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null,
             outcomes: { criticalSuccess: none(), success: row(second.success), failure: row(first.failure, second.failure), criticalFailure: row(first.criticalFailure, second.criticalFailure) } },
@@ -11138,7 +11143,7 @@ function compileMonsterAbilityAt(source, options = {}) {
     // Attach, Berserk, the elemental dragons' Countered by and Fed by — src/compiler/creature-rules.js.)
     const passive = !read && !free ? passiveRules(modernItem(source), options.actor ?? source.actor ?? source.parent ?? null) ?? creatureRules(modernItem(source)) : null;
     const plan = withWatchedTrigger(modernItem(source), read ?? free ?? passive ?? (options.trailing ? null : hazardEffect(modernItem(source), options) ?? reactionByEffect(modernItem(source), options) ?? trailingNotes(modernItem(source), options)) ?? (options.trailing ? null : ownToggle(modernItem(source))) ?? assistOrGM(modernItem(source), options));
-    return withAreaOptions(modernItem(source), withDyingTarget(modernItem(source), withSpellCriticalFailure(modernItem(source), withSaveEnds(modernItem(source), withSharedRecharge(modernItem(source), onceAFight(modernItem(source), byActionCount(modernItem(source), withNeeds(modernItem(source), withExtraReactions(modernItem(source), plan, options.actor ?? source.actor ?? source.parent ?? null)))), options.actor ?? source.actor ?? source.parent ?? null)))));
+    return withAreaOptions(modernItem(source), withDyingTarget(modernItem(source), withSpellCriticalFailure(modernItem(source), withSaveEnds(modernItem(source), withSingleRecipient(modernItem(source), withSharedRecharge(modernItem(source), onceAFight(modernItem(source), byActionCount(modernItem(source), withNeeds(modernItem(source), withExtraReactions(modernItem(source), plan, options.actor ?? source.actor ?? source.parent ?? null)))), options.actor ?? source.actor ?? source.parent ?? null))))));
 }
 
 // (Recheck 46, Vomit Flotsam and every save like it: the printed "options:area-effect" on its one save tag and "options:area-damage" on its one
@@ -11189,6 +11194,15 @@ function withSpellCriticalFailure(item, plan) {
 // A new save each turn (2026-10-13, batch 311; found by the simulator's deadliest-creatures study): "It can attempt a new save at the end of
 // each of its turns, and the DC cumulatively decreases by 1" — on each condition the text names in a failure row, duration.saveEnds
 // { save, dc, drop } (an open one becomes { mode: "unlimited" }). Live play keeps the condition as before; the simulator rolls the saves.
+// (Recheck 87: one creature in its own words — "blinks twice at a single creature", "throws dirt in an opponent's eyes … The opponent must attempt" —
+// exactly one at posting and retarget, recipient { count: 1, within: null }.)
+function withSingleRecipient(item, plan) {
+    if (!plan?.resolution || plan.recipient || plan.targeting?.target !== "1 creature" || plan.targeting?.area) return plan;
+    const text = htmlToPlainText(String(item.system?.description?.value ?? ""));
+    if (!/\bat a single creature\b|\bin an opponent's eyes\b[^]*\bThe opponent must attempt\b/i.test(text)) return plan;
+    return { ...plan, recipient: { count: 1, within: null } };
+}
+
 function withSaveEnds(item, plan) {
     if (!plan) return plan;
     if (plan.builtin === "modes" && Array.isArray(plan.modes)) {
@@ -11202,7 +11216,7 @@ function withSaveEnds(item, plan) {
     // a note: the GM knows the attack, and the creature rolls that save from its sheet.)
     const resave = /\bIf (the [\w' -]+?|it) attacks (?:the creature|it|them|the target), (?:the creature|it|they|the target) (?:can|may) attempt a new (?:save|saving throw) at the (?:beginning|start) of (?:its|their) next turn\b/i.exec(text);
     if (resave) {
-        const note = `If ${resave[1].toLowerCase() === "it" ? "the user" : resave[1]} attacks it, it can attempt a new save at the start of its next turn (from its sheet); a success ends the condition.`;
+        const note = `If ${resave[1].toLowerCase() === "it" ? "the user" : resave[1]} attacks it, it can attempt a new save at the start of its next turn (from its sheet), with the results above.`;
         return { ...plan, notes: [...(plan.notes ?? []), note], showNotes: true };
     }
     if (!/\b(?:can|may|must) attempt a new (?:save|saving throw)\b[^.]*?\bat the end of (?:each of )?(?:its|their|his|her|your) turns?\b/i.test(text)) return plan;

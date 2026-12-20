@@ -17,7 +17,7 @@
 import { distanceFeet, pathPositions } from "../../pf2e-resolution-core/src/model/grid.js";
 import { cardCheck, immunityKey } from "../src/live/card.js";
 import { AURA_CAUSES, activeAfterUse, auraConditionEffect, auraConditionStep, auraWhen, entered, isImmune } from "../src/live/auras.js";
-import { immunityFlags, isActiveGM, postCard, sameLevel, stateOf } from "./live.js";
+import { enemyOf, immunityFlags, isActiveGM, postCard, sameLevel, stateOf } from "./live.js";
 import { openCard } from "./outstanding.js";
 import { noticeImmunity, TEMPORARY } from "./immunity-notice.js";
 
@@ -123,7 +123,8 @@ export const box = (token, size, at = token._source ?? token) => {
     return { x: square(at.x, w), y: square(at.y, h), w: Math.max(1, w) * size, h: Math.max(1, h) * size, elevation: Number(at.elevation ?? token.elevation ?? 0) };
 };
 
-const isFoe = (source, token) => !!token.actor?.isOfType?.("creature") && token.id !== source.token.id && !token.hidden && !token.actor.isDead && token.disposition !== source.token.disposition;
+// (Recheck 87, Searching Gaze: an aura that says "an opponent" — enemies as PF2e has them, enemyOf; others, as before, any other side.)
+const isFoe = (source, token) => !!token.actor?.isOfType?.("creature") && token.id !== source.token.id && !token.hidden && !token.actor.isDead && (source.plan?.targeting?.foes ? enemyOf(source.token, token) : token.disposition !== source.token.disposition);
 
 // position: { round, turn } of the moment (by default the encounter's current turn).
 function active(source, combat, position = { round: combat.round, turn: combat.turn }) {

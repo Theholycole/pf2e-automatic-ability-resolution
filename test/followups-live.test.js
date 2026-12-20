@@ -30,14 +30,14 @@ function token(name, traits) {
     return { id: name, uuid: `Token.${name}`, name, parent: scene, x: 0, y: 0, width: 1, height: 1, elevation: 0, actor };
 }
 const swarm = token("Frogs", ["animal", "swarm"]);
-const human = token("Human", ["humanoid", "human"]), wolf = token("Wolf", ["animal"]), golem = token("Golem", ["construct"]), were = token("Were", ["humanoid", "animal"]);
+const human = token("Human", ["humanoid", "human"]), wolf = token("Wolf", ["animal"]), golem = token("Drake", ["dragon"]), were = token("Were", ["humanoid", "animal"]);
 scene.tokens = [swarm, human, wolf, golem, were];
 globalThis.canvas = { scene };
 globalThis.fromUuid = async (u) => [...scene.tokens, ...scene.tokens.map((t) => t.actor)].find((t) => t.uuid === u);
 const html = "<p>Any living creature within the area of a frog swarm must attempt a @Check[will|dc:12] save. Humanoids that fail this save are @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} (@UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 2} on a critical failure). Animals are @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} on a successful save, @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} and @UUID[Compendium.pf2e.conditionitems.Item.sDPxOjQ9kx2RZE8D]{Fleeing} on a failure, and @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 3} and fleeing on a critical failure.</p>";
 const item = { type: "action", name: "Distraction", actor: swarm.actor, uuid: null, system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: [] }, rules: [], description: { value: html } } };
 
-test("Distraction: humanoid stunned, animal frightened and fleeing, a construct unaffected, a humanoid animal the GM's", async () => {
+test("Distraction: humanoid stunned, animal frightened and fleeing, a living dragon unaffected, a humanoid animal the GM's", async () => {
     await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, [human, wolf, golem, were]);
     const card = posted.at(-1);
     const state = card.flags[ID].card;
@@ -45,7 +45,7 @@ test("Distraction: humanoid stunned, animal frightened and fleeing, a construct 
     await live.asGM(card, "apply");
     assert.deepEqual([human, wolf, golem, were].map((t) => t.actor.written), [[["stunned", 1]], [["frightened", 2], ["fleeing", null]], [], []]);
     const results = card.flags[ID].card.results.join(" | ");
-    assert.match(results, /Golem isn't an animal or a humanoid: unaffected\./);
+    assert.match(results, /Drake isn't an animal or a humanoid: unaffected\./);
     assert.match(results, /Were is animal and humanoid: its result is the GM's/);
 });
 
@@ -68,4 +68,26 @@ test("Distraction with a core that drops onlyTraits: refused, nothing written, t
         await assert.rejects(live.asGM(card, "apply"), /newer PF2e Resolution Core/);
         assert.deepEqual([human.actor.written, wolf.actor.written, card.flags[ID].card.status], [[], [], "open"]);
     } finally { game.modules.get = () => ({ api: { registry: { resolve: resolveSave } } }); }
+});
+
+test("Distraction with nothing selected: the living creatures in its space — not a construct, nor one outside it", async () => {
+    const far = token("Far", ["humanoid"]); far.x = 1200;
+    const bot = token("Bot", ["construct"]); bot.actor.modeOfBeing = "construct";
+    scene.tokens.push(far, bot);
+    try {
+        await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, [far, bot]);
+        assert.deepEqual(posted.at(-1).flags[ID].card.targets.map((t) => t.name), ["Human", "Wolf", "Drake", "Were"]);
+    } finally { scene.tokens.splice(scene.tokens.indexOf(far), 2); }
+});
+
+test("Dirty Fighting: exactly one creature — none or two refused, one posted", async () => {
+    const html = "<p>A mercenary throws dirt in an opponent's eyes or performs similar underhanded trick.</p>\n<hr />\n<p><strong>Effect</strong> The opponent must attempt a @Check[reflex|dc:17] save. On a failure, the PC gains the @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} condition for one round. On a critical failure, the duration increases to 2 rounds.</p>";
+    const dirt = { ...item, name: "Dirty Fighting", system: { ...item.system, description: { value: html } } };
+    const plan = compileAbility(dirt, { actor: swarm.actor });
+    const count = posted.length;
+    await live.playAbility(dirt, plan, swarm, []);
+    await live.playAbility(dirt, plan, swarm, [human, wolf]);
+    assert.equal(posted.length, count);
+    await live.playAbility(dirt, plan, swarm, [human]);
+    assert.deepEqual(posted.at(-1).flags[ID].card.targets.map((t) => t.name), ["Human"]);
 });
