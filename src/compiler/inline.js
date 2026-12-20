@@ -452,7 +452,8 @@ export function immunityDetails(raw) {
     const unit = time ? UNITS[time[2].toLowerCase()] : "minutes";
     // (A check's own degrees, Goblin Song's "Critical Failure The target is temporarily immune …": that degree.)
     const degrees = /^Critical Failure\b/i.test(raw) ? ["criticalFailure"] : /^Failure\b/i.test(raw) ? ["failure"]
-        : /^Critical Success\b|\bcritically succeeds?\b/i.test(raw) ? ["criticalSuccess"]
+        // (2026-12-20, Slow Blink: "On a critical success, the target is unaffected and immune …".)
+        : /^Critical Success\b|\bcritically succeeds?\b|^On a critical success\b/i.test(raw) ? ["criticalSuccess"]
         : /\bregardless\b|\bsucceeds? or fails?\b|\bfails? or succeeds?\b/i.test(raw) ? ALL_DEGREES
         : /\bsucceed(?:s|ed)?\b|\bsuccessful(?:ly)?\b|^Success\b/i.test(raw) ? ["criticalSuccess", "success"]
         : ALL_DEGREES;

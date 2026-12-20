@@ -1,0 +1,59 @@
+// (2026-12-20, the 200-row follow-up audit, batch A part 1) Distraction at Apply: each creature's results by its trait — a humanoid stunned, an
+// animal frightened and fleeing, any other living creature unaffected, one that's both the GM's.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const ID = "pf2e-automatic-ability-resolution";
+const posted = [];
+const gm = { id: "gm", isGM: true, isSelf: true };
+const users = Object.assign([gm], { activeGM: gm });
+Object.assign(globalThis, {
+    Hooks: { on() {}, callAll() {} },
+    ui: { notifications: { error() {}, warn() {}, info() {} } },
+    game: { user: gm, users, modules: { get: () => null }, messages: new Map(), time: { worldTime: 100 } },
+    document: { getElementById: () => true, querySelectorAll: () => [] },
+    ChatMessage: { getSpeaker: ({ actor }) => ({ alias: actor?.name }), getWhisperRecipients: () => [gm] },
+    fromUuidSync: () => null
+});
+ChatMessage.create = async (data) => { const m = { id: `m${posted.length}`, ...data, getFlag(id, k) { return this.flags[id][k]; }, async update(d) { if (d[`flags.${ID}.card`]) this.flags[ID].card = d[`flags.${ID}.card`]; if (d.content) this.content = d.content; return this; } }; posted.push(m); game.messages.set(m.id, m); return m; };
+globalThis.Roll = class { async evaluate() { return { total: 3 }; } };
+globalThis.foundry = { utils: { deepClone: structuredClone } };
+const live = await import("../scripts/live.js");
+const { compileAbility } = await import("../src/compiler/index.js");
+const { resolveSave } = await import("../../pf2e-resolution-core/src/families/save.js");
+game.modules.get = () => ({ api: { registry: { resolve: resolveSave } } });
+const scene = { uuid: "Scene.test", id: "test", grid: { size: 100, distance: 5 } };
+function token(name, traits) {
+    const written = [];
+    const actor = { uuid: `Actor.${name}`, name, traits: new Set(traits), isOfType: () => true, getCondition: () => null, system: { attributes: { hp: { value: 20, max: 20 } }, traits: { value: traits } }, itemTypes: { condition: [], effect: [] }, statuses: new Set(), written,
+        async increaseCondition(slug, options) { written.push([slug, options?.value ?? null]); }, async createEmbeddedDocuments() { return []; } };
+    return { id: name, uuid: `Token.${name}`, name, parent: scene, x: 0, y: 0, width: 1, height: 1, elevation: 0, actor };
+}
+const swarm = token("Frogs", ["animal", "swarm"]);
+const human = token("Human", ["humanoid", "human"]), wolf = token("Wolf", ["animal"]), golem = token("Golem", ["construct"]), were = token("Were", ["humanoid", "animal"]);
+scene.tokens = [swarm, human, wolf, golem, were];
+globalThis.canvas = { scene };
+globalThis.fromUuid = async (u) => [...scene.tokens, ...scene.tokens.map((t) => t.actor)].find((t) => t.uuid === u);
+const html = "<p>Any living creature within the area of a frog swarm must attempt a @Check[will|dc:12] save. Humanoids that fail this save are @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} (@UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 2} on a critical failure). Animals are @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} on a successful save, @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} and @UUID[Compendium.pf2e.conditionitems.Item.sDPxOjQ9kx2RZE8D]{Fleeing} on a failure, and @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 3} and fleeing on a critical failure.</p>";
+const item = { type: "action", name: "Distraction", actor: swarm.actor, uuid: null, system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: [] }, rules: [], description: { value: html } } };
+
+test("Distraction: humanoid stunned, animal frightened and fleeing, a construct unaffected, a humanoid animal the GM's", async () => {
+    await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, [human, wolf, golem, were]);
+    const card = posted.at(-1);
+    const state = card.flags[ID].card;
+    for (const target of state.targets) Object.assign(target, { degree: "failure", total: 5, natural: 5 });
+    await live.asGM(card, "apply");
+    assert.deepEqual([human, wolf, golem, were].map((t) => t.actor.written), [[["stunned", 1]], [["frightened", 2], ["fleeing", null]], [], []]);
+    const results = card.flags[ID].card.results.join(" | ");
+    assert.match(results, /Golem isn't an animal or a humanoid: unaffected\./);
+    assert.match(results, /Were is animal and humanoid: its result is the GM's/);
+});
+
+test("Distraction: an animal's success still frightens it; a humanoid's success doesn't", async () => {
+    for (const t of [human, wolf]) t.actor.written.length = 0;
+    await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, [human, wolf]);
+    const card = posted.at(-1);
+    for (const target of card.flags[ID].card.targets) Object.assign(target, { degree: "success", total: 15, natural: 10 });
+    await live.asGM(card, "apply");
+    assert.deepEqual([human.actor.written, wolf.actor.written], [[], [["frightened", 1]]]);
+});

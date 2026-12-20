@@ -659,7 +659,8 @@ function buck(item) {
 // → { failure: html | null, critical: { text, adds } | null, success: html | null }. A degree named inside
 // brackets ("Frightened 2 (Frightened 3 on a critical failure)") is left to the failure's own reading.
 // (2026-10-20: also "the foe is", the item module's Stampede Medallion.)
-const SUBJECT = String.raw`(?:it(?:'s| is)|it becomes|they are|they become|the (?:creature|target|foe|enemy|victim) (?:is|becomes)|a creature (?:is|becomes)|creatures are)`;
+// (2026-12-20, Dirty Fighting: "the PC gains the Blinded condition", "the opponent gains" — its target, in an adventure's NPC wording.)
+const SUBJECT = String.raw`(?:it(?:'s| is)|it becomes|they are|they become|the (?:creature|target|foe|enemy|victim) (?:is|becomes)|a creature (?:is|becomes)|creatures are|the (?:PC|opponent) (?:is|becomes|gains))`;
 // Who a result sentence is about: "A creature that fails", "Targets who critically fail their saving throw".
 const WHO = String.raw`(?:(?:A|Each|Any) (?:creature|target|foe|enemy)|(?:Creatures|Targets|Foes|Enemies|Those)|(?:and )?one)`;
 const FAIL_LEAD = new RegExp(String.raw`(?:On a (?:failure|failed save|failed or critically failed save)|If (?:it|they|the (?:creature|target)) fails?(?: (?:its|the|this|their) (?:save|saving throw))?|${WHO} (?:that|who) fails?(?: (?:its|the|this|their) (?:saves?|saving throws?))?)\s*,?\s*`, "i");
@@ -695,6 +696,10 @@ function proseOutcomes(html, { criticalOnly = false } = {}) {
     // degree's own; before, the critical failure's was taken for both.)
     const paired = new RegExp(`${SUBJECT}\\s+(.+?) (?:on a failure|if (?:it|they) fails? (?:this|the|its|their) (?:save|saving throw)),? (?:or|and) (.+?) on a critical failure\\b`, "i").exec(text);
     if (paired) return { failure: `becomes ${paired[1]}`, critical: { text: paired[2], adds: false }, success: null };
+    // (2026-12-20, Slow Blink: "On a critical success, the target is unaffected …. Otherwise, the creature is overcome …, becoming Fascinated." —
+    // every other degree's, a success's too.)
+    const otherwise = /\bOn a critical success,[^.]*\.\s*Otherwise,[^.]*?,? (?:becoming|it becomes|they become) ((?:@UUID\[[^\]]*\](?:\{[^}]*\})?|[^.@])+?)\s*\./i.exec(text);
+    if (otherwise && !succ && !crit) return { failure: `becomes ${otherwise[1]}`, critical: null, success: `becomes ${otherwise[1]}` };
     let failure = null;
     const becoming = /(?:saving throw|save),? becoming (.+?) on a failure\b/i.exec(text);
     if (becoming) failure = becoming[1];
@@ -709,7 +714,7 @@ function proseOutcomes(html, { criticalOnly = false } = {}) {
     if (!failure && !(criticalOnly && crit)) return { failure: null, critical: null, success: null };
     // Left to the GM: a result about someone else ("the evangelist is Concealed from the creature"), or
     // results that differ by creature type ("Humanoids that fail… Animals are…").
-    if (/^the (?!creature|target|victim|foe|enemy)[\w' -]+? (?:is|becomes|gains)\b/i.test(htmlToPlainText(failure ?? clause(crit.from)).trim())) return { failure: null, critical: null, success: null };
+    if (/^the (?!creature|target|victim|foe|enemy|PC\b|opponent\b)[\w' -]+? (?:is|becomes|gains)\b/i.test(htmlToPlainText(failure ?? clause(crit.from)).trim())) return { failure: null, critical: null, success: null };
     if (/\b(?:Humanoids|Animals|Undead|Constructs|Plants|Fey|Beasts|Dragons|Fiends|Celestials|Elementals)\b (?:that|who|are|is)\b/.test(htmlToPlainText(text))) return { failure: null, critical: null, success: null };
     // …or results that hang on the target's state ("if the creature was already Doomed, on a failed save, …").
     if (/\bif (?:the creature|it|the target|they) (?:was|is|were|are) already\b|\bwhile already\b/i.test(htmlToPlainText(text))) return { failure: null, critical: null, success: null };
@@ -725,7 +730,7 @@ function proseOutcomes(html, { criticalOnly = false } = {}) {
 
 // Words that say the save is for someone the ability affects, not the monster saving for itself
 // ("The golem attempts a Fortitude save", "Whenever a desa-desa takes electricity damage, it must attempt…").
-const TARGET_WORDS = /\b(?:creatures?|targets?|enem(?:y|ies)|foes?|victims?|each|all|any|anyone|those|characters?|PCs?|riders?|attackers?|triggering|ally|allies|living|someone)\b/i;
+const TARGET_WORDS = /\b(?:creatures?|targets?|opponents?|enem(?:y|ies)|foes?|victims?|each|all|any|anyone|those|characters?|PCs?|riders?|attackers?|triggering|ally|allies|living|someone)\b/i;
 
 // "X unless it succeeds at a @Check[…] save (Y on a critical failure)" → "becomes X (Y on a critical failure)", or null.
 // (Batch 196, Gales of Laughter: "…, Deafening it for 1 round and causing @Damage[10d4[persistent,mental]] damage unless it succeeds on a … save." →
@@ -872,7 +877,7 @@ function saveOrOutcomes(html, components, { afterHit = false, riders = false, tr
     const timed = (effects) => effects.map((effect) => (effect.duration || !lasting || forGood || effect.slug === "prone" || (["frightened", "sickened"].includes(effect.slug) && lasting.mode === "fixed") || (effect.slug === "stunned" && Number.isFinite(effect.value)) ? effect : { ...effect, duration: lasting }));
     // "(1 minute on a critical failure)", "(2d4 rounds on a critical failure)", "on a critical failure, the duration is
     // 1 minute": the failure's conditions, for longer.
-    const time = critical && !criticalAdds ? htmlToPlainText(critical).trim().replace(/^(?:the duration is|for)\s+/i, "") : null;
+    const time = critical && !criticalAdds ? htmlToPlainText(critical).trim().replace(/^(?:the duration (?:is|increases to)|for)\s+/i, "") : null;
     const longer = time && /^(?:\d+|\d+d\d+|\[\[[^\]]*\]\](?:\{[^}]*\})?) (?:round|minute|hour)s?$|^\[\[[^\]]*\]\]\{[^}]*\}$/i.test(time) ? readDuration(`for ${time}`) : null;
     // A critical failure naming only conditions the failure has ("Frightened 2 (Frightened 4 on a critical failure)
     // and Stunned 1", "…instead Doomed 2") swaps those and keeps the rest; one naming others replaces them all.
@@ -3654,6 +3659,33 @@ function flightFrenzy(item, actor, options = {}) {
 // Effect … The caster takes 1d6 bludgeoning damage per spell rank (DC 23 Reflex negates). If the harmful spell dealt damage of a particular type, …
 // use that type instead of bludgeoning." → event "redirect-spell"; a save card at the caster, its damage on a failure or worse, filled in from the
 // spell's rank and damage type as it's used (perRank).)
+// (2026-12-20, Distraction: "Any living creature within the area of a frog swarm must attempt a … Will save. Humanoids that fail this save are Stunned 1
+// (Stunned 2 on a critical failure). Animals are Frightened 1 on a successful save, Frightened 2 and Fleeing on a failure, and Frightened 3 and fleeing
+// on a critical failure." → one save for each creature in its space, each result's conditions only on a creature of that trait (onlyTraits), the rest
+// unaffected.)
+function kindSave(item) {
+    const html = String(item.system?.description?.value ?? "");
+    const tag = String.raw`(?:@UUID\[[^\]]*\]\{[^}]*\}|[^.()@])`;
+    const match = new RegExp(String.raw`^<p>Any living creature within the area of (?:the|a|an) [\w' -]+? must attempt a @Check\[(fortitude|reflex|will)\|dc:(\d+)\] save\. (Humanoids|Animals) that fail this save are (${tag}+?) \((${tag}+?) on a critical failure\)\. (Humanoids|Animals) are (${tag}+?) on a successful save, (${tag}+?) on a failure, and (${tag}+?) on a critical failure\.</p>$`, "i").exec(html.trim());
+    if (!match || match[3].toLowerCase() === match[6].toLowerCase()) return null;
+    const [, statistic, dc, firstKind, fail, crit, secondKind, success, fail2, crit2] = match;
+    const trait = (kind) => kind.toLowerCase().replace(/s$/, "");
+    const read = (text, kind) => readConditions(text.replace(/\bfleeing\b/g, "Fleeing"), { plain: STAGE_CONDITIONS }).map(({ recipient, ...effect }) => ({ ...effect, onlyTraits: [trait(kind)] }));
+    const row = (...effects) => ({ ...none(), effects: effects.flat() });
+    const first = { failure: read(fail, firstKind), criticalFailure: read(crit, firstKind) };
+    const second = { success: read(success, secondKind), failure: read(fail2, secondKind), criticalFailure: read(crit2, secondKind) };
+    if (!first.failure.length || !first.criticalFailure.length || !second.success.length || !second.failure.length || !second.criticalFailure.length) return null;
+    return {
+        ...base(item),
+        targeting: { target: "each creature in its space", range: null, area: null, living: true },
+        trigger: { event: "use" },
+        resolution: { kind: "save", check: { roll: "save", statistic: statistic.toLowerCase(), basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null,
+            outcomes: { criticalSuccess: none(), success: row(second.success), failure: row(first.failure, second.failure), criticalFailure: row(first.criticalFailure, second.criticalFailure) } },
+        notes: [`Only living creatures. ${firstKind} and ${secondKind.toLowerCase()} each take their own results; any other creature is unaffected, and one that's both is the GM's.`, "Fleeing has no stated end: the GM ends it."],
+        showNotes: true
+    };
+}
+
 function redirectMagic(item) {
     if (item.system?.actionType?.value !== "reaction") return null;
     const html = String(item.system?.description?.value ?? "");
@@ -11166,6 +11198,13 @@ function withSaveEnds(item, plan) {
     const check = plan.resolution?.check;
     if (!plan.resolution?.outcomes || check?.roll !== "save" || check.against?.dc !== "fixed" || !Number.isFinite(Number(check.against.value))) return plan;
     const text = htmlToPlainText(String(item.system?.description?.value ?? ""));
+    // (2026-12-20, Slow Blink: "If the angoyang attacks the creature, the creature can attempt a new save at the beginning of their next turn" —
+    // a note: the GM knows the attack, and the creature rolls that save from its sheet.)
+    const resave = /\bIf (the [\w' -]+?|it) attacks (?:the creature|it|them|the target), (?:the creature|it|they|the target) (?:can|may) attempt a new (?:save|saving throw) at the (?:beginning|start) of (?:its|their) next turn\b/i.exec(text);
+    if (resave) {
+        const note = `If ${resave[1].toLowerCase() === "it" ? "the user" : resave[1]} attacks it, it can attempt a new save at the start of its next turn (from its sheet); a success ends the condition.`;
+        return { ...plan, notes: [...(plan.notes ?? []), note], showNotes: true };
+    }
     if (!/\b(?:can|may|must) attempt a new (?:save|saving throw)\b[^.]*?\bat the end of (?:each of )?(?:its|their|his|her|your) turns?\b/i.test(text)) return plan;
     const drop = Number(/\bDC (?:cumulatively )?(?:decreases|is reduced|lowers) by (\d+)/i.exec(text)?.[1]) || 0;
     const saveEnds = { save: check.statistic, dc: Number(check.against.value), drop };
@@ -11488,7 +11527,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     // Results it can't apply ("The target can't use reactions for 1 round"): their text on the card, for the GM.
     if (plan?.resolution?.outcomes) noteUnread(plan.resolution.outcomes, item.system?.description?.value ?? "");
     // Nothing else read, and it casts a spell or has its effects: the spell, cast through PF2e.
-    if (!plan?.builtin && !plan?.resolution) return castAndGrab(item, actor) ?? castSpell(item, actor) ?? riderReading(item, actor) ?? gazeBurn(item) ?? jawDisarm(item) ?? deathReading(item, actor) ?? hitByReading(item, actor) ?? grabTurnReading(item, actor) ?? selfHeal(item) ?? downsHeal(item) ?? selfCondition(item) ?? readRage(item, actor) ?? readStrikeBuff(item) ?? readSelfGuard(item) ?? readShell(item, actor) ?? readRegrowth(item) ?? focusGaze(item, actor, basicActions) ?? poisonWeapon(item, actor) ?? areaExposure(item, actor) ?? escapeBite(item, actor) ?? clingBite(item, actor) ?? positionReaction(item, actor) ?? solidifyAura(item, actor) ?? positionThree(item, actor) ?? variableCosts(item, actor) ?? grabOnMiss(item, actor) ?? linkedEffectSave(item, actor) ?? concealOther(item) ?? breathPauseSave(item, actor) ?? reactionUsesAbility(item, actor, { basicActions }) ?? actionUsesTwice(item, actor, { basicActions }) ?? areaUsesAbility(item, actor, { basicActions }) ?? moveUsesAbility(item, actor, { basicActions }) ?? betrayingTouch(item, actor, { basicActions }) ?? fling(item) ?? heldDamage(item) ?? healTouch(item) ?? areaHealing(item) ?? pullThenStrike(item, actor) ?? flightFrenzy(item, actor, { basicActions }) ?? redirectMagic(item) ?? disruptingSave(item) ?? retributiveRune(item, actor) ?? phrasedSave(item, actor) ?? passThrough(item, actor) ?? moveAndDrop(item) ?? exposedOnFail(item, actor) ?? alliesQuickened(item) ?? heldCreature(item, actor, { basicActions }) ?? reshapedBreath(item, actor, { basicActions }) ?? hurtRetreat(item) ?? downedDamage(item) ?? eyesCondition(item) ?? troopAbility(item, actor, { basicActions, actor }) ?? heldMore(item) ?? saveThenEffect(item) ?? oneOffStrikes(item, actor) ?? cursedSave(item) ?? oneOffGround(item) ?? moreOneOffs(item, actor) ?? fourthOneOffs(item, actor) ?? fifthOneOffs(item, actor) ?? sixthOneOffs(item, actor) ?? seventhOneOffs(item, actor) ?? eighthOneOffs(item, actor) ?? ownAbilitySave(item, actor, basicActions) ?? bzOneOffs(item, actor) ?? bzReactions(item, actor) ?? chunk273(item, actor, basicActions) ?? chunk274(item, actor, basicActions) ?? chunk275(item, actor, basicActions) ?? chunk276(item, actor, basicActions) ?? chunk277(item, actor, basicActions) ?? chunk278(item, actor, basicActions) ?? chunk279(item, actor, basicActions) ?? chunk280(item, actor, basicActions) ?? chunk281(item, actor, basicActions) ?? chunk282(item, actor, basicActions) ?? chunk283(item, actor, basicActions) ?? chunk284(item, actor, basicActions) ?? chunk285(item, actor, basicActions) ?? chunk286(item, actor, basicActions) ?? chunk287(item, actor, basicActions) ?? chunk288(item, actor, basicActions) ?? chunk289(item, actor, basicActions) ?? chunk290(item, actor, basicActions) ?? chunk291(item, actor, basicActions) ?? chunk292(item, actor, basicActions) ?? chunk293(item, actor, basicActions) ?? chunk294(item, actor, basicActions) ?? chunk295(item, actor) ?? trapStrike(item, actor) ?? zoneOnTrigger(item, actor, { basicActions }) ?? readZone(item, actor) ?? pilotReading(item) ?? plan;
+    if (!plan?.builtin && !plan?.resolution) return castAndGrab(item, actor) ?? castSpell(item, actor) ?? riderReading(item, actor) ?? gazeBurn(item) ?? jawDisarm(item) ?? deathReading(item, actor) ?? hitByReading(item, actor) ?? grabTurnReading(item, actor) ?? selfHeal(item) ?? downsHeal(item) ?? selfCondition(item) ?? readRage(item, actor) ?? readStrikeBuff(item) ?? readSelfGuard(item) ?? readShell(item, actor) ?? readRegrowth(item) ?? focusGaze(item, actor, basicActions) ?? poisonWeapon(item, actor) ?? areaExposure(item, actor) ?? escapeBite(item, actor) ?? clingBite(item, actor) ?? positionReaction(item, actor) ?? solidifyAura(item, actor) ?? positionThree(item, actor) ?? variableCosts(item, actor) ?? grabOnMiss(item, actor) ?? linkedEffectSave(item, actor) ?? concealOther(item) ?? breathPauseSave(item, actor) ?? reactionUsesAbility(item, actor, { basicActions }) ?? actionUsesTwice(item, actor, { basicActions }) ?? areaUsesAbility(item, actor, { basicActions }) ?? moveUsesAbility(item, actor, { basicActions }) ?? betrayingTouch(item, actor, { basicActions }) ?? fling(item) ?? heldDamage(item) ?? healTouch(item) ?? areaHealing(item) ?? pullThenStrike(item, actor) ?? flightFrenzy(item, actor, { basicActions }) ?? redirectMagic(item) ?? kindSave(item) ?? disruptingSave(item) ?? retributiveRune(item, actor) ?? phrasedSave(item, actor) ?? passThrough(item, actor) ?? moveAndDrop(item) ?? exposedOnFail(item, actor) ?? alliesQuickened(item) ?? heldCreature(item, actor, { basicActions }) ?? reshapedBreath(item, actor, { basicActions }) ?? hurtRetreat(item) ?? downedDamage(item) ?? eyesCondition(item) ?? troopAbility(item, actor, { basicActions, actor }) ?? heldMore(item) ?? saveThenEffect(item) ?? oneOffStrikes(item, actor) ?? cursedSave(item) ?? oneOffGround(item) ?? moreOneOffs(item, actor) ?? fourthOneOffs(item, actor) ?? fifthOneOffs(item, actor) ?? sixthOneOffs(item, actor) ?? seventhOneOffs(item, actor) ?? eighthOneOffs(item, actor) ?? ownAbilitySave(item, actor, basicActions) ?? bzOneOffs(item, actor) ?? bzReactions(item, actor) ?? chunk273(item, actor, basicActions) ?? chunk274(item, actor, basicActions) ?? chunk275(item, actor, basicActions) ?? chunk276(item, actor, basicActions) ?? chunk277(item, actor, basicActions) ?? chunk278(item, actor, basicActions) ?? chunk279(item, actor, basicActions) ?? chunk280(item, actor, basicActions) ?? chunk281(item, actor, basicActions) ?? chunk282(item, actor, basicActions) ?? chunk283(item, actor, basicActions) ?? chunk284(item, actor, basicActions) ?? chunk285(item, actor, basicActions) ?? chunk286(item, actor, basicActions) ?? chunk287(item, actor, basicActions) ?? chunk288(item, actor, basicActions) ?? chunk289(item, actor, basicActions) ?? chunk290(item, actor, basicActions) ?? chunk291(item, actor, basicActions) ?? chunk292(item, actor, basicActions) ?? chunk293(item, actor, basicActions) ?? chunk294(item, actor, basicActions) ?? chunk295(item, actor) ?? trapStrike(item, actor) ?? zoneOnTrigger(item, actor, { basicActions }) ?? readZone(item, actor) ?? pilotReading(item) ?? plan;
     // (Batch 256: an area save that lasts — saves again each round, or on entering it, or at a turn there: its zone, the first save in it.)
     if (plan?.resolution?.kind === "save" && plan.targeting?.area && (plan.trigger?.event ?? "use") === "use" && ZONE_LASTING.test(htmlToPlainText(item.system?.description?.value ?? ""))) {
         const zone = readZone(item, actor);

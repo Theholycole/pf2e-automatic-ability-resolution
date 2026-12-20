@@ -2430,6 +2430,7 @@ async function applyCardNow(message) {
     const done = [];
     const missingNamed = new Set();
     const swappedTargets = new Set();
+    const traitNoted = new Set();
     const stages = new Map();
     // (Pilot, Destructive Croak: "Any creature with the frightened condition takes additional sonic damage equal to twice the value of its
     // frightened condition" — each creature's own, from its condition as it is now.)
@@ -2466,6 +2467,19 @@ async function applyCardNow(message) {
             if (!missingNamed.has(change.target)) lines.push(swapped ? (some ? `${name}'s token is now another creature: its ${what} and anything after it weren't applied (what came before was).` : `${name}'s token is now another creature: nothing was applied to it.`) : `${name} isn't there any more: nothing was applied to it.`);
             missingNamed.add(change.target);
             continue;
+        }
+        // (2026-12-20, Distraction: a condition only for a creature of a trait — humanoids', animals' — written only on one that has it; one with
+        // none of the card's traits is unaffected, and one with more than one is the GM's.)
+        if (Array.isArray(change.onlyTraits) && change.onlyTraits.length) {
+            const traits = new Set([...(present?.traits ?? present?.system?.traits?.value ?? [])].map((trait) => String(trait).toLowerCase()));
+            const gated = [...new Set(Object.values(state.plan?.resolution?.outcomes ?? {}).flatMap((row) => (row?.effects ?? []).flatMap((effect) => effect?.onlyTraits ?? [])))];
+            const held = gated.filter((trait) => traits.has(trait));
+            if (!traitNoted.has(change.target)) {
+                if (held.length > 1) lines.push(`${name} is ${held.join(" and ")}: its result is the GM's; nothing was applied for it.`);
+                else if (!held.length) lines.push(`${name} isn't ${gated.map((trait) => (/^[aeiou]/i.test(trait) ? `an ${trait}` : `a ${trait}`)).join(" or ")}: unaffected.`);
+                traitNoted.add(change.target);
+            }
+            if (held.length !== 1 || !change.onlyTraits.includes(held[0])) continue;
         }
         try {
             // (Recheck standards 2: one card's application, its id on each Escape-ending Effect it makes — one restraint.)
