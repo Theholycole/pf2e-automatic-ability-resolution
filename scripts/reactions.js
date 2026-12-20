@@ -943,7 +943,7 @@ async function saveAnswers(message, context, scene, combat, saver) {
                 if (!Number.isFinite(dc) || !Number.isFinite(roll?.total)) continue;
                 const skill = plan.skill.replace(/^\w/, (letter) => letter.toUpperCase());
                 // (Gadget Defense: what the save doesn't show — the effect deals Hit Point damage — asked first.)
-                await offer({ ...(plan.confirm ? { confirm: plan.confirm } : {}), kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save (DC ${dc}${message.item?.name ? `, against ${message.item.name}` : ""})`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
+                await offer({ ...(plan.confirm ? { confirm: plan.confirm } : {}), kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save (DC ${dc}${message.item?.name ? `, against ${message.item.name}` : ""})`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(Number.isFinite(message.timestamp) ? { at: new Date(message.timestamp).toLocaleTimeString() } : {}), order: 1 + (game.messages?.contents ?? [...(game.messages?.values?.() ?? [])]).filter((entry) => { const offered = entry.flags?.[MODULE_ID]?.[FLAG]; return offered?.kind === "save-skill" && offered.monster?.tokenUuid === token.uuid && offered.attack?.messageId !== message.id && (!game.combat?.started || (offered.window?.combatId === game.combat.id && offered.window?.round === game.combat.round)); }).length, ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
                 break;
             }
             // (Batch 65: "must use the new result", keep "new"; a free action's.)
@@ -1418,6 +1418,19 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
 
 function wire(message, html) {
     if (!message?.flags?.[MODULE_ID]?.[FLAG]) return;
+    // (Recheck 68: the save an offer answers, brought into view and marked for a moment.)
+    for (const link of html.querySelectorAll?.("[data-aar-save]") ?? []) {
+        if (link.dataset.aarWired) continue;
+        link.dataset.aarWired = "true";
+        link.addEventListener("click", (event) => {
+            event.preventDefault();
+            const target = document.querySelector(`[data-message-id="${link.dataset.aarSave}"]`);
+            if (!target) return ui.notifications?.warn?.("That save isn't in the chat log any more.");
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+            target.style.outline = "2px solid var(--color-warm-2, orange)";
+            setTimeout(() => { target.style.outline = ""; }, 2000);
+        });
+    }
     for (const button of html.querySelectorAll("[data-aar-reaction]")) {
         if (button.dataset.aarWired) continue;
         button.dataset.aarWired = "true";

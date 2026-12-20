@@ -165,9 +165,11 @@ export function offerHTML(state) {
     // (Batch 81: or a higher Escape DC, Tighten Coils.)
     const detail = state.kind === "ac" ? `<p class="aar-hint">+${state.attack.value} ${escape(state.attack.what ?? "AC")}${state.attack.what === "to the save" ? "" : " against it"} turns ${escape(degreeWords(state.attack.before, Boolean(state.attack.what)))} into ${escape(degreeWords(state.attack.after, Boolean(state.attack.what)))}.</p>` : "";
     const note = state.note ? `<p class="aar-hint">${escape(state.note)}</p>` : "";
+    // (Recheck 68: which save it answers — its roll, the time, and a link that shows that message — so two alike offers can be told apart.)
+    const saveLink = state.kind === "save-skill" && state.attack?.messageId ? `<p class="aar-hint"><a data-aar-save="${escape(state.attack.messageId)}">Show the save it answers</a>${state.attack.order > 1 ? ` (its save no. ${escape(state.attack.order)} this round)` : ""}: rolled ${escape(state.attack.total)}${state.attack.at ? `, at ${escape(state.attack.at)}` : ""}.</p>` : "";
     const result = state.result ? `<ul class="aar-applied"><li>${escape(state.result)}</li></ul>` : "";
     const controls = buttons.length ? `<footer class="aar-controls">${buttons.join("")}</footer>` : "";
-    return `<section class="pf2e-aar-card pf2e-aar-reaction" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong> <span class="aar-rider">${escape(state.monster.name)}'s ${state.free ? "free action" : "reaction"}</span><span class="aar-check">${who}</span></header>${detail}${note}${result}${controls}</section>`;
+    return `<section class="pf2e-aar-card pf2e-aar-reaction" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong> <span class="aar-rider">${escape(state.monster.name)}'s ${state.free ? "free action" : "reaction"}</span><span class="aar-check">${who}</span></header>${detail}${note}${saveLink}${result}${controls}</section>`;
 }
 
 // A creature of the kind an ability names (batch 28: Verdant Burst's "each plant creature", Rotten Burst's "each undead fungi or
