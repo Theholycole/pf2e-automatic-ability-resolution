@@ -308,7 +308,13 @@ async function onMessage(message) {
         if (entry) await offer({ ...(entry.plan.trigger.verbal ? { confirm: "Did it have a verbal component?" } : {}), kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: `aimed ${event.spell ? "a spell" : "an effect"} at it (${event.traits.filter((trait) => entry.plan.trigger.traits?.includes(trait)).join(", ") || "spell"})`, free: !!entry.plan.trigger.free });
         // (Trigger family, Spellblock Ledger: a spell aimed at it — its flat check; a success, the spell's effects on it ignored; recharging, not offered.)
         const absorb = mine && event.spell && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ item, plan }) => plan.builtin === "spell-absorb" && !rechargeWarning(mine.actor, item.name)) : null;
-        if (absorb) await offer({ kind: "flat", item: absorb.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: "aimed a spell at it", note: `It rolls a DC ${absorb.plan.dc} flat check; on a success, the spell's effects on it are absorbed. It recharges in ${absorb.plan.recharge} rounds either way.`, attack: { messageId: message.id, dc: absorb.plan.dc, success: `success. The spell is absorbed: ignore its effects on ${mine.token.name}.`, failure: "failure. The spell affects it as normal.", recharge: absorb.plan.recharge } });
+        // (Recheck 72: one offer per casting — PF2e's cast message where the roll names it; otherwise that spell in this turn (two castings of one
+        // spell in one turn read as one); a casting already offered, used or declined, isn't offered again.)
+        const origin = message.flags?.pf2e?.origin ?? {};
+        const castKey = origin.messageId ? `cast:${origin.messageId}` : origin.uuid ? `spell:${origin.uuid}:${game.combat?.started ? `${game.combat.id}:${game.combat.round}:${game.combat.turn}` : "out"}` : `roll:${message.id}`;
+        const offeredBefore = absorb && (game.messages?.contents ?? []).some((entry) => { const offered = entry.flags?.[MODULE_ID]?.[FLAG]; return offered?.kind === "flat" && offered.attack?.castKey === castKey && offered.monster?.tokenUuid === mine.token.uuid; });
+        const spellName = message.item?.name ?? origin.name ?? null;
+        if (absorb && !offeredBefore) await offer({ kind: "flat", item: absorb.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: spellName ? `aimed ${spellName} at it` : "aimed a spell at it", note: `It rolls a DC ${absorb.plan.dc} flat check; on a success, the spell's effects on it are absorbed. It recharges in ${absorb.plan.recharge} rounds either way.`, attack: { messageId: message.id, dc: absorb.plan.dc, success: `success. The spell is absorbed: ignore its effects on ${mine.token.name}.`, failure: "failure. The spell affects it as normal.", recharge: absorb.plan.recharge, castKey } });
         // (Batch 193, Divert Essence: a spell aimed at it — resistance to spells equal to the spell's rank, until the start of its next turn.)
         const divert = mine && event.spell && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ plan }) => plan.builtin === "resist-damage" && plan.spell) : null;
         if (divert) {
@@ -1377,6 +1383,8 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         if (kind === "negate" && state.negate?.itemId !== negate?.itemId) return false;
         // (Recheck 67: a save-in-place offer for another save is its own; the one reaction is still checked as it's used.)
         if (kind === "save-skill" && state.attack?.messageId !== attack?.messageId) return false;
+        // (Recheck 72: a Spellblock Ledger offer for another casting is its own.)
+        if (kind === "flat" && (state.attack?.castKey ?? null) !== (attack?.castKey ?? null)) return false;
         return !window || !state.window || (state.window.combatId === window.combatId && state.window.round === window.round);
     });
     if (open) return;
@@ -1876,14 +1884,27 @@ async function useClaimed(message, state, actor, monster, slug) {
             if (state.attack.collapse) for (const slug of ["immobilized", "off-guard"]) if (!actor.hasCondition?.(slug)) await actor.increaseCondition(slug);
             result = state.attack.text ?? `The critical hit becomes a normal hit; apply the attack's normal damage.${state.attack.collapse ? ` ${state.monster.name} is Immobilized and Off-Guard until it re-forms (an action).` : ""}`;
         } else {
+            // (Recheck 72, Spellblock Ledger: the ability still there and not recharging, checked before the die — otherwise nothing rolled or spent.)
+            const ability = state.attack.recharge ? await Promise.resolve(fromUuid(state.ability.uuid)).catch(() => null) : null;
+            if (state.attack.recharge && (!ability || ability.actor?.uuid !== actor.uuid)) return settle(message, state, "declined", `${state.ability.name} isn't on ${state.monster.name} any more; nothing was rolled or spent.`);
+            if (state.attack.recharge && rechargeWarning(actor, ability.name)) return settle(message, state, "declined", `${state.ability.name} is recharging; nothing was rolled or spent.`);
             // The flat check, rolled for all to see; a success turns the critical hit into a normal hit.
+            // (Recheck 72: a hidden reactor's roll to the GMs only, its speaker unnamed.)
+            const hiddenReactor = Boolean(monster?.hidden ?? monster?.document?.hidden);
+            const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
             const roll = await new Roll("1d20").evaluate();
-            await roll.toMessage({ flavor: `${state.ability.name}: DC ${state.attack.dc} flat check`, speaker: ChatMessage.getSpeaker({ actor, token: monster }) });
-            // (Spellblock Ledger: its recharge, whatever the roll.)
+            await roll.toMessage({ flavor: `${hiddenReactor ? "Flat check" : state.ability.name}: DC ${state.attack.dc} flat check`, speaker: hiddenReactor ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: monster }), ...(hiddenReactor ? { whisper: gmIds, blind: true } : {}) }, hiddenReactor ? { rollMode: "blindroll", messageMode: "blind" } : {});
+            // (Spellblock Ledger: its recharge, whatever the roll. Recheck 72: once the check is posted it stands — a recharge that can't be
+            // recorded is reported for the GM to mark, never a reason to roll again; spent once.)
             let recharged = "";
             if (state.attack.recharge) {
-                const ability = await fromUuid(state.ability.uuid).catch(() => null);
-                if (ability) recharged = ` ${await startRecharge({ actor, item: ability, formula: state.attack.recharge, tokenUuid: monster.uuid ?? null })}`;
+                let line = null;
+                try {
+                    line = await startRecharge({ actor, item: ability, formula: state.attack.recharge, tokenUuid: monster.uuid ?? null });
+                } catch (error) {
+                    console.warn(`${MODULE_ID} | recharge`, error);
+                }
+                recharged = line && rechargeWarning(actor, ability.name) ? ` ${line}` : ` Its recharge (${state.attack.recharge} rounds) couldn't be recorded — mark it by hand; the check above stands.`;
             }
             result = (roll.total >= state.attack.dc ? `${roll.total}: ${state.attack.success ?? "success. The critical hit becomes a normal hit; apply the attack's normal damage."}` : `${roll.total}: ${state.attack.failure ?? "failure. The critical hit stands."}`) + recharged;
         }
