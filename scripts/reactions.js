@@ -943,7 +943,7 @@ async function saveAnswers(message, context, scene, combat, saver) {
                 if (!Number.isFinite(dc) || !Number.isFinite(roll?.total)) continue;
                 const skill = plan.skill.replace(/^\w/, (letter) => letter.toUpperCase());
                 // (Gadget Defense: what the save doesn't show — the effect deals Hit Point damage — asked first.)
-                await offer({ ...(plan.confirm ? { confirm: plan.confirm } : {}), kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save (DC ${dc}${message.item?.name ? `, against ${message.item.name}` : ""})`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(Number.isFinite(message.timestamp) ? { at: new Date(message.timestamp).toLocaleTimeString() } : {}), order: 1 + (game.messages?.contents ?? [...(game.messages?.values?.() ?? [])]).filter((entry) => { const offered = entry.flags?.[MODULE_ID]?.[FLAG]; return offered?.kind === "save-skill" && offered.monster?.tokenUuid === token.uuid && offered.attack?.messageId !== message.id && (!game.combat?.started || (offered.window?.combatId === game.combat.id && offered.window?.round === game.combat.round)); }).length, ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
+                await offer({ ...(plan.confirm ? { confirm: plan.confirm } : {}), kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save (DC ${dc}${message.item?.name ? `, against ${message.item.name}` : ""})`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(Number.isFinite(message.timestamp) ? { at: new Date(message.timestamp).toLocaleTimeString() } : {}), ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
                 break;
             }
             // (Batch 65: "must use the new result", keep "new"; a free action's.)
@@ -1425,7 +1425,19 @@ function wire(message, html) {
         link.addEventListener("click", (event) => {
             event.preventDefault();
             const target = document.querySelector(`[data-message-id="${link.dataset.aarSave}"]`);
-            if (!target) return ui.notifications?.warn?.("That save isn't in the chat log any more.");
+            // (Recheck 69: still in the chat but not drawn — older history after a reload — shown on its own; "gone" only once it's deleted.)
+            if (!target) {
+                const saved = game.messages?.get?.(link.dataset.aarSave);
+                if (!saved) return ui.notifications?.warn?.("That save isn't in the chat log any more (it was deleted).");
+                // (Foundry 13+'s message popout; the older one by its own signature.)
+                try {
+                    const Popout = globalThis.foundry?.applications?.sidebar?.apps?.ChatPopout;
+                    if (Popout) return new Popout({ message: saved }).render({ force: true });
+                    if (globalThis.ChatPopout) return new globalThis.ChatPopout(saved).render(true);
+                } catch (error) { console.warn(`${MODULE_ID} | save popout`, error); }
+                const roll = saved.rolls?.[0];
+                return ui.notifications?.info?.(`${saved.speaker?.alias ?? "The save"}: ${String(saved.flavor ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()} — rolled ${roll?.total ?? "?"} (save ${String(saved.id).slice(-4)}).`);
+            }
             target.scrollIntoView({ behavior: "smooth", block: "center" });
             target.style.outline = "2px solid var(--color-warm-2, orange)";
             setTimeout(() => { target.style.outline = ""; }, 2000);
