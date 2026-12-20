@@ -1739,7 +1739,7 @@ async function postVictim(pending, actor, sourceToken, group, watch = null) {
     const entry = group.find((each) => each.hit);
     if (!entry || !(await sameCreature(entry))) return true;
     // (Recheck 118: its watch as it is after the lookup — retired meanwhile (an encounter started), nothing.)
-    if (!seriesValid(pending) || (watch && (watch.retired || !watchValid(watch)))) return true;
+    if (!seriesValid(pending) || (watch && !watchValid(watch))) return true;
     try {
         const made = await postCard({ plan: pending.plan.series.perVictim.plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: group.length > 1 ? "its Strikes" : "its Strike", cost: "activity" } });
         return Boolean(made);
@@ -1769,8 +1769,10 @@ async function victimsDamaged(watch) {
         if (finished.has(key) || asking.has(key)) continue;
         const hits = group.filter((each) => each.hit);
         if (hits.some((each) => each.dealt === true)) {
+            // (Recheck 119: its automatic lookup reachable by retirement too, as a question is.)
             asking.add(key);
-            try { if (!(await postVictim(pending, watch.actor, watch.sourceToken, group, watch))) missed.push(group); } finally { asking.delete(key); finished.add(key); }
+            askingWatches.add(watch);
+            try { if (!(await postVictim(pending, watch.actor, watch.sourceToken, group, watch))) missed.push(group); } finally { asking.delete(key); finished.add(key); if (!asking.size) askingWatches.delete(watch); }
             continue;
         }
         if (hits.every((each) => each.dealt === false)) { finished.add(key); continue; }
