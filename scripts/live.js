@@ -133,10 +133,13 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     Hooks.on("pf2e.endTurn", (combatant) => {
         if (isActiveGM()) cardsForGrabTurn(combatant, "end").catch((error) => console.error(`${MODULE_ID} | grab-turn card`, error));
     });
-    Hooks.on("renderChatMessageHTML", (message, html) => wireCard(message, html));
+    Hooks.on("renderChatMessageHTML", (message, html) => { wireCard(message, html); wireMirror(message, html); });
     // The chat log draws the messages already there before "ready": wire those too.
     for (const element of document.querySelectorAll("[data-message-id]")) {
-        if (element.querySelector(".pf2e-aar-card")) wireCard(game.messages.get(element.dataset.messageId), element);
+        if (!element.querySelector(".pf2e-aar-card")) continue;
+        const message = game.messages.get(element.dataset.messageId);
+        wireCard(message, element);
+        wireMirror(message, element);
     }
 }
 
@@ -201,12 +204,55 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // speaker not named — so no hidden name reaches the players.)
     const secret = gmOnly || hiddenTokenOf(sourceToken) || tokens.some(hiddenTokenOf);
     if (secret) state.gmOnly = true;
-    return ChatMessage.create({
+    const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+    const card = await ChatMessage.create({
         content: cardHTML(state),
         speaker: secret && hiddenTokenOf(sourceToken) ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: sourceActor, token: sourceToken ?? undefined }),
-        ...(secret ? { whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) } : {}),
+        ...(secret ? { whisper: gms } : {}),
         flags: { [MODULE_ID]: { [FLAG]: state } }
     });
+    if (secret && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, hiddenTokenOf(sourceToken)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+    return card;
+}
+
+// (2026-12-20, Astra's full Ability review standards 3: a GM-only card's visible, player-owned targets still roll their own saves — a
+// companion card whispered to their owners and the GMs, with their rows only and no hidden name on it; each roll lands on the GM's card
+// by its identifier. The GMs roll from their own card: no buttons for them here.)
+async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
+    const visible = new Set(tokens.filter((token) => !hiddenTokenOf(token)).map((token) => token.document?.uuid ?? token.uuid));
+    const rows = state.targets.filter((target) => visible.has(target.tokenUuid));
+    const owners = (target) => (game.users?.filter?.((user) => !user.isGM && fromUuidSync?.(target.actorUuid)?.testUserPermission?.(user, "OWNER")) ?? []).map((user) => user.id);
+    const playerRows = rows.filter((target) => owners(target).length);
+    if (!playerRows.length) return null;
+    const whisper = [...new Set([...gms, ...playerRows.flatMap(owners)])];
+    const mirror = { cardId: card.id, ability: { name: state.ability.name }, source: { name: sourceHidden ? "A hidden creature" : state.source.name }, check: { ...state.check }, targets: playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid })) };
+    const label = statisticLabel(state.check.statistic);
+    const content = `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(state.ability.name)}</strong> — ${htmlEscape(mirror.source.name)}: ${htmlEscape(label)} save, DC ${Number(state.check.dc) || "?"}.</p>${mirror.targets.map((target) => `<p>${htmlEscape(target.name)} <button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(target.id)}">Roll ${htmlEscape(label)}</button></p>`).join("")}</section>`;
+    return ChatMessage.create({ content, whisper, speaker: { alias: sourceHidden ? "GM" : state.source.name }, flags: { [MODULE_ID]: { saveMirror: mirror } } });
+}
+
+function wireMirror(message, html) {
+    const mirror = message.flags?.[MODULE_ID]?.saveMirror;
+    if (!mirror) return;
+    for (const button of html.querySelectorAll("[data-aar-mirror-roll]")) {
+        if (button.dataset.aarWired) continue;
+        button.dataset.aarWired = "true";
+        const target = mirror.targets.find((entry) => entry.id === button.dataset.targetId);
+        if (game.user.isGM || !target || !owns(target.actorUuid)) { button.remove(); continue; }
+        button.addEventListener("click", async (event) => {
+            event.preventDefault();
+            button.disabled = true;
+            try {
+                // (The GM's card isn't on this client: the roll made from the mirror's copy of its check, with the card's identifier.)
+                const flagged = { ...mirror, source: { actorUuid: null, name: mirror.source.name }, plan: null, targets: mirror.targets };
+                const result = await rollTarget({ id: mirror.cardId, getFlag: () => flagged, flags: { [MODULE_ID]: { [FLAG]: flagged } } }, target);
+                if (!result) { button.disabled = false; ui.notifications?.warn?.(`${mirror.ability.name}: no roll was made; roll again.`); }
+            } catch (error) {
+                ui.notifications.error(`${mirror.ability.name}: ${error.message}`);
+                button.disabled = false;
+            }
+        });
+    }
 }
 
 // (2026-10-29) The item a card is for, as a record (src/live/card.js itemRecord): the live one, else one PF2e deleted this session. postCard's
@@ -1184,7 +1230,7 @@ const itemOnly = (found) => (found?.documentName === "Item" ? found : null);
 async function rollTarget(message, target) {
     const state = stateOf(message);
     const actor = await fromUuid(target.actorUuid);
-    const source = await fromUuid(state.source.actorUuid);
+    const source = state.source.actorUuid ? await fromUuid(state.source.actorUuid) : null;
     const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null) ?? (state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
