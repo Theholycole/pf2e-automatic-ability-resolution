@@ -98,6 +98,8 @@ export function damageNote(trigger) {
 // A reaction that moves it off (batch 98: Skitter, Scurry, Flit Back): its button and what the GM does. plan: { move, feet, safe, on }.
 export function withdrawMove(plan) {
     // (Batch 133, Slip: a teleport beside another creature within its distance.)
+    // (Recheck 97, Putrid Evanescence: any unoccupied space it can see within its distance — no creature beside it.)
+    if (plan?.move === "Teleport" && plan.dest === "seen") return { label: "Teleport away", note: `It teleports up to ${plan.feet ?? 30} feet to an unoccupied space it can see: move its token.` };
     if (plan?.move === "Teleport") return { label: "Teleport away", note: `It teleports to a clear space beside another creature it can see within ${plan.feet ?? 30} feet: move its token.` };
     // (Batch 136, Crumble: a Burrow down into the ground, its recharge.)
     if (plan?.move === "Burrow") return { label: "Burrow away", note: [`It Burrows ${plan.feet ? `${plan.feet} feet ` : ""}down into the ground: move its token or mark it as burrowed.`, plan.safe ? "This movement doesn't trigger reactions." : null, plan.recharge ? `Not again for ${plan.recharge} rounds.` : null].filter(Boolean).join(" ") };

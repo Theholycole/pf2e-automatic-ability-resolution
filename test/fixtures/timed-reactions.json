@@ -1,0 +1,58 @@
+[
+ {
+  "actor": "War Sauropelta",
+  "name": "Dogged Persistence",
+  "traits": [],
+  "frequency": {
+   "max": 1,
+   "per": "PT1M"
+  },
+  "html": "<p><strong>Frequency</strong> once per minute</p>\n<p><strong>Trigger</strong> The war sauropelta would be affected by the @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized}, @UUID[Compendium.pf2e.conditionitems.Item.6uEgoh53GbXuHpTF]{Paralyzed}, @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed}, or @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned} conditions, or by an effect that would give it a penalty to its Speeds, from a source of 14th level or less</p>\n<hr />\n<p><strong>Effect</strong> The war sauropelta negates the triggering condition or effect.</p>"
+ },
+ {
+  "actor": "Desert's Howl",
+  "name": "Putrid Evanescence",
+  "traits": [],
+  "frequency": {
+   "max": 1,
+   "per": "PT1M"
+  },
+  "html": "<p><strong>Frequency</strong> once per minute</p>\n<p><strong>Trigger</strong> Desert's Howl is damaged by another creature</p>\n<hr />\n<p><strong>Effect</strong> Desert's Howl bursts into a cloud of putrid smoke, ash, and nightmares, becoming @UUID[Compendium.pf2e.conditionitems.Item.zJxUflt9np0q4yML]{Invisible} and teleporting up to 100 feet away to an unoccupied space it can see. It remains invisible until the end of its next turn or until it uses a hostile action, whichever comes first.</p>"
+ },
+ {
+  "actor": "The Betrayal",
+  "name": "Twist Fate",
+  "traits": [
+   "fortune",
+   "occult"
+  ],
+  "frequency": {
+   "max": 1,
+   "per": "PT1M"
+  },
+  "html": "<p><strong>Frequency</strong> once per minute</p>\n<p><strong>Trigger</strong> A creature critically hits the Betrayal</p>\n<hr />\n<p><strong>Effect</strong> The Betrayal manipulates fortune in her favor. The triggering attack becomes a hit instead.</p>"
+ },
+ {
+  "actor": "Avatar Of Walkena",
+  "name": "Avatar's Resistance",
+  "traits": [
+   "divine",
+   "fortune"
+  ],
+  "frequency": {
+   "max": 1,
+   "per": "PT1M"
+  },
+  "html": "<p><strong>Trigger</strong> The avatar fails or critically fails a saving throw</p>\n<p><strong>Frequency</strong> once per minute</p><hr /><p><strong>Effect</strong> Walkena's will attempts to undo his avatar's fate. The avatar rerolls the saving throw and takes the better result.</p>"
+ },
+ {
+  "actor": "Howling Spawn",
+  "name": "Putrid Evanescence",
+  "traits": [],
+  "frequency": {
+   "max": 1,
+   "per": "PT1H"
+  },
+  "html": "<p><strong>Frequency</strong> once per hour</p>\n<p><strong>Trigger</strong> The howling spawn is damaged by another creature</p>\n<hr />\n<p><strong>Effect</strong> The howling spawn bursts into a cloud of putrid smoke, ash, and nightmares, becoming @UUID[Compendium.pf2e.conditionitems.Item.zJxUflt9np0q4yML]{Invisible} and teleporting up to 30 feet away to an unoccupied space it can see. It remains invisible until the end of its next turn or until it uses a hostile action, whichever comes first.</p>"
+ }
+]

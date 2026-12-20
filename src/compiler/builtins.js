@@ -1617,7 +1617,7 @@ export function readWithdraw(text) {
         // (Batch 214, Tactical Retreat: "The tanuki takes damage" — any damage.)
         else if (/^(?:The )?[\w' -]+? takes damage$/i.test(trigger)) on = "damaged";
         // (Batch 243, Putrid Evanescence: "Desert's Howl is damaged by another creature".)
-        else if (/^(?:The )?[\w' -]+? is damaged by another creature$/i.test(trigger)) on = "damaged";
+        else if (/^(?:The )?[\w' -]+? is damaged by another creature$/i.test(trigger)) [on, source] = ["damaged", { byCreature: true }];
         // (Batch 217, Battlezoo: damage dealt to it; a foe's Strike that hits it; an attempt to target it or catch it in an area (as it's attacked); a foe
         // ending its turn with it in reach (as a foe beside it).)
         else if (/^An? creature (?:successfully )?deals damage to (?:the )?[\w' -]+?$/i.test(trigger)) on = "damaged";
@@ -1686,7 +1686,7 @@ export function readWithdraw(text) {
         // away to an unoccupied space it can see. It remains invisible until the end of its next turn or until it uses a hostile action, whichever comes
         // first." — a teleport away; its invisibility a note.)
         const burst = /^(?:The )?[\w' -]+? bursts into a cloud of [^.]+?, becoming Invisible and teleporting up to (\d+) feet away to an unoccupied space (?:it|they) can see\.$/i.exec(sentences[0] ?? "");
-        if (burst && sentences.length === 2 && /^(?:It|They) remains? invisible until the end of (?:its|their) next turn or until (?:it|they) uses? a hostile action, whichever comes first\.$/i.test(sentences[1])) return { builtin: "withdraw", on, move: "Teleport", feet: Number(burst[1]), safe: true, notes: ["It's Invisible until the end of its next turn or until it uses a hostile action."] };
+        if (burst && sentences.length === 2 && /^(?:It|They) remains? invisible until the end of (?:its|their) next turn or until (?:it|they) uses? a hostile action, whichever comes first\.$/i.test(sentences[1])) return { builtin: "withdraw", on, ...(source ?? {}), move: "Teleport", feet: Number(burst[1]), dest: "seen", safe: true, notes: ["It's Invisible until the end of its next turn or until it uses a hostile action, whichever comes first."] };
         const first = /^(?:After resolving the attack, )?(?:The )?[\w' -]+? (?:quickly takes advantage of the attacker['’]s error and )?(Steps(?: or Strides)?|Strides(?:,? (?:Climbs|Swims),? or (?:Climbs|Swims)| or (?:Climbs|Swims))?|Climbs or Strides|Flies|Burrows)(?: (?:up to )?(\d+) feet)?(?: \((?:or (?:up to )?(?:the relevant|its|his|her|their) Speed)[^)]*\))?(?: away(?: from (?:the source of the Strike|the triggering creature))?)?\.$/i.exec(sentences.shift() ?? "");
         if (!first) return null;
         move = /^Steps/i.test(first[1]) ? "Step" : /^Flies/i.test(first[1]) ? "Fly" : /^Burrows/i.test(first[1]) ? "Burrow" : "Stride";
