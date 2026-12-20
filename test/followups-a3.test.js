@@ -375,3 +375,40 @@ test("recheck 107: Bloody Assault's watch expires; unidentified damage asks the 
     game.combat = null; game.combats = null;
     delete globalThis.foundry.applications;
 });
+
+// (Recheck 108) A GM question still open while the creature is removed and added back, or its turn advanced and rewound: no card. A use out of an
+// encounter: no card once its creature's encounter starts; still one out of any encounter, or when only another creature's encounter starts.
+test("recheck 108: Bloody Assault's open question retired by encounter changes; an outside use ends when its encounter starts", async () => {
+    const results = {};
+    for (const mode of ["same", "readded", "rewound", "different", "outside", "started", "otherCombat"]) {
+        fresh();
+        const c = creature("Bloody Assault"); c.t.actor.uuid += `r108${mode}`;
+        const [a, b, other] = foes(`F8${mode}`, `S8${mode}`, `C8${mode}`);
+        const w = c.weapon("Orc Necksplitter");
+        for (const t of [a, b, other, c.t]) { t.disposition = t === c.t ? -1 : 1; t.actor.alliance = t === c.t ? "opposition" : "party"; t.actor.isEnemyOf = (o) => o.alliance != null && o.alliance !== t.actor.alliance; }
+        const outside = ["outside", "started", "otherCombat"].includes(mode);
+        const combat = (game.combat = { id: `r108${mode}`, started: !outside, round: 1, turn: 0, combatant: { token: c.t, tokenId: c.t.id } });
+        combat.combatants = [combat.combatant]; game.combats = [combat];
+        let asked = 0;
+        globalThis.foundry = { ...(globalThis.foundry ?? {}), applications: { api: { DialogV2: { async confirm() {
+            asked++;
+            if (mode === "readded") { const old = combat.combatant; combat.combatants = []; combat.combatant = null; await live.dropCombatant({ ...old, parent: combat }); combat.combatants = [(combat.combatant = { ...old, id: "new" })]; }
+            if (mode === "rewound") { combat.turn++; await live.togglesAtTurn(combat); combat.turn--; await live.togglesAtTurn(combat); }
+            if (mode === "different") await live.togglesAtTurn({ ...combat, id: "other" }, true);
+            return true;
+        } } } } };
+        await live.playAbility(c.item, c.plan, c.t, []);
+        const taken = (v) => live.seriesAfterDamage({ token: v, flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: w.uuid }, appliedDamage: { uuid: v.actor.uuid, isHealing: false, updates: [{ path: "system.attributes.hp.value", value: 5 }] } } } });
+        await attack(c.t, a, w, "success");
+        if (outside) await taken(a);
+        await attack(c.t, b, w, "success");
+        if (mode === "started") combat.started = true;
+        if (mode === "otherCombat") { combat.combatants = [{ token: other, tokenId: other.id }]; combat.combatant = combat.combatants[0]; combat.started = true; }
+        if (!outside) await taken(a);
+        await taken(b);
+        results[mode] = [asked, cards().length];
+    }
+    assert.deepEqual(results, { same: [1, 1], readded: [1, 0], rewound: [1, 0], different: [1, 1], outside: [0, 1], started: [0, 0], otherCombat: [0, 1] });
+    game.combat = null; game.combats = null;
+    delete globalThis.foundry.applications;
+});

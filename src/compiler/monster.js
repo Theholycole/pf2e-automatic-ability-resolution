@@ -2719,6 +2719,7 @@ function strikeException(item, actor) {
         // (Recheck 105: its sheet's −2 sits on every attack, so the module never switches it; the GM takes −2 on these two attack rolls.)
         const native = nativeToggleFor(item, [{ value: -Number(match[2]) }], (selector) => selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-attack`);
         const sheet = native ? null : nativeToggleFor(item, [{ value: -Number(match[2]) }], (selector) => selector === "attack" || selector === "strike-attack-roll", { broad: true });
+        const nirNote = `Both attack rolls use its current multiple attack penalty (the second doesn't increase it)${native ? "" : `, and each takes a −${match[2]} penalty — add it to both rolls`}.`;
         const once = /^Frequency once per round /i.test(words);
         return activity({
             strike: sheetStrikeName(actor, match[1].toLowerCase()),
@@ -2727,7 +2728,9 @@ function strikeException(item, actor) {
             series: { count: 2, target: "same", bothHit: proneSave(checks[0]) },
             ...(native ? { nativeToggle: native } : {}),
             ...(sheet ? { sheetToggle: { ...sheet, attack: -Number(match[2]) } } : {}),
-            notes: [`Both attack rolls use its current multiple attack penalty (the second doesn't increase it)${native ? "" : `, and each takes a −${match[2]} penalty — add it to both rolls`}.`, ...(once ? ["Once per round."] : [])]
+            notes: [nirNote, ...(once ? ["Once per round."] : [])],
+            // (Recheck 108: the note a sheet switch already on replaces — by the note itself, not its wording.)
+            ...(sheet ? { sheetNotes: [nirNote] } : {})
         });
     }
     // Thunderous Tail: up to three Strikes, each at another creature; each hit a save, its DC by the Strike's degree.
@@ -2757,6 +2760,7 @@ function strikeException(item, actor) {
     if ((match = new RegExp(`^${NAME} unleashes a particularly powerful attack and makes a melee ([\\w' -]+?) Strike that counts as two attacks when calculating ${PRO} multiple attack penalty\\. If this strike hits, (?:he|she|it|they) deals? an extra (\\d+)d(\\d+) points of damage; on a critical hit, the creature struck must succeed at a CHECK save or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && checks[0]?.save && checks[0].dc && !checks[0].basic) {
         const native = nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-damage`);
         const sheet = native ? null : nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === "strike-damage", { broad: true });
+        const dieNote = `Add ${match[2]}d${match[3]} to this Strike's damage roll (in its damage dialog), so it's part of the Strike's damage and resistances count once.${sheet ? ` Its sheet's ${item.name} switch adds it too, but to every Strike while it's on.` : ""}`;
         const prone = { kind: "condition", slug: "prone", value: null, duration: null };
         const save = {
             ...base(item, { time: "free" }),
@@ -2774,7 +2778,8 @@ function strikeException(item, actor) {
             onHit: { conditions: [], critical: null, push: null, damage: [], save, saveOn: "criticalSuccess", size: null },
             ...(native ? { nativeToggle: native } : {}),
             ...(sheet ? { sheetToggle: sheet } : {}),
-            ...(native ? {} : { notes: [`Add ${match[2]}d${match[3]} to this Strike's damage roll (in its damage dialog), so it's part of the Strike's damage and resistances count once.${sheet ? ` Its sheet's ${item.name} switch adds it too, but to every Strike while it's on.` : ""}`] })
+            ...(native ? {} : { notes: [dieNote] }),
+            ...(sheet ? { sheetNotes: [dieNote] } : {})
         });
     }
     return null;

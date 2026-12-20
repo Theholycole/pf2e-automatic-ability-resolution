@@ -1329,7 +1329,7 @@ function combatOf(token) {
     const doc = token?.document ?? token;
     if (!doc) return null;
     const combats = game.combats ? [...(game.combats.contents ?? game.combats)] : [game.combat].filter(Boolean);
-    return combats.find((combat) => combat?.started && [...(combat.combatants ?? []), combat.combatant].filter(Boolean).some((each) => (each.tokenId ?? each.token?.id) === doc.id && (!each.sceneId || !doc.parent?.id || each.sceneId === doc.parent.id))) ?? null;
+    return combats.find((combat) => combat?.started && (combat.combatants ? [...combat.combatants] : [combat.combatant]).filter(Boolean).some((each) => (each.tokenId ?? each.token?.id) === doc.id && (!each.sceneId || !doc.parent?.id || each.sceneId === doc.parent.id))) ?? null;
 }
 // (Rechecks 102–103: the encounter turn a Strike or use belongs to — "combat:round:turn" of the token's own encounter; null out of one.)
 const turnOfCombat = (combat) => (combat?.started ? `${combat.id}:${combat.round}:${combat.turn}` : null);
@@ -1442,7 +1442,7 @@ function presetSheetPlan(plan, item) {
     const note = attack
         ? `Its sheet's ${item.name} switch is already on, so both attack rolls already take the ${String(attack).replace("-", "−")} — don't add it again. Both use its current multiple attack penalty. Switch it off after the second Strike: it applies to every attack while on.`
         : `Its sheet's ${item.name} switch is already on, so the extra damage comes from the sheet — the card adds none. Switch it off after this Strike: it applies to every Strike while on.`;
-    return { ...plan, onHit: { ...plan.onHit, damage: [] }, presetSheet: true, notes: [note, ...(plan.notes ?? []).filter((line) => !/^(?:Both attack rolls use|Add \d+d\d+ to this Strike's damage roll)/.test(line))] };
+    return { ...plan, onHit: { ...plan.onHit, damage: [] }, presetSheet: true, notes: [note, ...(plan.notes ?? []).filter((line) => !(plan.sheetNotes ?? []).includes(line))] };
 }
 // (Rechecks 104–105: one path for a toggle an earlier use left on — put back, and the GM told when that use's damage is still to come.)
 async function releaseArmed(actorUuid, keep, sourceToken) {
@@ -1481,7 +1481,7 @@ export async function togglesAtTurn(combat = null, ended = false) {
         await retirePending(actorUuid);
     }
     // (Recheck 107: a series' damage watch from that encounter's earlier turn, or from an encounter that ended, retired.)
-    for (const watch of [...seriesWatch.values()]) {
+    for (const watch of allWatches()) {
         if (!watch.turn || (combat && !watch.turn.startsWith(`${combat.id}:`))) continue;
         if (!ended && sameTurn(watch.turn, watch.pending.token)) continue;
         retireWatch(watch);
@@ -1497,7 +1497,7 @@ export async function dropCombatant(combatant) {
     const tokenId = combatant.tokenId ?? combatant.token?.id;
     for (const [actorUuid, pending] of [...pendingActivities]) if (pending.bound && pending.turn?.startsWith(`${combatant.parent.id}:`) && (pending.token?.document ?? pending.token)?.id === tokenId) await retirePending(actorUuid);
     for (const [actorUuid, record] of [...armedToggles]) if (record.turn?.startsWith(`${combatant.parent.id}:`) && record.token?.endsWith(`Token.${tokenId}`)) await restoreToggle(actorUuid, record);
-    for (const watch of [...seriesWatch.values()]) if (watch.turn?.startsWith(`${combatant.parent.id}:`) && uuidOf(watch.pending.token)?.endsWith(`Token.${tokenId}`)) retireWatch(watch);
+    for (const watch of allWatches()) if (watch.turn?.startsWith(`${combatant.parent.id}:`) && uuidOf(watch.pending.token)?.endsWith(`Token.${tokenId}`)) retireWatch(watch);
     // (Recheck 104: its hits in that encounter too.)
     for (const [actorUuid, last] of [...lastStrikes]) if (last.turn?.startsWith(`${combatant.parent.id}:`) && last.from?.endsWith(`Token.${tokenId}`)) lastStrikes.delete(actorUuid);
 }
@@ -1570,11 +1570,15 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
 }
 // (Recheck 107: a watch holds only within its use's encounter turn and 10 minutes, and until retired — checked before the question, after it and
 // before the card.)
-const watchValid = (watch) => !watch.retired && Date.now() - (watch.pending.at ?? watch.at) <= ACTIVITY_WAIT && (!watch.turn || sameTurn(watch.turn, watch.pending.token));
+// (Recheck 108: sameTurn as it is — a use out of an encounter isn't valid once its creature's encounter has started.)
+const watchValid = (watch) => !watch.retired && Date.now() - (watch.pending.at ?? watch.at) <= ACTIVITY_WAIT && sameTurn(watch.turn, watch.pending.token);
 function retireWatch(watch) {
     watch.retired = true;
     if (seriesWatch.get(watch.actor.uuid) === watch) seriesWatch.delete(watch.actor.uuid);
 }
+// (Recheck 108: watches whose GM question is open — still reached by the turn, removal and encounter-end retirement until their final check.)
+const askingWatches = new Set();
+const allWatches = () => [...new Set([...seriesWatch.values(), ...askingWatches])];
 // (Its token still holds the creature it struck.)
 async function sameCreature(entry) {
     if (!entry.victim) return true;
@@ -1630,12 +1634,17 @@ async function seriesDamaged(watch) {
     const tries = pending.tries ?? [];
     if (tries.length < pending.plan.series.count || watch.done) return;
     if (!watchValid(watch)) { watch.done = true; retireWatch(watch); return; }
-    if (tries.some((each) => each.dealt === false)) { watch.done = true; seriesWatch.delete(watch.actor.uuid); return; }
+    if (tries.some((each) => each.dealt === false)) { watch.done = true; retireWatch(watch); return; }
     const unknown = tries.filter((each) => each.dealt === null);
     if (unknown.some((each) => each.open)) return;
     watch.done = true;
-    seriesWatch.delete(watch.actor.uuid);
-    if (unknown.length) {
+    askingWatches.add(watch);
+    try { await resolveSeries(watch, unknown.length > 0); } finally { askingWatches.delete(watch); retireWatch(watch); }
+}
+async function resolveSeries(watch, ask) {
+    const { pending } = watch;
+    const tries = pending.tries ?? [];
+    if (ask) {
         const names = tries.map((each) => htmlEscape(each.name ?? "a creature")).join(" and ");
         const yes = await gmConfirms(pending.item.name, `Did both of these Strikes by ${htmlEscape((watch.sourceToken?.document ?? watch.sourceToken)?.name ?? watch.actor.name)} — at ${names} — deal damage after resistances (Hit Points or temporary Hit Points)?`);
         if (!yes) return;
