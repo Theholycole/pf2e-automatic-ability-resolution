@@ -51,7 +51,7 @@ const GM_ACTIONS = new Map();
 export const registerGMAction = (name, run) => GM_ACTIONS.set(name, run);
 // A plan of several ways with at least one card among them (scripts/hazards.js's too: Pungent Cloud's with or without an open flame).
 export const modesWithCards = (plan) => plan?.builtin === "modes" && plan.modes.some((mode) => mode.plan && (mode.plan.builtin === "cast-spell" || (mode.plan.builtin && !["no-effect", "modes"].includes(mode.plan.builtin)) || ((mode.plan.trigger?.event ?? "use") === "use" && cardCheck(mode.plan))));
-export async function postModeCard({ plan, item, sourceToken, tokens = [], warning = null }) {
+export async function postModeCard({ plan, item, sourceToken, tokens = [], warning = null, hit = null }) {
     // (First save review: the same audience as any card — a hidden source or creature makes the picker the GMs', unnamed.)
     const sourceHidden = hiddenTokenOf(sourceToken);
     const secret = sourceHidden || tokens.some(hiddenTokenOf);
@@ -62,7 +62,9 @@ export async function postModeCard({ plan, item, sourceToken, tokens = [], warni
         targets: tokens.map((token) => targetEntry(token, null)),
         warning: [warning, ...(plan.all || plan.showNotes ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
         all: Boolean(plan.all),
-        history: plan.history ?? null
+        history: plan.history ?? null,
+        hit,
+        critical: plan.critical ?? null
     });
     if (secret) state.gmOnly = true;
     if (sourceHidden) state.sourceHidden = true;
@@ -838,7 +840,15 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         });
     }
     if (modesWithCards(plan)) {
-        await postModeCard({ plan, item, sourceToken, tokens: [...chosenTargets], warning });
+        // (Recheck C1, Eye Ray: its options only on the hit of the Strike just before — that creature, that degree — one picker for each hit.)
+        let hit = null;
+        if (plan.afterHit) {
+            const bound = await boundHit(item, plan, sourceToken, priorStrike);
+            if (!bound) return;
+            chosenTargets = [bound.token];
+            hit = bound.hit;
+        }
+        await postModeCard({ plan, item, sourceToken, tokens: [...chosenTargets], warning, hit });
         return;
     }
     // It heals itself (Abyssal Healing, Vine Splint; batch 24): PF2e's own healing roll, with its buttons to apply it; its
@@ -2112,6 +2122,27 @@ function strictProblem(fresh, sourceToken) {
     return null;
 }
 
+// (Recheck C1, Eye Ray: "makes a ranged eye ray Strike against an enemy within 60 feet. On a hit, the retriever chooses one of the four options" —
+// that Strike, just before, this token's and this turn's, a hit, on an enemy in range still there: its creature and degree; otherwise refused.)
+async function boundHit(item, plan, sourceToken, prior) {
+    const need = plan.afterHit;
+    const say = (why) => { ui.notifications?.warn?.(`${item.name}: ${why}`); return null; };
+    const fresh = prior && Date.now() - prior.at <= ACTIVITY_WAIT && prior.target?.actor ? prior : null;
+    if (!fresh || String(fresh.strike?.name ?? "").toLowerCase() !== need.strike) return say(`roll its ${need.strike} Strike first — an option is picked on its hit.`);
+    if (!["success", "criticalSuccess"].includes(fresh.context?.outcome)) return say(`its ${need.strike} Strike didn't hit — no option.`);
+    const why = strictProblem(fresh, sourceToken);
+    if (why) return say(`${why}.`);
+    const victim = fresh.victim?.token ? await Promise.resolve(fromUuid(fresh.victim.token)).catch(() => null) : null;
+    const token = victim?.object ?? victim ?? fresh.target;
+    if (!token?.actor || (fresh.victim?.actor && token.actor.uuid !== fresh.victim.actor)) return say(`the creature its ${need.strike} Strike hit isn't there any more.`);
+    const source = sourceToken ?? fresh.sourceToken;
+    const refused = recipientRefusal({ recipient: { count: 1, living: false, within: need.within ?? null } }, item.name, source, [token]);
+    if (refused) { ui.notifications?.warn?.(refused); return null; }
+    if (need.foe && (source?.document ?? source)?.disposition === (token.document ?? token).disposition) return say(`${token.name ?? "that creature"} isn't an enemy.`);
+    const roll = fresh.message?.rolls?.[0];
+    return { token, hit: { strike: fresh.strike.name, outcome: fresh.context.outcome, total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, dc: fresh.context.dc?.value ?? null, tokenUuid: uuidOf(token), actorUuid: token.actor.uuid, name: token.name ?? token.actor.name } };
+}
+
 // A follow-up's card: on the creature the monster's last Strike hit when that Strike allows it (its results by that Strike's
 // degree when they differ); otherwise on the GM's targets, a hit's results, with a line to check the requirement.
 async function followUpCard(item, plan, sourceToken, warning) {
@@ -2735,7 +2766,7 @@ async function degreeCard(message, item, plan, { actor, strike, target, targetTo
     if (secret) rolled.gmOnly = true;
     if (hiddenSource) rolled.sourceHidden = true;
     const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
-    await ChatMessage.create({ content: cardHTML(rolled), speaker: secret && hiddenSource ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: sourceToken ?? undefined }), ...(secret ? { whisper: gms } : {}), flags: { [MODULE_ID]: { [FLAG]: rolled } } });
+    return ChatMessage.create({ content: cardHTML(rolled), speaker: secret && hiddenSource ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: sourceToken ?? undefined }), ...(secret ? { whisper: gms } : {}), flags: { [MODULE_ID]: { [FLAG]: rolled } } });
 }
 
 // A skill action PF2e has already rolled (a PC's Demoralize, Trip, Grapple,
@@ -3095,27 +3126,40 @@ async function press(message, action, targetId, data = {}) {
 // one) and "Once the retriever has used all four options, the eye ray Strike can't be used for 1d4 rounds" (cycle: its recharge started, the
 // count begun again). Kept on the ability's item (flags[MODULE_ID].modeHistory), and in memory when that write fails.
 const modeHistories = new Map();
-async function modeHistory(state, mode) {
-    const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
-    const key = state.ability.uuid ?? `${state.source.actorUuid}:${state.ability.name}`;
-    const record = item?.getFlag?.(MODULE_ID, "modeHistory") ?? item?.flags?.[MODULE_ID]?.modeHistory ?? modeHistories.get(key) ?? {};
-    const combat = game.combat?.started ? game.combat : null;
-    const round = combat ? { combat: combat.id, round: Number(combat.round) } : null;
-    const { noRepeat, cycle } = state.history;
-    if (record.last === mode.name) {
-        if (noRepeat === "use") throw new Error(`${state.ability.name} can't pick ${mode.name} twice in a row — pick another.`);
-        if (noRepeat === "round" && round && record.round?.combat === round.combat && Number(record.round.round) === round.round - 1) throw new Error(`${state.ability.name} used ${mode.name} last round — pick another.`);
-    }
+let historyStamp = 0;
+// (Recheck C1: the newer of the item's flag and this client's own copy — a flag write that failed or was refused leaves the copy newer.)
+function readHistory(item, key) {
+    const flagged = item?.getFlag?.(MODULE_ID, "modeHistory") ?? item?.flags?.[MODULE_ID]?.modeHistory ?? null;
+    const kept = modeHistories.get(key) ?? null;
+    return (Number(kept?.at) || 0) >= (Number(flagged?.at) || 0) ? kept ?? flagged ?? {} : flagged;
+}
+// (Recheck C1: why this way can't be picked now, from the record, writing nothing.)
+function historyRefusal(state, mode, record, round) {
+    const { noRepeat } = state.history;
+    if (noRepeat === "use" && record.last === mode.name) return `${state.ability.name} can't pick ${mode.name} twice in a row — pick another.`;
+    // (Recheck C1: every option used in the creature's round before, not just the last one picked.)
+    if (noRepeat === "round" && round && (record.rounds?.[round.combat]?.[round.round - 1] ?? []).includes(mode.name)) return `${state.ability.name} used ${mode.name} last round — pick another.`;
+    return null;
+}
+// (Recheck C1: written only once the way's card is there — a refused or failed card spends nothing; this client's copy first, then the flag.)
+async function commitHistory(state, mode, item, key, record, round, encounter) {
+    const { cycle } = state.history;
     let used = [...new Set([...(record.used ?? []), mode.name])];
     const lines = [];
     if (cycle?.count && used.length >= cycle.count) {
         used = [];
-        if (item && cycle.recharge) lines.push(await startRecharge({ actor: item.actor, item, formula: cycle.recharge, tokenUuid: state.source.tokenUuid }).catch(() => `${state.ability.name}: all its options used — it can't be used for ${cycle.recharge} rounds (track it by hand).`));
+        // (Recheck C1: the rest counted in the creature's own encounter, not the one being viewed.)
+        if (cycle.recharge) lines.push(await startRecharge({ actor: item.actor, item, formula: cycle.recharge, tokenUuid: state.source.tokenUuid, encounter: encounter ?? null }).catch(() => `${state.ability.name}: all its options used — it can't be used for ${cycle.recharge} rounds; mark it by hand.`));
     }
-    const next = { last: mode.name, round, used };
+    const rounds = {};
+    if (round) {
+        const kept = Object.fromEntries(Object.entries(record.rounds?.[round.combat] ?? {}).filter(([at]) => Number(at) >= round.round - 1));
+        rounds[round.combat] = { ...kept, [round.round]: [...new Set([...(kept[round.round] ?? []), mode.name])] };
+    }
+    const next = { at: Date.now() * 1000 + (++historyStamp % 1000), last: mode.name, rounds, used };
     modeHistories.set(key, next);
-    if (item?.setFlag) await Promise.resolve(item.setFlag(MODULE_ID, "modeHistory", next)).catch(() => null);
-    if (lines.length && item) await noteToGM(item.actor, null, lines).catch(() => null);
+    if (item.setFlag) await Promise.resolve(item.setFlag(MODULE_ID, "modeHistory", next)).catch(() => null);
+    if (lines.length) await noteToGM(item.actor, null, lines.filter((line) => typeof line === "string" && line)).catch(() => null);
 }
 async function chooseMode(message, state, index) {
     const mode = state?.kind === "modes" && state.status === "choose" ? state.modes[index] : null;
@@ -3134,7 +3178,78 @@ async function chooseMode(message, state, index) {
         const next = { ...state, used, status: used.length >= state.modes.length ? "chosen" : "choose", results: [...state.results, ...(mode.plan ? [`${name}.`] : [`${name}: resolve it by hand.`, ...(mode.notes ?? [])])] };
         return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     }
-    if (state.history) await modeHistory(state, mode);
+    // (Recheck C1: ways with a history — checked before anything, one pick at a time per ability, spent only once the way's card is there.)
+    if (state.history) {
+        const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
+        if (!item) throw new Error(`${state.ability.name} isn't on ${state.source.name} any more — nothing was picked.`);
+        const key = state.ability.uuid;
+        return serially(`mode-history:${key}`, async () => {
+            const source = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+            const encounter = source ? encounterOf(source) : null;
+            const round = encounter?.started ? { combat: encounter.id, round: Number(encounter.round) } : null;
+            const record = readHistory(item, key) ?? {};
+            const refused = historyRefusal(state, mode, record, round);
+            if (refused) throw new Error(refused);
+            const result = await deliverMode(message, state, mode, name);
+            if (result) await commitHistory(state, mode, item, key, record, round, encounter);
+            return result;
+        });
+    }
+    return deliverMode(message, state, mode, name);
+}
+
+// (Recheck C1: the creatures a way is for, checked as it's picked — its count and range — whatever kind of way it is.)
+async function wayRecipients(state, mode) {
+    if (!mode.plan?.recipient) return;
+    const source = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+    const chosen = (await Promise.all(state.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
+    const refused = !source ? `${state.source.name} isn't on the scene any more.` : recipientRefusal(mode.plan, state.ability.name, source, chosen);
+    if (refused) throw new Error(`${refused} Pick again once it is.`);
+}
+
+// (Recheck C1, the arrows: "On a critical hit, the target gets a result one degree worse" / "–2 penalty to the saving throw" — asked once, as the
+// way is picked; a yes, the save rolled at –2 (PF2e's own modifier) or its degree one worse at Apply.)
+async function criticalAnswer(state) {
+    if (!state.critical) return null;
+    const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+    if (!DialogV2?.confirm) throw new Error(`${state.ability.name}: there's no dialog to ask whether the arrow was a critical hit — resolve it by hand.`);
+    const yes = await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>${htmlEscape(state.critical.question)}</p>` }).catch(() => false);
+    return Boolean(yes);
+}
+function withCritical(plan, critical, yes) {
+    if (!critical || !plan?.resolution) return plan;
+    const resolution = { ...plan.resolution };
+    delete resolution.degreeAdjustment;
+    delete resolution.attackAdjustment;
+    if (yes && critical.penalty) resolution.check = { ...resolution.check, bonus: { value: -Math.abs(critical.penalty), type: "untyped" } };
+    if (yes && critical.worse) resolution.degreeAdjustment = { predicate: { kind: "gm-confirmed", question: critical.question }, map: { criticalSuccess: "success", success: "failure", failure: "criticalFailure", criticalFailure: "criticalFailure" } };
+    const said = yes ? (critical.penalty ? `A critical hit: –${Math.abs(critical.penalty)} to the save.` : "A critical hit: its save one degree worse.") : "Not a critical hit.";
+    return { ...plan, resolution, ...(yes ? { criticalHit: critical.penalty ? { penalty: -Math.abs(critical.penalty) } : { worse: true } } : {}), notes: [...(plan.notes ?? []), said] };
+}
+
+// (Recheck C1, Eye Ray: a way's damage on the creature that Strike hit, by its degree — the Strike already rolled.)
+async function hitWayCard(state, mode, name) {
+    const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
+    const hit = state.hit;
+    const sourceDoc = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+    const victim = hit.tokenUuid ? await fromUuid(hit.tokenUuid).catch(() => null) : null;
+    const target = victim?.object ?? victim;
+    if (!item?.actor || !target?.actor || (hit.actorUuid && target.actor.uuid !== hit.actorUuid)) throw new Error(`${state.ability.name}: the creature its ${hit.strike} Strike hit isn't there any more — nothing was picked.`);
+    const sourceToken = sourceDoc?.object ?? sourceDoc;
+    const rider = activityRider(mode.plan, { strikeType: null, targetProne: Boolean(target.actor.hasCondition?.("prone")), targetTraits: [...(target.actor.traits ?? [])] });
+    if (!rider?.plan) throw new Error(`${name}: nothing to apply.`);
+    const plan = { ...rider.plan, source: { ...(rider.plan.source ?? {}), name } };
+    const message = { token: sourceToken ?? null, rolls: [{ total: hit.total, dice: [{ total: hit.natural }] }] };
+    return degreeCard(message, { name, uuid: item.uuid }, plan, { actor: item.actor, strike: { name: hit.strike }, target, targetToken: victim, context: { outcome: hit.outcome, dc: { value: hit.dc } }, sourceToken, cost: "activity" });
+}
+
+async function deliverMode(message, state, mode, name) {
+    if (state.hit && mode.plan?.builtin === "strike-activity") {
+        const posted = await hitWayCard(state, mode, name);
+        if (!posted) throw new Error(`${name}'s card wasn't posted — pick it again.`);
+        const next = { ...state, status: "chosen", results: [`${name}: at ${state.hit.name ?? "the creature hit"}.`] };
+        return (await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next })) ?? posted;
+    }
     if (!mode.plan) {
         // (Batch 273: with what that way does, in words.)
         const lines = [`${name}: resolve it by hand.`, ...(mode.notes ?? [])];
@@ -3154,9 +3269,11 @@ async function chooseMode(message, state, index) {
     }
     // (Batch 179: a way that casts a spell — its cast card, at the ability's rank and DC.)
     if (mode.plan.builtin === "cast-spell") {
+        await wayRecipients(state, mode);
         const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
         const spell = mode.plan.spell?.uuid ? await fromUuid(mode.plan.spell.uuid).catch(() => null) : null;
-        const next = createCastCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, spell: spell ? { uuid: mode.plan.spell.uuid, name: spell.name } : null, rank: mode.plan.rank ?? (spell && item ? defaultRank(spell, item.actor) : null), dc: mode.plan.dc ?? (item ? spellDC(item.actor) : null), warning: state.warning });
+        const next = createCastCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, spell: spell ? { uuid: mode.plan.spell.uuid, name: spell.name } : null, rank: mode.plan.rank ?? (spell && item ? defaultRank(spell, item.actor) : null), dc: mode.plan.dc ?? (item ? spellDC(item.actor) : null), warning: [state.warning, state.hit ? `At ${state.hit.name}, the creature its ${state.hit.strike} Strike hit — target only it when you cast.` : null].filter(Boolean).join(" ") || null });
+        // (Recheck C1, Eye Ray's Petrification: the creature that Strike hit named on its cast card.)
         // (Recheck 25/26: a way picked on a card whose source is hidden — now or before — or that is the GMs' keeps that through to the spell's
         // own post; source anonymity and the GMs' audience apart.)
         const privacy = await castPrivacy(state);
@@ -3164,12 +3281,8 @@ async function chooseMode(message, state, index) {
         return message.update({ content: cardHTML(kept), [`flags.${MODULE_ID}.${FLAG}`]: kept, ...castAudience(privacy) });
     }
     // (Recheck 13, Heat Beam outside an encounter: its creature checked again as the way is picked — where things stand now.)
-    if (mode.plan.recipient) {
-        const source = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
-        const chosen = (await Promise.all(state.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
-        const refused = !source ? `${state.source.name} isn't on the scene any more.` : recipientRefusal(mode.plan, state.ability.name, source, chosen);
-        if (refused) throw new Error(`${refused} Pick again once it is.`);
-    }
+    await wayRecipients(state, mode);
+    if (state.critical && mode.plan.resolution) mode = { ...mode, plan: withCritical(mode.plan, state.critical, await criticalAnswer(state)) };
     const check = cardCheck(mode.plan);
     // (Recheck 33: a way whose area the printed text fixes — the swarm's space — takes who's in it now, not the picker's targets; no source on the
     // scene, the GM adjudicates.)
@@ -3283,7 +3396,13 @@ async function applyCardNow(message) {
             return roll.total;
         },
         // (Batch 142: the GM's damage type on the card.)
-        choose: (decision) => (decision?.id === "caster-choice:damage-type" ? state.damageType ?? undefined : undefined)
+        // (Recheck C1: the arrow's critical hit, answered once when its way was picked.)
+        choose: (decision) => {
+            if (decision?.id === "caster-choice:damage-type") return state.damageType ?? undefined;
+            if (String(decision?.id ?? "").startsWith("degree-adjustment:") && state.plan?.criticalHit?.worse) return true;
+            if (String(decision?.id ?? "").startsWith("attack-adjustment:") && state.plan?.criticalHit?.penalty) return state.plan.criticalHit.penalty;
+            return undefined;
+        }
     };
     // (Taken before anything is written: a second press, from another view or after an error, finds it taken and applies nothing.)
     await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "applying" } });

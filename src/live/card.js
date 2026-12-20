@@ -84,7 +84,7 @@ export function cardCheck(plan) {
 // warning: a line for the GM ("Avalanche Breath is still recharging: 2 rounds left.").
 // An ability used in one of several ways (a dragon's two breath weapons): a card where the GM picks the way, which then
 // becomes that way's card (createCard). modes: [{ name, plan }], plan null for a way the GM resolves by hand.
-export function createModeCard({ modes, ability, source, targets, warning = null, all = false, history = null }) {
+export function createModeCard({ modes, ability, source, targets, warning = null, all = false, history = null, hit = null, critical = null }) {
     return {
         version: CARD_VERSION,
         kind: "modes",
@@ -97,6 +97,10 @@ export function createModeCard({ modes, ability, source, targets, warning = null
         ...(all ? { all: true, used: [] } : {}),
         // (Follow-up audit C1: ways that can't be picked twice running — Cherub's Arrow, Eye Ray — and Eye Ray's rest after all of them.)
         ...(history ? { history } : {}),
+        // (Recheck C1: the Strike hit its ways are for — Eye Ray's, its creature and degree — and the critical hit the GM is asked about once,
+        // the arrows'.)
+        ...(hit ? { hit } : {}),
+        ...(critical ? { critical } : {}),
         warning,
         targets: targets.map((target) => ({ actorUuid: target.actorUuid, tokenUuid: target.tokenUuid ?? null, name: target.name })),
         status: "choose",

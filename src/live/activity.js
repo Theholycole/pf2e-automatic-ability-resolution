@@ -38,6 +38,8 @@ export function activityRider(activity, { strikeType = null, targetProne = false
     const missDamage = (onHit.missDamage ?? []).filter(Boolean);
     if (!hit.length && !critical.length && !formulas.length && !criticalOnly.length && !push && !criticalPush && !splash.length && !native && !missDamage.length) return save;
     // (A critical hit doubles the Strike's damage, its extra dice too.)
+    // (Recheck C1, Focused Apotheosis: unless its critical row prints its own — "an additional 2d6 void damage for each knife beyond the first
+    // (typically 6d6)" — onHit.criticalUndoubled.)
     const row = (effects, double, moved = push, more = [], landed = true) => {
         // (Recheck 105, found live: a miss's row has only its own damage, never the hit's.)
         const all = [...(landed ? formulas : []).map((formula) => ({ formula: double ? doubled(formula) : formula })), ...more.map((formula) => ({ formula }))];
@@ -64,7 +66,7 @@ export function activityRider(activity, { strikeType = null, targetProne = false
                 kind: "check",
                 check: { roll: "skill", statistic: "strike", against: { dc: "target", statistic: "ac" } },
                 sharedDamage: null,
-                outcomes: { criticalSuccess: row(critical, true, criticalPush, [...criticalOnly, ...splash]), success: row(hit, false, push, splash), failure: row([], false, null, missDamage, false), criticalFailure: row([], false, null, [], false) }
+                outcomes: { criticalSuccess: row(critical, !onHit.criticalUndoubled, criticalPush, [...criticalOnly, ...splash]), success: row(hit, false, push, splash), failure: row([], false, null, missDamage, false), criticalFailure: row([], false, null, [], false) }
             }
         }
     };

@@ -129,8 +129,11 @@ test("Sprinkle Pixie Dust: each effect at the creature the arrow hits — its sp
         for (const mode of plan.modes) {
             if (mode.plan.builtin === "cast-spell") { assert.match(mode.plan.notes.join(" "), /one degree worse — adjust the spell's result by hand/); continue; }
             assert.deepEqual([mode.plan.resolution.check.statistic, mode.plan.targeting.target], ["will", "the creature the arrow hits"], `${key} ${mode.name}`);
-            assert.deepEqual(mode.plan.resolution.degreeAdjustment, { predicate: { kind: "gm-confirmed", question: "Was the arrow a critical hit? (Its save is one degree worse.)" }, map: { criticalSuccess: "success", success: "failure", failure: "criticalFailure", criticalFailure: "criticalFailure" } });
+            // (Recheck C1: asked once as the way is picked — the picker's critical, not the save's own question.)
+            assert.equal(mode.plan.resolution.degreeAdjustment, undefined);
+            assert.deepEqual(mode.plan.recipient, { count: 1, living: false, within: null });
         }
+        assert.deepEqual([plan.critical, plan.recipient], [{ question: "Was the arrow a critical hit? (Its save is one degree worse.)", worse: true }, { count: 1, living: false, within: null }], key);
         assert.match(plan.notes[0], /the arrow deals no damage/);
     }
     const pin = creature("Sprinkle Pixie Dust | Pin Tingwheely").plan;
@@ -139,6 +142,10 @@ test("Sprinkle Pixie Dust: each effect at the creature the arrow hits — its sp
     assert.match(said(way(pin, "Memory Loss")), /loses the last 5 minutes of its memory/);
     const pixie = creature("Sprinkle Pixie Dust | Pixie (PFS 2-00)").plan;
     assert.deepEqual([way(pixie, "Subdual").resolution.check.basic, way(pixie, "Subdual").resolution.sharedDamage.components.map((each) => each.formula)], [true, ["4d6[mental]"]]);
+    // (Recheck C1: each way's printed traits on its save and its damage.)
+    const core = creature("Sprinkle Pixie Dust | Pixie").plan;
+    assert.deepEqual([way(core, "Subdual").resolution.check.traits, way(core, "Subdual").damageOptions], [["mental", "nonlethal"], ["item:trait:mental", "item:trait:nonlethal"]]);
+    assert.deepEqual([way(core, "Sleep").traits, way(pixie, "Subdual").resolution.check.traits], [["incapacitation", "mental", "sleep"], ["enchantment", "mental", "nonlethal"]]);
     const guard = creature("Sprinkle Pixie Dust | Shadebound Pixie Guard").plan;
     for (const key of ["criticalSuccess", "success", "failure", "criticalFailure"]) assert.match(said(way(guard, "Confusion"), key), /4th-rank confusion spell — that spell's result for this save's degree, by hand/);
     assert.deepEqual([way(guard, "Supernatural Chill").resolution.check.statistic, way(guard, "Supernatural Chill").resolution.sharedDamage.components[0].formula], ["will", "5d6[cold]"]);
@@ -152,7 +159,9 @@ test("Cherub's Arrow: four effects at Will 16, a critical hit's –2 asked; the 
         const c = creature("Cherub’s Arrow | Cherub");
         const { plan } = c;
         assert.deepEqual(plan.modes.map((mode) => mode.name), ["Delight", "Love", "Peace", "Regret"]);
-        for (const mode of plan.modes) assert.deepEqual([mode.plan.resolution.check.against.value, mode.plan.resolution.attackAdjustment], [16, { question: "Was the arrow a critical hit?", choices: [{ value: 0, label: "No" }, { value: -2, label: "Yes: –2 to the save" }] }]);
+        for (const mode of plan.modes) assert.deepEqual([mode.plan.resolution.check.against.value, mode.plan.resolution.attackAdjustment, mode.plan.recipient], [16, undefined, { count: 1, living: false, within: 30 }]);
+        assert.deepEqual(plan.critical, { question: "Was the arrow a critical hit? (–2 to the save.)", penalty: 2 });
+        assert.deepEqual(way(plan, "Love").resolution.check.traits, ["visual"]);
         assert.deepEqual(rows(way(plan, "Delight")).failure, ["off-guard 1 rounds turn-start/source-turn"]);
         assert.deepEqual(rows(way(plan, "Love")).failure, ["fascinated 1 minutes turn-start/effect-start"]);
         assert.match(said(way(plan, "Love")), /by a second, non-cherub creature within 30 feet/);
@@ -169,7 +178,7 @@ test("Cherub's Arrow: four effects at Will 16, a critical hit's –2 asked; the 
     } finally { users[0].isSelf = undefined; }
 });
 
-test("Eye Ray: cold, electricity or fire on the eye ray Strike's hit (doubled on a critical hit), or Petrify at rank 6, DC 26; not last round's option; after all four, 1d4 rounds", async () => {
+test("Eye Ray: cold, electricity or fire on the eye ray Strike's hit (doubled on a critical hit), or Petrify at rank 6, DC 26 — picked after that hit; not an option used last round; after all four, 1d4 rounds", async () => {
     users[0].isSelf = true;
     try {
         for (const key of ["Eye Ray | Retriever", "Eye Ray | Runt Retriever"]) {
@@ -177,27 +186,37 @@ test("Eye Ray: cold, electricity or fire on the eye ray Strike's hit (doubled on
             const { plan } = c;
             assert.deepEqual(plan.modes.map((mode) => [mode.name, mode.plan.builtin, mode.plan.builtin === "strike-activity" ? mode.plan.onHit.damage[0] : `${mode.plan.spell.name} ${mode.plan.rank} ${mode.plan.dc}`]),
                 [["Cold", "strike-activity", "(2d12+13)[cold]"], ["Electricity", "strike-activity", "(2d12+13)[electricity]"], ["Fire", "strike-activity", "(2d12+13)[fire]"], ["Petrification", "cast-spell", "Petrify 6 26"]]);
-            assert.deepEqual(plan.history, { noRepeat: "round", cycle: { count: 4, recharge: "1d4" } });
+            assert.deepEqual([plan.history, plan.afterHit], [{ noRepeat: "round", cycle: { count: 4, recharge: "1d4" } }, { strike: "eye ray", within: 60, foe: true }]);
         }
         const c = creature("Eye Ray | Retriever");
         const ray = c.weapon("Eye Ray", true);
         const [a] = foes("RayFoe");
-        game.combat = { id: "ray", started: true, round: 1, combatants: [] };
-        const pick = async (index) => { fresh(); await live.playAbility(c.item, c.plan, c.t, [a]); const picker = message(posted.find((data) => data.flags?.[ID]?.card?.kind === "modes")); await live.asGM(picker, "mode", null, { mode: index }); return picker; };
-        await pick(0);
-        await attack(c.t, a, ray, "criticalSuccess");
-        assert.deepEqual(cards().filter((card) => card.kind === "resolve").map((card) => card.plan.resolution.outcomes.criticalSuccess.damage.formulas.map((each) => each.formula)), [["2*(2d12+13)[cold]"]]);
-        game.combat.round = 2;
-        await assert.rejects(pick(0), /used Cold last round/);
+        const encounter = { id: "ray", started: true, round: 1, turn: 0, combatants: [{ token: c.t, initiative: 10 }] };
+        game.combats = [encounter];
+        game.combat = encounter;
+        const use = async () => { await live.playAbility(c.item, c.plan, c.t, [a]); const data = posted.filter((each) => each.flags?.[ID]?.card?.kind === "modes").at(-1); return data ? message({ ...data, id: `ray${posted.length}` }) : null; };
+        const pick = async (index, outcome = "success") => { fresh(); await attack(c.t, a, ray, outcome); const picker = await use(); if (!picker) return null; await live.asGM(picker, "mode", null, { mode: index }); return picker; };
+        // (No Strike just before, no picker.)
+        fresh();
+        assert.equal(await use(), null);
+        assert.match(warns.join(" "), /roll its eye ray Strike first/);
+        await pick(0, "criticalSuccess");
+        assert.deepEqual(cards().filter((card) => card.kind === "resolve").map((card) => [card.targets.map((target) => target.name), card.targets[0].degree, card.plan.resolution.outcomes.criticalSuccess.damage.formulas.map((each) => each.formula)]), [[["RayFoe"], "criticalSuccess", ["2*(2d12+13)[cold]"]]]);
+        // (A miss: no picker, nothing spent.)
+        assert.equal(await pick(1, "failure"), null);
+        assert.match(warns.join(" "), /didn't hit/);
         await pick(2);
-        game.combat.round = 3;
-        await pick(0);
+        encounter.round = 2;
+        await assert.rejects(pick(0), /used Cold last round/);
+        await assert.rejects(pick(2), /used Fire last round/);
         await pick(1);
-        assert.equal(posted.some((data) => /can't|recharg/i.test(data.content ?? "")), false, "three of four: nothing yet");
+        encounter.round = 3;
+        await pick(0);
+        assert.equal(c.t.actor.itemTypes.effect.length, 0, "three of four: nothing yet");
         await pick(3);
         assert.deepEqual(c.item.flags[ID].modeHistory.used, []);
         assert.equal(c.t.actor.itemTypes.effect.length, 1, "the 1d4 rounds started");
-    } finally { users[0].isSelf = undefined; game.combat = null; }
+    } finally { users[0].isSelf = undefined; game.combat = null; game.combats = null; }
 });
 
 test("Focused Apotheosis: a way for each count of knives, black spore or apotheosis knife — that many attacks, 2d6 void per extra knife, persistent void on a critical hit, the knife's damage on a failure", async () => {
@@ -211,7 +230,8 @@ test("Focused Apotheosis: a way for each count of knives, black spore or apotheo
     assert.deepEqual(plan.modes[4].plan.onHit.missDamage, ["1d4[spirit]", "1d6[persistent,bleed]", "4d4+15[piercing]"]);
     const [a] = foes("KnifeFoe");
     const knife = c.weapon("Black Spore Knife");
-    for (const [outcome, success, critical, failure] of [["criticalSuccess", ["6d6[void]"], ["2*(6d6)[void]", "4d6[persistent,void]"], ["3d4+18[piercing]"]], ["failure", ["6d6[void]"], ["2*(6d6)[void]", "4d6[persistent,void]"], ["3d4+18[piercing]"]]]) {
+    // (Recheck C1: its critical row prints its own extra dice — "(typically 6d6)" — not doubled; PF2e doubles the Strike's own damage.)
+    for (const [outcome, success, critical, failure] of [["criticalSuccess", ["6d6[void]"], ["6d6[void]", "4d6[persistent,void]"], ["3d4+18[piercing]"]], ["failure", ["6d6[void]"], ["6d6[void]", "4d6[persistent,void]"], ["3d4+18[piercing]"]]]) {
         fresh();
         await live.playAbility(c.item, plan.modes[0].plan, c.t, [a]);
         await attack(c.t, a, knife, outcome);
@@ -235,4 +255,115 @@ test("Join Us! and Inflict Lesser Warpwave at the table: the die's row becomes t
         assert.ok(card, key);
         assert.deepEqual([card.ability.name, card.targets.map((target) => target.name), card.plan.resolution.outcomes.failure.effects.map((effect) => effect.slug)], [name, [a.name], [slug]], key);
     }
+});
+
+// (Recheck C1, Astra's hold on 1073fb8.)
+test("Recheck C1, Eye Ray: the creature's own encounter rounds (another one viewed), every option of its round before, a removed ability, an ally or a creature out of range refused, Petrification at the creature hit", async () => {
+    users[0].isSelf = true;
+    try {
+        const c = creature("Eye Ray | Retriever");
+        const ray = c.weapon("Eye Ray", true);
+        const [a] = foes("RayFoe2");
+        const own = { id: "own", started: true, round: 1, turn: 0, combatants: [{ token: c.t, initiative: 10 }] };
+        game.combats = [own];
+        game.combat = { id: "viewed", started: true, round: 7, turn: 0, combatants: [] };
+        const use = async () => { await live.playAbility(c.item, c.plan, c.t, [a]); const data = posted.filter((each) => each.flags?.[ID]?.card?.kind === "modes").at(-1); return data ? message({ ...data, id: `r${posted.length}${round}` }) : null; };
+        const pick = async (index, target = a) => { fresh(); await attack(c.t, target, ray, "success"); const picker = await use(); if (!picker) return null; await live.asGM(picker, "mode", null, { mode: index }); return picker; };
+        await pick(0);
+        await pick(2);
+        own.round = 2;
+        await assert.rejects(pick(0), /used Cold last round/);
+        await assert.rejects(pick(2), /used Fire last round/);
+        // (Petrification: its cast card names the creature hit.)
+        const cast = await pick(3);
+        assert.equal(cast.flags[ID].card.kind, "cast");
+        assert.match(cast.flags[ID].card.warning, /At RayFoe2, the creature its Eye Ray Strike hit — target only it when you cast/);
+        // (An ally, or an enemy past 60 feet: no picker.)
+        const [ally] = foes("RayAlly");
+        ally.disposition = c.t.disposition;
+        assert.equal(await pick(1, ally), null);
+        assert.match(warns.join(" "), /isn't an enemy/);
+        a.x = 1400;
+        assert.equal(await pick(1), null);
+        assert.match(warns.join(" "), /within 60 feet/);
+        a.x = 100;
+        // (The ability gone from the sheet once the picker is up: nothing picked, nothing spent.)
+        fresh();
+        await attack(c.t, a, ray, "success");
+        const picker = await use();
+        items.delete(c.item.uuid);
+        await assert.rejects(live.asGM(picker, "mode", null, { mode: 1 }), /isn't on .* any more/);
+        assert.equal(picker.flags[ID].card.status, "choose");
+    } finally { users[0].isSelf = undefined; game.combat = null; game.combats = null; }
+});
+
+test("Recheck C1, Cherub's Arrow and Pixie Dust: one creature (the cherub's within 30 feet), spent only once its card is there — a refused target, a refused card write or a refused flag write — one pick at a time", async () => {
+    users[0].isSelf = true;
+    try {
+        const c = creature("Cherub’s Arrow | Cherub");
+        const [a, b] = foes("ArrowA", "ArrowB");
+        let id = 0;
+        const open = async (targets = [a]) => { await live.playAbility(c.item, c.plan, c.t, targets); const data = posted.filter((each) => each.flags?.[ID]?.card?.kind === "modes").at(-1); return data ? message({ ...data, id: `c${++id}` }) : null; };
+        const choose = async (picker, index) => { try { await live.asGM(picker, "mode", null, { mode: index }); return `${picker.flags[ID].card.kind}/${picker.flags[ID].card.status}`; } catch (error) { return error.message; } };
+        fresh();
+        assert.equal(await open([a, b]), null);
+        assert.match(warns.join(" "), /target exactly one/);
+        a.x = 700;
+        assert.equal(await open(), null);
+        assert.match(warns.join(" "), /within 30 feet/);
+        a.x = 100;
+        // (The card's write refused: nothing spent — Delight again is fine.)
+        const vetoed = await open();
+        vetoed.update = async () => null;
+        assert.match(await choose(vetoed, 0), /wasn't saved/);
+        assert.equal(await choose(await open(), 0), "resolve/open");
+        // (Two at once: one after the other — the second refused.)
+        const [x, y] = [await open(), await open()];
+        assert.deepEqual(await Promise.all([choose(x, 1), choose(y, 1)]), ["resolve/open", "Cherub’s Arrow can't pick Love twice in a row — pick another."]);
+        // (The flag's write refused: this client's copy, newer, still counts.)
+        c.item.setFlag = async () => null;
+        assert.equal(await choose(await open(), 2), "resolve/open");
+        assert.match(await choose(await open(), 2), /can't pick Peace twice in a row/);
+        // (Pixie Dust's spell: one creature too.)
+        const p = creature("Sprinkle Pixie Dust | Pixie");
+        const [d, e] = foes("DustA", "DustB");
+        fresh();
+        await live.playAbility(p.item, p.plan, p.t, [d, e]);
+        assert.equal(posted.length, 0);
+        assert.match(warns.join(" "), /target exactly one/);
+    } finally { users[0].isSelf = undefined; }
+});
+
+test("Recheck C1, the arrow's critical hit: asked once as the way is picked — the cherub's save rolled at –2 with its visual trait, the pixie's Subdual one degree worse at Apply with its mental and nonlethal traits", async () => {
+    users[0].isSelf = true;
+    const asked = [];
+    foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); return true; };
+    game.pf2e = { Modifier: class { constructor(data) { Object.assign(this, data); } } };
+    const { resolveSave } = await import("../../pf2e-resolution-core/src/index.js");
+    try {
+        for (const [key, name] of [["Cherub’s Arrow | Cherub", "Love"], ["Sprinkle Pixie Dust | Pixie", "Subdual"]]) {
+            fresh();
+            asked.length = 0;
+            const c = creature(key);
+            const [a] = foes(`Crit${name}`);
+            const rolled = [];
+            a.actor.getStatistic = () => ({ roll: async (options) => { rolled.push(options); return null; } });
+            await live.playAbility(c.item, c.plan, c.t, [a]);
+            const picker = message({ ...posted.find((data) => data.flags?.[ID]?.card?.kind === "modes"), id: `crit${name}` });
+            await live.asGM(picker, "mode", null, { mode: c.plan.modes.findIndex((mode) => mode.name === name) });
+            const state = picker.flags[ID].card;
+            await live.asGM(picker, "roll", state.targets[0].id, {}).catch(() => null);
+            assert.equal(asked.length, 1, name);
+            const roll = rolled[0];
+            if (name === "Love") assert.deepEqual([roll.modifiers.map((each) => each.modifier), roll.extraRollOptions], [[-2], ["item:trait:visual"]]);
+            else assert.deepEqual([roll.modifiers, roll.extraRollOptions], [undefined, ["item:trait:mental", "item:trait:nonlethal"]]);
+            state.targets[0].degree = "success";
+            let resolved = null;
+            game.modules.get = (id) => (id === "pf2e-resolution-core" ? { api: { registry: { resolve: async (plan, context, io) => { resolved = await resolveSave(plan, context, io); throw new Error("stop"); } } } } : null);
+            await assert.rejects(live.asGM(picker, "apply", null, {}), /stop/);
+            assert.equal(asked.length, 1, `${name}: not asked again`);
+            const degree = Object.values(resolved.degrees ?? resolved.rolls ?? {})[0];
+            assert.equal(typeof degree === "string" ? degree : degree?.degree, name === "Love" ? "success" : "failure", name);
+        }
+    } finally { users[0].isSelf = undefined; foundry.applications.api.DialogV2.confirm = async () => false; game.modules.get = () => null; }
 });

@@ -3208,7 +3208,8 @@ function chosenWays(item, actor) {
             `The ${roll[2] === "6" ? "d6" : `d${roll[2]}`} is rolled when it's used; its row matters only on a failed save.`,
             ...(replaces ? ["A creature already under an earlier failed save's condition: the new one replaces it — remove the old one, and it's Off-Guard for 1 round."] : [])
         ];
-        return { builtin: "modes", actions, showNotes: true, random: { formula: `1d${die}`, times: 1, ...(roll[1] === "gmr" ? { gm: true } : {}) }, modes, notes };
+        // (Recheck C1: its one creature — adjacent once it has flown there, or in range — checked before the die, and kept for the row's card.)
+        return { builtin: "modes", actions, showNotes: true, random: { formula: `1d${die}`, times: 1, ...(roll[1] === "gmr" ? { gm: true } : {}) }, recipient: { count: 1, living: false, within: adjacent ? 5 : range ? Number(range) : null }, modes, notes };
     }
     // (Follow-up audit C1, the arrows: Sprinkle Pixie Dust — "If Pin hits a creature with that arrow before his next turn, the arrow inflicts one of the
     // following special effects instead of dealing damage. Each effect depends on the target's @Check[will|dc:26] save. On a critical hit, the target
@@ -3226,13 +3227,19 @@ function chosenWays(item, actor) {
         const raw = pixie ? [...html.matchAll(/<li>([\s\S]*?)<\/li>/gi)].map((found) => found[1]) : ways.map((way) => `<strong>${way[1]}</strong> ${way[2]}`);
         if (raw.length < 2) return null;
         const targeting = { target: "the creature the arrow hits", range: null, area: null };
-        const adjust = worse ? { degreeAdjustment: { predicate: { kind: "gm-confirmed", question: "Was the arrow a critical hit? (Its save is one degree worse.)" }, map: { criticalSuccess: "success", success: "failure", failure: "criticalFailure", criticalFailure: "criticalFailure" } } } : minus ? { attackAdjustment: { question: "Was the arrow a critical hit?", choices: [{ value: 0, label: "No" }, { value: -minus, label: `Yes: –${minus} to the save` }] } } : {};
+        // (Recheck C1: the critical hit asked once, as the way is picked — scripts/live.js criticalAnswer — not by the save's own questions.)
+        const critical = worse ? { question: "Was the arrow a critical hit? (Its save is one degree worse.)", worse: true } : minus ? { question: `Was the arrow a critical hit? (–${minus} to the save.)`, penalty: minus } : null;
         const crit = worse ? "On a critical hit with the arrow, its save is one degree worse — adjust the spell's result by hand." : minus ? `On a critical hit with the arrow, –${minus} to its save — add it by hand.` : null;
+        // (Recheck C1: one creature — the cherub's within 30 feet.)
+        const within = cherub ? Number(/\bfiring it at a target within (\d+) feet\b/i.exec(said)?.[1]) || null : null;
+        const recipient = { count: 1, living: false, within };
         const modes = [];
         for (const text of raw) {
             const named = /^\s*<strong>([^<]+)<\/strong>\s*/i.exec(text) ?? /^\s*([A-Z][\w' -]*?)\s+(?=\(|@Check)/.exec(text);
             if (!named) return null;
             let body = text.slice(named[0].length);
+            // (Recheck C1: the way's own traits — "(mental, nonlethal)", "This effect has the visual trait" — on its save and its damage.)
+            const traits = [...new Set([...(/^\s*(?:@Check\[[^\]]*\](?:\{[^}]*\})?\s*)?\(([a-z, -]+)\)/i.exec(body)?.[1]?.split(/\s*,\s*/) ?? []), ...[...words(body).matchAll(/\bThis effect has the ([a-z-]+) trait\b/gi)].map((found) => found[1])].map((trait) => trait.trim().toLowerCase()).filter(Boolean))];
             const own = /@Check\[will\|dc:(\d+)[^\]]*\]/i.exec(body);
             const dc = Number(own?.[1]) || openingDc;
             if (!dc) return null;
@@ -3244,7 +3251,7 @@ function chosenWays(item, actor) {
             const rank = /\b(\d+)(?:st|nd|rd|th)-rank\b/i.exec(plain);
             const damage = inlineTags(body, "Damage").map(readDamage);
             let plan = null;
-            if (spell) plan = { builtin: "cast-spell", source: { name: `${item.name} (${name})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null }, spell: { uuid: spell[1], name: spell[2] }, rank: rank ? Number(rank[1]) : null, dc, attack: null, tradition: null, self: false, notes: [plain, ...(crit ? [crit] : [])] };
+            if (spell) plan = { builtin: "cast-spell", source: { name: `${item.name} (${name})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null }, spell: { uuid: spell[1], name: spell[2] }, rank: rank ? Number(rank[1]) : null, dc, attack: null, tradition: null, self: false, recipient, ...(traits.length ? { traits } : {}), notes: [plain, ...(crit ? [crit] : [])] };
             else if (damage.length === 1 && basic) {
                 plan = inlineSave(withDescription(item, `<p>The target takes @Damage[${damage[0]}] damage (@Check[will|dc:${dc}|basic] save).</p>`), actor);
                 if (/\bbasic Fortitude save\b/i.test(plain)) plan = plan && { ...plan, notes: [...(plan.notes ?? []), "Its words say a basic Fortitude save; its own save tag and the ability's opening say Will — Will is used."] };
@@ -3274,14 +3281,18 @@ function chosenWays(item, actor) {
                 }
             }
             if (!plan) return null;
-            if (plan.resolution) plan = { ...plan, ...base(item), targeting, trigger: { event: "use" }, recipient: { count: 1, living: false, within: null }, source: { ...base(item).source, name: `${item.name} (${name})` }, resolution: { ...plan.resolution, ...adjust } };
+            if (plan.resolution) {
+                const kept = [...new Set([...(plan.traits ?? []), ...traits])];
+                plan = { ...plan, ...base(item), targeting, trigger: { event: "use" }, recipient, source: { ...base(item).source, name: `${item.name} (${name})` }, traits: kept, ...(traits.length ? { damageOptions: traits.map((trait) => `item:trait:${trait}`) } : {}), resolution: { ...plan.resolution, check: { ...plan.resolution.check, ...(traits.length ? { traits } : {}) } } };
+                if (traits.includes("nonlethal")) plan.notes = [...(plan.notes ?? []), "Nonlethal: at 0 Hit Points the creature is knocked out, not dying — the GM sees to it."];
+            }
             modes.push({ name, plan });
         }
         const notes = [
             pixie ? "Use it, then make the arrow Strike before its next turn; on a hit, pick the effect here at the creature hit — the arrow deals no damage (don't apply its damage roll)." : "Pick the effect here at the creature the arrow hits (within 30 feet); the arrow deals no damage (don't apply its damage roll).",
             ...(cherub ? ["Never the same effect twice in a row — the card refuses the last one picked."] : [])
         ];
-        return { builtin: "modes", actions, showNotes: true, modes, notes, ...(cherub ? { history: { noRepeat: "use" } } : {}) };
+        return { builtin: "modes", actions, showNotes: true, modes, notes, recipient, critical, ...(cherub ? { history: { noRepeat: "use" } } : {}) };
     }
     // (Follow-up audit C1, Eye Ray: "makes a ranged eye ray Strike against an enemy within 60 feet. On a hit, the retriever chooses one of the four
     // options listed below. The retriever cannot use the same effect in consecutive rounds. Once the retriever has used all four options, the eye ray
@@ -3299,11 +3310,12 @@ function chosenWays(item, actor) {
             const spell = /@UUID\[(Compendium\.pf2e\.spells-srd\.Item\.\w{16})\]\{([^}]+)\}/.exec(body);
             const rank = /\b(\d+)(?:st|nd|rd|th)-rank\b/i.exec(words(body));
             const dc = inlineTags(body, "Check").map(readCheck).find((check) => check?.dc)?.dc ?? null;
-            if (damage.length === 1 && /^The enemy takes @Damage\[[^\]]*\]\]? damage\.?$/i.test(body.trim().replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\]/, "@Damage[x]]"))) modes.push({ name: name.trim(), plan: { builtin: "strike-activity", actions, strides: 0, strike, attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, onHit: { conditions: [], critical: null, push: null, damage: [damage[0]], save: null, size: null }, notes: [`Its ${ray[1]} Strike at an enemy within ${ray[2]} feet; on a hit, ${damage[0]} (doubled on a critical hit).`] } });
-            else if (spell && dc) modes.push({ name: name.trim(), plan: { builtin: "cast-spell", source: { name: `${item.name} (${name.trim()})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null }, spell: { uuid: spell[1], name: spell[2] }, rank: rank ? Number(rank[1]) : null, dc: Number(dc), attack: null, tradition: null, self: false, notes: [`Only on a hit with its ${ray[1]} Strike (within ${ray[2]} feet): roll the Strike first, then cast it at the creature hit.`] } });
+            if (damage.length === 1 && /^The enemy takes @Damage\[[^\]]*\]\]? damage\.?$/i.test(body.trim().replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\]/, "@Damage[x]]"))) modes.push({ name: name.trim(), plan: { builtin: "strike-activity", actions, strides: 0, strike, attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, onHit: { conditions: [], critical: null, push: null, damage: [damage[0]], save: null, size: null }, notes: [`${damage[0]} on the creature its ${ray[1]} Strike hit (doubled on a critical hit).`] } });
+            else if (spell && dc) modes.push({ name: name.trim(), plan: { builtin: "cast-spell", source: { name: `${item.name} (${name.trim()})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null }, spell: { uuid: spell[1], name: spell[2] }, rank: rank ? Number(rank[1]) : null, dc: Number(dc), attack: null, tradition: null, self: false, recipient: { count: 1, living: false, within: Number(ray[2]) }, notes: [`Cast at the creature its ${ray[1]} Strike hit.`] } });
             else return null;
         }
-        return { builtin: "modes", actions, showNotes: true, modes, history: { noRepeat: "round", cycle: { count, recharge: ray[4] } }, notes: [`Pick the option first, then roll its ${ray[1]} Strike — a hit gets its damage card; for a spell, roll the Strike, then cast it at the creature hit.`, "Not last round's option — the card refuses it.", `After all ${ray[3]} options have been used, its ${ray[1]} Strike can't be used for ${ray[4]} rounds — the card starts them.`] };
+        // (Recheck C1: picked on the hit — its ${ray[1]} Strike just before, on an enemy within range — for that creature and that degree.)
+        return { builtin: "modes", actions, showNotes: true, modes, afterHit: { strike, within: Number(ray[2]), foe: true }, history: { noRepeat: "round", cycle: { count, recharge: ray[4] } }, notes: [`Roll its ${ray[1]} Strike at an enemy within ${ray[2]} feet first; on a hit, use this to pick the option for the creature hit.`, "Not an option used last round — the card refuses it.", `After all ${ray[3]} options have been used, its ${ray[1]} Strike can't be used for ${ray[4]} rounds — the card starts them.`] };
     }
     // (Follow-up audit C1, Focused Apotheosis: "attacks a single target with all of their black spore knives. The demon makes a black spore knife Strike
     // … This counts toward … multiple attack penalty as a number of attacks equal to the number of back spore knives … used. … can use her apotheosis
@@ -3328,7 +3340,7 @@ function chosenWays(item, actor) {
         if (!spore || !most || !each || !lasting || !failed) return null;
         const [dice, die] = each[1].split("d").map(Number);
         const sheet = (entry) => Object.values(entry.system?.damageRolls ?? {}).map((roll) => `${roll.damage}[${[roll.category === "persistent" ? "persistent" : null, roll.damageType].filter(Boolean).join(",")}]`);
-        const way = (entry, count) => ({ name: `${count} ${count === 1 ? "knife" : "knives"}${entry === apotheosis ? ` (${swap} in place of one)` : ""}`, plan: { builtin: "strike-activity", actions, strides: 0, strike: lower(entry.name), attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, countsAs: count, onHit: { conditions: [], critical: null, push: null, damage: count > 1 ? [`${dice * (count - 1)}d${die}[${each[2].toLowerCase()}]`] : [], criticalDamage: [lasting], missDamage: sheet(entry), save: null, size: null }, notes: [`One ${entry.name} Strike at a single target, counting as ${count} attack${count === 1 ? "" : "s"} toward its multiple attack penalty.`, ...(count > 1 ? [`On a hit, ${dice * (count - 1)}d${die} extra ${each[2].toLowerCase()} damage (doubled on a critical hit).`] : []), `On a critical hit, ${lasting} too. On a failure, its ${entry.name} Strike's damage on a hit.`] } });
+        const way = (entry, count) => ({ name: `${count} ${count === 1 ? "knife" : "knives"}${entry === apotheosis ? ` (${swap} in place of one)` : ""}`, plan: { builtin: "strike-activity", actions, strides: 0, strike: lower(entry.name), attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, countsAs: count, onHit: { criticalUndoubled: true, conditions: [], critical: null, push: null, damage: count > 1 ? [`${dice * (count - 1)}d${die}[${each[2].toLowerCase()}]`] : [], criticalDamage: [lasting], missDamage: sheet(entry), save: null, size: null }, notes: [`One ${entry.name} Strike at a single target, counting as ${count} attack${count === 1 ? "" : "s"} toward its multiple attack penalty.`, ...(count > 1 ? [`On a hit, ${dice * (count - 1)}d${die} extra ${each[2].toLowerCase()} damage (doubled on a critical hit).`] : []), `On a critical hit, ${lasting} too. On a failure, its ${entry.name} Strike's damage on a hit.`] } });
         const modes = [];
         for (let count = most; count >= 1; count--) modes.push(way(spore, count));
         if (apotheosis) for (let count = most; count >= 1; count--) modes.push(way(apotheosis, count));
@@ -5823,7 +5835,7 @@ function randomTable(item, actor, options = {}) {
             if (healed) for (const key of ["failure", "criticalFailure"]) row[key].manualInstructions = [...(row[key].manualInstructions ?? []), `{target} also regains ${healed[1]} Hit Points — roll ${healed[1]} and heal it by hand.`];
             modes.push({ name: `${face}: ${short(text)}`, faces: [Number(face)], plan: saveOf(check, targeting, row, face) });
         }
-        return { builtin: "modes", actions, showNotes: true, random: { formula: `1d${lesserDie}`, times: 1 }, modes, notes: ["The d8 is rolled when it's used; its row matters only on a failed save.", "How long a lesser warpwave lasts isn't printed — the GM ends it."] };
+        return { builtin: "modes", actions, showNotes: true, random: { formula: `1d${lesserDie}`, times: 1 }, recipient: { count: 1, living: false, within: Number(lesser[1]) }, modes, notes: ["The d8 is rolled when it's used; its row matters only on a failed save.", "How long a lesser warpwave lasts isn't printed — the GM ends it."] };
     }
     // Inflict Warpwave: PF2e's warpwave table on a failed save.
     const warp = /\binflicts a warpwave on a creature within (\d+) feet \(@Check\[(?:type:)?(fortitude|reflex|will)\|dc:(\d+)[^\]]*\](?:\{[^}]*\})? save to resist\)\.$/i.exec(htmlToPlainText(html).replace(/\s+/g, " ").trim());
