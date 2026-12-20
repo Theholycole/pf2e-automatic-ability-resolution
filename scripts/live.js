@@ -2354,6 +2354,13 @@ async function applyCardNow(message) {
             if (!(holder && token && heldStill(holder, token, state.plan.heldBinding))) throw new Error(`${target.name} isn't held by ${state.source.name} as it was (freed, or held anew); nothing was applied.`);
         }
     }
+    // (Recheck 82: every locked row still its creature before the card is claimed — otherwise refused, the card left open to apply once it is.)
+    if (state.plan?.lockTargets) {
+        for (const target of state.targets) {
+            const token = target.tokenUuid ? await Promise.resolve(fromUuid(target.tokenUuid)).catch(() => null) : null;
+            if (token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) throw new Error(`${target.name}'s token is now another creature; nothing was applied.`);
+        }
+    }
     const core = game.modules.get(CORE_ID)?.api;
     if (!core) throw new Error("The resolution core isn't active.");
     const caster = { id: "source" };
@@ -2447,9 +2454,9 @@ async function applyCardNow(message) {
             continue;
         }
         const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");
-        const { actor: present } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);
+        const { actor: present, swapped } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);
         if (!present) {
-            if (!missingNamed.has(change.target)) lines.push(`${name} isn't there any more: nothing was applied to it.`);
+            if (!missingNamed.has(change.target)) lines.push(swapped ? `${name}'s token is now another creature: nothing was applied to it.` : `${name} isn't there any more: nothing was applied to it.`);
             missingNamed.add(change.target);
             continue;
         }
@@ -2646,8 +2653,9 @@ async function targetOf(state, id) {
     const target = state.targets.find((entry) => entry.id === id);
     if (!target) return {};
     const token = target.tokenUuid ? await fromUuid(target.tokenUuid) : null;
-    // (Recheck 81: a locked card's creature is the one it was posted for — its token now someone else's actor, refused.)
-    if (state.plan?.lockTargets && token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) throw new Error(`${target.name}'s token is now another creature; nothing was applied.`);
+    // (Recheck 81/82: a locked card's creature is the one it was posted for — its token now someone else's actor is no target (said so as it's
+    // applied, the others still written).)
+    if (state.plan?.lockTargets && token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) return { target, token, actor: null, swapped: true };
     return { target, token, actor: token?.actor ?? (await fromUuid(target.actorUuid)) };
 }
 
