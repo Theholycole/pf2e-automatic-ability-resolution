@@ -444,3 +444,23 @@ export function placementSnap(shape, gridSize) {
     }
     return null;
 }
+
+// (2026-12-20, a Player's vial thrown 100 feet off on a 20-foot range, in Foundry: the range was only told.) How far a placed area is from
+// its creature, in feet (PF2e's count, every second diagonal 10): a burst's centre, a square's nearest point, to the creature's space's
+// nearest edge. place: { x, y, width, height } (pixels and squares, a token's); grid: { size, distance }. Other shapes (cones, lines from
+// the creature): 0.
+export function placedDistance(shape, place, grid) {
+    if (!shape || !place || !(grid?.size > 0)) return 0;
+    const size = grid.size;
+    const left = place.x, top = place.y, right = place.x + (place.width ?? 1) * size, bottom = place.y + (place.height ?? 1) * size;
+    const gap = (lo, hi, a, b) => Math.max(0, lo - b, a - hi);
+    let dx, dy;
+    if (shape.type === "circle") { dx = gap(Number(shape.x), Number(shape.x), left, right); dy = gap(Number(shape.y), Number(shape.y), top, bottom); }
+    else if (shape.type === "rectangle" && !Number(shape.rotation)) { dx = gap(Number(shape.x), Number(shape.x) + Number(shape.width), left, right); dy = gap(Number(shape.y), Number(shape.y) + Number(shape.height), top, bottom); }
+    else return 0;
+    const across = Math.round((dx / size) * 1000) / 1000, down = Math.round((dy / size) * 1000) / 1000;
+    const squares = Math.ceil(Math.max(across, down) + Math.floor(Math.min(across, down) / 2) - 1e-6);
+    return Math.max(0, squares) * (Number(grid.distance) || 5);
+}
+// Whether placed shapes are within a zone's range (none: any).
+export const placedInRange = (shapes, place, grid, range) => !(Number(range) > 0) || (shapes ?? []).every((shape) => placedDistance(shape, place, grid) <= Number(range));

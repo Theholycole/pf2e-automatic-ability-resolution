@@ -5,7 +5,7 @@
 // button. Its maker isn't harmed by its own zone. A zone that's gone once it acts (zone.once, the item module's snares) goes with its first
 // creature.
 
-import { AIMED, aimedShape, burstReaches, burstWords, coveredSquares, damageWords, entryDirection, incomingFits, modifierWords, placementSnap, snareSquare, spentZoneCard, zoneActions, zoneDamagePlan, zoneEndsAt, zoneMemberEffect, zoneOver, zoneRegion, zoneSetOff } from "../src/live/zones.js";
+import { AIMED, aimedShape, burstReaches, burstWords, coveredSquares, damageWords, entryDirection, incomingFits, modifierWords, placedDistance, placedInRange, placementSnap, snareSquare, spentZoneCard, zoneActions, zoneDamagePlan, zoneEndsAt, zoneMemberEffect, zoneOver, zoneRegion, zoneSetOff } from "../src/live/zones.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { box, gridOf } from "./auras.js";
 import { isActiveGM, postCard } from "./live.js";
@@ -100,9 +100,16 @@ export async function pickZone({ item, plan, sourceToken }) {
         shape.move(canvas.grid.getSnappedPoint(position, { mode: snapping === "vertex" ? CONST.GRID_SNAPPING_MODES.VERTEX : CONST.GRID_SNAPPING_MODES.CENTER }), { snap: false });
         return false;
     } : undefined;
-    const preview = await canvas.regions.placeRegion(built.data, { create: false, ...(onMove ? { onMove } : {}) }).catch(() => null);
-    if (!preview) return null;
-    const data = preview.toObject?.() ?? preview;
+    // (Out of its range: said, and placed again until it's in range or called off.)
+    let data = null;
+    for (let tries = 0; tries < 10 && !data; tries++) {
+        const preview = await canvas.regions.placeRegion(built.data, { create: false, ...(onMove ? { onMove } : {}) }).catch(() => null);
+        if (!preview) return null;
+        const placed = preview.toObject?.() ?? preview;
+        if (placedInRange(placed.shapes, place, scene.grid, zone.range)) data = placed;
+        else ui.notifications.warn(`${item.name}: that's ${Math.max(...placed.shapes.map((shape) => placedDistance(shape, place, scene.grid)))} feet away; place it within ${zone.range} feet, or right-click to skip it.`);
+    }
+    if (!data) return null;
     return { sceneId: scene.id, shapes: data.shapes ?? [], ...(data.levels ? { levels: [...data.levels] } : {}), ...(Number.isFinite(data.elevation?.bottom) || Number.isFinite(data.elevation?.top) ? { elevation: data.elevation } : {}) };
 }
 
@@ -128,11 +135,11 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
     // (Placed already on its user's client — pickZone: made where they put it, on that scene.)
     // (2026-12-20, Astra's batch-5 review: checked before choosing how to make it — a spot that isn't this area's, kind and size, is no spot.)
     const offered = plan.zoneSpot?.sceneId === scene.id && Array.isArray(plan.zoneSpot.shapes) && plan.zoneSpot.shapes.length ? plan.zoneSpot : null;
-    const spot = offered && probe?.place && movedShapes(probe.data.shapes, offered.shapes) ? offered : null;
+    const spot = offered && probe?.place && movedShapes(probe.data.shapes, offered.shapes) && placedInRange(offered.shapes, place, scene.grid, zone.range) ? offered : null;
     const gmPlaces = canvas.scene?.id === scene.id && !!canvas.regions?.placeRegion;
     if (offered && !spot && !gmPlaces) {
-        ui.notifications?.warn?.(`${item.name}: the area placed doesn't match it; place it again.`);
-        return { regions: [], message: null, refused: "the area placed doesn't match it; place it again" };
+        ui.notifications?.warn?.(`${item.name}: the area placed doesn't match it or is out of its range; place it again.`);
+        return { regions: [], message: null, refused: "the area placed doesn't match it or is out of its range; place it again" };
     }
     if (probe?.place && !spot && !gmPlaces) {
         const where = scene.name ?? scene.id;
@@ -159,7 +166,21 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
                 shape.move(canvas.grid.getSnappedPoint(position, { mode: snapping === "vertex" ? CONST.GRID_SNAPPING_MODES.VERTEX : CONST.GRID_SNAPPING_MODES.CENTER }), { snap: false });
                 return false;
             } : undefined;
-            region = await canvas.regions.placeRegion(built.data, { create: true, ...(onMove ? { onMove } : {}) }).catch(() => null);
+            // (Placed, checked against its range — placed again until it's in range or skipped —, then made.)
+            for (let tries = 0; tries < 10; tries++) {
+                const preview = await canvas.regions.placeRegion(built.data, { create: false, ...(onMove ? { onMove } : {}) }).catch(() => null);
+                if (!preview) break;
+                const placed = preview.toObject?.() ?? preview;
+                if (!placedInRange(placed.shapes, place, scene.grid, zone.range)) {
+                    ui.notifications.warn(`${item.name}: that's ${Math.max(...placed.shapes.map((shape) => placedDistance(shape, place, scene.grid)))} feet away; place it within ${zone.range} feet, or right-click to skip it.`);
+                    continue;
+                }
+                [region] = await scene.createEmbeddedDocuments("Region", [placed]).catch((error) => {
+                    console.error(`${MODULE_ID} | ${item.name}: its area wasn't made`, error);
+                    return [null];
+                });
+                break;
+            }
         } else if (built.place) {
             // (An area to place with nowhere to place it: never made at its starting spot.)
             break;
