@@ -190,3 +190,23 @@ test("a hazard whose only Strike roll is cancelled: still armed, the prompt open
     assert.equal(hazard.flags[ID].hazard.status, "armed");
     assert.equal(message.flags[ID].hazard.status, "open");
 });
+
+test("a turn volley cancelled partway: the next press rolls only the creature left; a finished volley clears it", async () => {
+    const order = [];
+    let calls = 0;
+    const trap = { name: "Volley", flags: { [ID]: { hazard: { status: "active" } } }, actor: { itemTypes: { action: [] }, system: { actions: [{ label: "Dart", slug: "dart", variants: [{ roll: async () => { calls++; order.push([...game.user.targets][0]?.document?.name); return calls === 2 ? null : { total: 15 }; } }] }] } }, async update() {} };
+    refs.set("volley", trap);
+    const a = drawn({ name: "VA", uuid: "va" }), b = drawn({ name: "VB", uuid: "vb" });
+    refs.set("va", a); refs.set("vb", b);
+    game.user.targets = new Set([{ document: a }, { document: b }]);
+    const message = { id: "vm", flags: { [ID]: { hazard: { card: "turn", status: "open", hazard: { name: "Volley", tokenUuid: "volley" }, targets: [], strikes: [{ slug: "dart", label: "Dart" }] } } }, async update(data) { const value = data[`flags.${ID}.hazard`]; if (value) this.flags[ID].hazard = value; } };
+    game.messages.set?.("vm", message);
+    let click;
+    hazardRender(message, { querySelectorAll: () => [{ dataset: { aarHazard: "strike", slug: "dart" }, addEventListener: (_, fn) => (click = fn) }] });
+    await click();
+    game.user.targets = new Set([{ document: a }, { document: b }]);
+    await click();
+    assert.deepEqual(order, ["VA", "VB", "VB"]);
+    assert.equal(message.flags[ID].hazard.partial, null);
+    assert.match(message.flags[ID].hazard.result, /Dart at VA, VB/);
+});

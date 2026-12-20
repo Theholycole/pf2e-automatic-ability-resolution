@@ -245,7 +245,7 @@ export const immunityFlags = (actor) => (actor?.itemTypes?.effect ?? []).filter(
 
 // (2026-10-25, for the item module: moveFrom — a token uuid its pushes and pulls are measured from instead of the source's: Dispersing
 // Bullet's from the creature its Strike hit.)
-export async function postCard({ plan, item, sourceActor, sourceToken, tokens, rider = null, cause = null, aura = null, warning = null, moveFrom = null, zone = null, gmOnly = false }) {
+export async function postCard({ plan, item, sourceActor, sourceToken, tokens, rider = null, cause = null, aura = null, warning = null, moveFrom = null, zone = null, gmOnly = false, sourceHidden = false }) {
     const check = cardCheck(plan);
     if (!check) return null;
     // (2026-10-20: a temporary immunity — trigger.immunity —: the creatures already immune left out, and the card says so; none left, a
@@ -280,14 +280,16 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     });
     // (2026-12-20, Astra's full Ability review standards 3: a card with a GM-hidden source or creature on it is the GMs' — whispered, its
     // speaker not named — so no hidden name reaches the players.)
-    const secret = gmOnly || hiddenTokenOf(sourceToken) || tokens.some(hiddenTokenOf);
+    // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
+    const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
+    const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
     if (secret) state.gmOnly = true;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
-    if (hiddenTokenOf(sourceToken)) state.sourceHidden = true;
+    if (hiddenSource) state.sourceHidden = true;
     const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
     const card = await ChatMessage.create({
         content: cardHTML(state),
-        speaker: secret && hiddenTokenOf(sourceToken) ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: sourceActor, token: sourceToken ?? undefined }),
+        speaker: secret && hiddenSource ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: sourceActor, token: sourceToken ?? undefined }),
         ...(secret ? { whisper: gms } : {}),
         flags: { [MODULE_ID]: { [FLAG]: state } }
     });
@@ -1550,6 +1552,7 @@ async function press(message, action, targetId, data = {}) {
         return updated;
     }
     if (action === "apply") return applyCard(message);
+    if (action === "stage") return postPendingStages(message, state);
     return null;
 }
 
@@ -1748,10 +1751,14 @@ async function applyCardNow(message) {
         }
     }
     result.changes = done;
+    // (Recheck 4: a stage not delivered — its card not made, a recipient's token gone — kept on the card for the GM to post, or roll by hand.)
+    const pendingStages = [];
     for (const { plan, targets } of stages.values()) {
-        try { const said = await postFollowUp(state, plan, targets); if (said) lines.push(said); }
-        catch (error) { lines.push(`Couldn't post the next save's card: ${error.message}`); }
+        const sent = await postFollowUp(state, plan, targets).catch((error) => ({ lines: [`Couldn't post the next save's card: ${error.message}`], missing: targets }));
+        lines.push(...sent.lines);
+        if (sent.missing.length) pendingStages.push({ plan, targets: sent.missing });
     }
+    if (pendingStages.length) state.pendingStages = pendingStages;
     lines.push(...(await grantImmunity(state)));
     lines.push(...(await grantPartImmunity(state, parts, result.changes, immune)));
     // Fast Swallow (batch 38): a creature it just Grabbed: its Swallow Whole's card, as its reaction.
@@ -2096,7 +2103,7 @@ export async function applyChange(change, state) {
         // "…save or instantly die": at 0 HP and marked dead (the GM pressed Apply on the results).
         // (Batch 257: a second save for the creature, "… save or be exposed to its venom" — the poison's own card on it.)
         case "followUp": {
-            if (change.plan) return postFollowUp(state, change.plan, [change.target]);
+            if (change.plan) return (await postFollowUp(state, change.plan, [change.target])).lines.join(" ") || null;
             const sourceActor = await fromUuid(state.source.actorUuid).catch(() => null);
             const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
             const item = state.ability?.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
@@ -2119,21 +2126,43 @@ export async function applyChange(change, state) {
 }
 
 // (First save review: one stage's card for every creature that must roll it — postCard's audience handling decides who sees it.)
+// (Recheck 4: the earlier card's hidden source carried; the card's id checked; each recipient accounted for. → { lines, missing: [target ids] })
 async function postFollowUp(state, plan, targetIds) {
+    const check = plan?.resolution?.check;
+    const what = check ? `${statisticLabel(check.statistic)} save (DC ${check.against?.value ?? "?"})` : "next save";
+    const nameOf = (id) => state.targets.find((entry) => entry.id === id)?.name ?? "a creature";
     const sourceActor = await fromUuid(state.source.actorUuid).catch(() => null);
     const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
     const item = state.ability?.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
-    if (!sourceActor) return null;
+    if (!sourceActor) return { lines: [`${targetIds.map(nameOf).join(", ")}: the ${what} couldn't be posted (its source is gone) — the GM rolls it by hand.`], missing: [] };
     const tokens = [];
-    const names = [];
+    const present = [];
+    const gone = [];
     for (const id of targetIds) {
         const target = state.targets.find((entry) => entry.id === id);
         const token = target?.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
-        if (token) { tokens.push(token.object ?? token); names.push(target.name); }
+        if (token) { tokens.push(token.object ?? token); present.push(id); } else gone.push(id);
     }
-    if (!tokens.length) return null;
-    await postCard({ plan, item: item ?? { name: state.ability?.name ?? plan.source?.name ?? "Follow-up", uuid: null }, sourceActor, sourceToken, tokens });
-    return `${names.join(", ")}: the next save's card follows`;
+    const lines = gone.length ? [`${gone.map(nameOf).join(", ")}: no token on the scene for the ${what} — press Post the next save once it's back, or the GM rolls it by hand.`] : [];
+    if (!tokens.length) return { lines, missing: gone };
+    const card = await postCard({ plan, item: item ?? { name: state.ability?.name ?? plan.source?.name ?? "Follow-up", uuid: null }, sourceActor, sourceToken, tokens, sourceHidden: Boolean(state.sourceHidden || hiddenTokenOf(sourceToken)) }).catch(() => null);
+    if (!card?.id) return { lines: [...lines, `${present.map(nameOf).join(", ")}: the ${what} card couldn't be posted — press Post the next save, or the GM rolls it by hand.`], missing: [...gone, ...present] };
+    return { lines: [...lines, `${present.map(nameOf).join(", ")}: the ${what} card follows.`], missing: gone };
+}
+// (Recheck 4: the stages left undelivered, posted now — only those, nothing of the first stage again.)
+async function postPendingStages(message, state) {
+    const pending = state.pendingStages ?? [];
+    if (!pending.length) return null;
+    const lines = [];
+    const left = [];
+    for (const { plan, targets } of pending) {
+        const sent = await postFollowUp(state, plan, targets).catch((error) => ({ lines: [`Couldn't post the next save's card: ${error.message}`], missing: targets }));
+        lines.push(...sent.lines);
+        if (sent.missing.length) left.push({ plan, targets: sent.missing });
+    }
+    const next = { ...state, results: [...(state.results ?? []), ...lines] };
+    if (left.length) next.pendingStages = left; else delete next.pendingStages;
+    return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...(left.length ? {} : { [`flags.${MODULE_ID}.${FLAG}.-=pendingStages`]: null }) });
 }
 
 // A condition that lasts "until the end of the monster's next turn" and the

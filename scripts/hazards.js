@@ -151,7 +151,7 @@ function inItsRegions(hazard) {
 const quietly = () => new PointerEvent("click", { shiftKey: !!game.user.settings?.showCheckDialogs });
 
 // (Recheck 2: every creature checked targetable on this client first — none rolled, nothing spent, if one isn't —, then each aimed at alone.)
-async function strikeAt(actor, strike, targets) {
+async function strikeAt(actor, strike, targets, onRolled = null) {
     const off = targets.filter((target) => !aimable(target));
     if (off.length) throw new Error(`${off.map((target) => target.name).join(", ")} isn't on the scene this GM is viewing; nothing was rolled.`);
     let rolled = 0;
@@ -160,6 +160,7 @@ async function strikeAt(actor, strike, targets) {
         // (Recheck 3: a cancelled roll stops there; what's already rolled is said.)
         if (roll === null || roll === undefined) throw Object.assign(new Error(`${strike.label} at ${target.name} wasn't rolled (cancelled)`), { cancelled: true, rolledBefore: rolled });
         rolled++;
+        await onRolled?.(target);
     }
     return rolled;
 }
@@ -390,8 +391,23 @@ async function pressNow(message, action, slug, targetUuids = null, fromUser = nu
     const chosen = forwarded ? (await Promise.all(targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : [...game.user.targets].map((token) => token.document ?? token);
     // (Recheck 3: every creature sent must still be there — none dropped quietly.)
     if (!inItsRegions(hazard).length && forwarded && chosen.length !== targetUuids.length) throw new Error("A creature you targeted isn't there any more; nothing was rolled.");
-    const targets = inRegions.length ? inRegions : chosen;
+    const all = inRegions.length ? inRegions : chosen;
+    if (!all.length) throw new Error("Target creatures first.");
+    // (Recheck 4: a volley cancelled partway — the ones already rolled kept on the card; the next press rolls only those left. A finished
+    // volley clears it, so a later press is a fresh attack at all of them.)
+    const partial = state.partial?.slug === slug ? state.partial : null;
+    const done = new Set(partial?.rolled ?? []);
+    const targets = all.filter((token) => !done.has(token.uuid));
     if (!targets.length) throw new Error("Target creatures first.");
-    await strikeAt(hazard.actor, strike, targets);
-    return settle({ result: [state.result, `${strike.label} at ${targets.map((token) => token.name).join(", ")}`].filter(Boolean).join("; ") });
+    const rolledNow = [];
+    const keep = async (target) => { rolledNow.push(target); done.add(target.uuid); const kept = { slug, rolled: [...done], names: [...(partial?.names ?? []), ...rolledNow.map((token) => token.name)] }; await Promise.resolve(message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, partial: kept } })).catch(() => null); };
+    try { await strikeAt(hazard.actor, strike, targets, keep); }
+    catch (error) {
+        if (!error.cancelled) throw error;
+        const names = [...(partial?.names ?? []), ...rolledNow.map((token) => token.name)];
+        const left = all.filter((token) => !done.has(token.uuid)).map((token) => token.name);
+        throw new Error(`${strike.label}${names.length ? ` already rolled at ${names.join(", ")}` : ""}; not rolled at ${left.join(", ")} — press it again to roll only ${left.length > 1 ? "those" : "that one"}, or roll by hand`);
+    }
+    const names = [...(partial?.names ?? []), ...rolledNow.map((token) => token.name)];
+    return settle({ result: [state.result, `${strike.label} at ${names.join(", ")}`].filter(Boolean).join("; "), partial: null });
 }
