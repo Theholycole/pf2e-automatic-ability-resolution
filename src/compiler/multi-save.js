@@ -53,12 +53,61 @@ export function multiSave(item, plan, actor = null) {
     const html = String(item?.system?.description?.value ?? "");
     const resolution = plan?.resolution;
     if (!resolution?.outcomes || resolution.kind !== "save" || !resolution.check) return plan;
+    plan = asFailure(html, plan) ?? plan;
     const own = resolution.check.statistic;
-    for (const read of [fallIntoDamage, conditionThenSave, delayedSave, besideSave, byOpenFlame]) {
+    for (const read of [fallIntoDamage, conditionThenSave, delayedSave, besideSave, byOpenFlame, typeChoice, dcByLight, dcByUse]) {
         const next = read(html, plan, own, actor);
         if (next) return next;
     }
     return plan;
+}
+
+const modesOf = (plan, modes) => ({ builtin: "modes", actions: Number(plan.activation?.time) || 1, trigger: plan.trigger, modes });
+const withDC = (plan, dc, name = null) => { const next = clone(plan); next.resolution.check = { ...next.resolution.check, against: { dc: "fixed", value: Number(dc) } }; if (name) next.source = { ...next.source, name: `${plan.source?.name ?? "Ability"} (${name})` }; return next; };
+
+// (Saves audit, Light Reflection: "Critical Failure As failure, but the persistent fire damage is 5d6" — the failure's full damage kept, its
+// persistent damage swapped; the compiler had dropped the full damage.)
+function asFailure(html, plan) {
+    const critical = degreeParagraphs(html).criticalFailure;
+    if (!critical || !/^As failure, but/i.test(plain(critical))) return null;
+    const failure = plan.resolution.outcomes.failure?.damage;
+    const row = plan.resolution.outcomes.criticalFailure;
+    if (failure?.mode !== "mixed" || row?.damage?.mode !== "formulas") return null;
+    const next = clone(plan);
+    next.resolution.outcomes.criticalFailure.damage = { mode: "mixed", shared: clone(failure.shared), formulas: clone(row.damage.formulas), rollScope: row.damage.rollScope ?? "outcome" };
+    return next;
+}
+
+// (Saves audit, Ekriathe's Breath: "chooses one of the following damage types … which also affects the type of … save" — a way for each,
+// rolling only its own dice against its own save, with its traits.)
+function typeChoice(html, plan) {
+    if (!/chooses? one of the following damage types/i.test(plain(html))) return null;
+    const found = [...html.matchAll(/@Damage\[([^\]|]*?\[(\w+)\])[^\]]*\]\s*\(@Check\[(\w+)\|dc:(\d+)([^\]]*)\]\)/g)];
+    if (found.length < 2) return null;
+    return modesOf(plan, found.map(([, formula, type, statistic, dc, tail]) => {
+        const next = clone(plan);
+        next.resolution.check = { ...saveCheck(statistic, dc, /\|basic/.test(tail)), ...(checkTraits(tail).length ? { traits: checkTraits(tail) } : {}) };
+        next.resolution.sharedDamage = { rollOnce: true, components: [{ id: "0", formula, type: null, category: null }] };
+        next.resolution.outcomes = basicRows(["0"]);
+        next.traits = [...new Set([...(plan.traits ?? []), type])];
+        return { name: `${type[0].toUpperCase()}${type.slice(1)} (${statistic[0].toUpperCase()}${statistic.slice(1)})`, plan: next };
+    }));
+}
+
+// (Saves audit, Light Reflection: "DC 31 … if … in dim light, DC 33 … if it's in bright light" — the GM picks the light.)
+function dcByLight(html, plan, own) {
+    const dim = new RegExp(`@Check\\[${own}\\|dc:(\\d+)[^\\]]*\\][^.@]*?dim light`, "i").exec(html);
+    const bright = new RegExp(`@Check\\[${own}\\|dc:(\\d+)[^\\]]*\\][^.@]*?bright light`, "i").exec(html);
+    if (!dim || !bright || dim[1] === bright[1]) return null;
+    return modesOf(plan, [{ name: `In dim light (DC ${dim[1]})`, plan: withDC(plan, dim[1]) }, { name: `In bright light (DC ${bright[1]})`, plan: withDC(plan, bright[1]) }]);
+}
+
+// (Saves audit, Heat Beam: "The second and third time … in the same round, the DC lowers to 16 or 12" — the GM picks which use this is.)
+function dcByUse(html, plan, own) {
+    const match = new RegExp(`second and third time [^.]*?the DC lowers to @Check\\[${own}\\|dc:(\\d+)[^\\]]*\\] or @Check\\[${own}\\|dc:(\\d+)`, "i").exec(html);
+    if (!match) return null;
+    const first = plan.resolution.check.against?.value;
+    return modesOf(plan, [{ name: `First use this round (DC ${first})`, plan: withDC(plan, first) }, { name: `Second use this round (DC ${match[1]})`, plan: withDC(plan, match[1]) }, { name: `Third use this round (DC ${match[2]})`, plan: withDC(plan, match[2]) }]);
 }
 
 // "On a failure, they fall into the freezing water, whereupon they must succeed at a basic @Check[fortitude|dc:30] save against @Damage[…] damage."
