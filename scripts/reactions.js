@@ -692,7 +692,6 @@ async function defend(message, context, scene, combat, attacker) {
     const attackOptions = context.options ?? [];
     if (!attackOptions.includes("item:category:unarmed") && !attackOptions.includes("item:trait:unarmed") && context.type !== "spell-attack-roll" && !attackOptions.includes("item:type:spell")) {
         for (const guard of reactors(scene, combat)) {
-            // (Recheck 53: an ally of the target by its disposition — not merely not a foe; a secret or hidden target isn't one.)
             // (Recheck 54: PF2e's alliance first — an actor with no alliance (neutral) is never an ally; without it, a matching friendly or hostile
             // disposition; whether the target is seen is no part of it.)
             const guardActor = guard.actor, targetActor = targetToken.actor;
@@ -1161,10 +1160,9 @@ async function onDamaged(actor, amount, { tempHit = false } = {}) {
         const bleedRoll = game.messages.contents.slice(-10).reverse().find((entry) => Date.now() - (entry.timestamp ?? 0) < 15000 && (entry.speaker?.token === token.id || (!entry.speaker?.token && entry.speaker?.actor === actor.id)) && (entry.rolls?.[0]?.instances ?? []).some((instance) => instance.persistent && instance.type === "bleed"));
         const bleedTotal = (bleedRoll?.rolls?.[0]?.instances ?? []).filter((instance) => instance.persistent && instance.type === "bleed").reduce((sum, instance) => sum + (Number(instance.total) || 0), 0);
         const bled = !!bleedRoll;
-        // (Recheck 54: another damage roll aimed at it in that time makes it unsure even at an equal total.)
-        const uuidHere = token.document?.uuid ?? token.uuid;
-        const otherHit = bled && game.messages.contents.slice(-10).some((entry) => entry !== bleedRoll && Date.now() - (entry.timestamp ?? 0) < 15000 && entry.flags?.pf2e?.context?.type === "damage-roll" && entry.flags.pf2e.context.target?.token === uuidHere);
-        const bleedAsk = bled && (bleedTotal !== amount || otherHit) ? `Was this ${amount} damage ${token.name}'s persistent bleed (its bleed roll was ${bleedTotal})?` : null;
+        // (Recheck 55: PF2e's persistent rolls name no target and applying one isn't tied to its roll, so which damage was the bleed is never
+        // proven — the GM always confirms before anything's spent.)
+        const bleedAsk = bled ? `Was this ${amount} damage ${token.name}'s persistent bleed (its bleed roll was ${bleedTotal})?` : null;
         if (bled) for (const near of reactors(scene, combat)) {
             if (near.token.id === token.id || !isFoe(near.token, token)) continue;
             const accuse = near.reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.skill && plan.triggers?.includes("bleeding") && feetBetween(near.token, token, gridOf(scene)) <= (Number(plan.within) || 30));
@@ -1458,7 +1456,8 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
         const physical = ["bludgeoning", "piercing", "slashing"];
         // (Recheck 54: each of that roller's rolls — none of the type, declined; all of it, on; some, the GM says which it was.)
         const fits = (types) => types.some((type) => wanted.includes(type) || (wanted.includes("physical") && physical.includes(type)));
-        const rolls = (chosen.types ?? []).filter((types) => types.length);
+        // (An offer from before recheck 54 holds one flat list of types.)
+        const rolls = (typeof chosen.types?.[0] === "string" ? [chosen.types] : chosen.types ?? []).filter((types) => types?.length);
         if (wanted.length && rolls.length && !rolls.some(fits)) return settle(message, state, "declined", `${chosen.name}'s roll wasn't ${wanted.join(" or ")} damage; nothing is spent.`);
         if (wanted.length && rolls.length && !rolls.every(fits)) {
             const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>Was the damage ${escape(chosen.name)} dealt ${escape(wanted.join(" or "))} damage?</p>`, rejectClose: false }).catch(() => false) : false;
@@ -1485,7 +1484,9 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
     // (Recheck 9: a trigger the module can't see whole — the damage dealt — asked of the GM before anything's spent.)
     if (state.confirm && action !== "decline") {
         const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
-        const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>${String(state.confirm).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character])}</p>` }).catch(() => false) : false;
+        const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>${String(state.confirm).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character])}</p>`, rejectClose: false }).catch(() => null) : false;
+        // (Recheck 55: the question closed without an answer — the offer stays open, nothing spent.)
+        if (yes == null && DialogV2?.confirm) return;
         if (!yes) return settle(message, state, "declined", DialogV2?.confirm ? "The GM said its trigger didn't happen." : "Its trigger couldn't be confirmed; use it by hand if it happened.");
     }
     if (state.kind === "strike" && state.target && !(await fromUuid(state.target.tokenUuid).catch(() => null))) throw new Error(`${state.target.name} isn't there any more; nothing was rolled and the reaction isn't spent.`);
