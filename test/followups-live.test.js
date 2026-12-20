@@ -98,6 +98,7 @@ test("Distraction with no token: refused, nothing posted; from its token with no
     try {
         const count = posted.length;
         await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), null, [far, human]);
+        await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), { ...swarm, parent: null }, [far, human]);
         assert.equal(posted.length, count);
         await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, []);
         assert.deepEqual(posted.at(-1).flags[ID].card.targets.map((t) => t.name), ["Human", "Wolf", "Drake", "Were"]);

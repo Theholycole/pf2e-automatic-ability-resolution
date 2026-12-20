@@ -771,8 +771,9 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
         // (Recheck 88: an area of its own — "each creature in its space", around it — needs its token; with none on the scene, refused, not the GM's
         // selection.)
-        if (!sourceToken && (plan.targeting?.inSpace || plan.targeting?.around)) { ui.notifications?.warn?.(`${item.name}: its area is around its token — use it from the token on the scene.`); return; }
+        // (Recheck 89: and with a token not on a scene — whatever gives no area, never the GM's selection.)
         const fixed = sourceToken ? areaRecipients(plan, sourceToken) : null;
+        if (ownArea(plan) && !fixed) { ui.notifications?.warn?.(`${item.name}: its area is around its token — use it from the token on the scene.`); return; }
         const tokens = plan.targeting?.target === "self" ? (sourceToken ? [sourceToken.object ?? sourceToken] : [])
             : fixed ? fixed
             : area && sourceToken ? tokensAround(sourceToken, area).filter((token) => (token.document ?? token).disposition === sourceToken.disposition)
@@ -1838,6 +1839,9 @@ async function chainCards(item, plan, sourceToken, chosen, warning) {
 const sensesOf = (actor) => [...(actor?.system?.perception?.senses ?? actor?.perception?.senses ?? [])].map((sense) => sense?.type ?? sense?.slug ?? sense).filter((type) => typeof type === "string");
 
 // (Recheck 8: an area the printed text fixes — the swarm's space, "within 15 feet" — gathered from the source, the same at posting and on retarget.)
+// An area of its own — its space, or around it: only ever the creatures found there (recheck 88/89).
+const ownArea = (plan) => Boolean(plan?.targeting?.inSpace || plan?.targeting?.around);
+
 export function areaRecipients(plan, sourceToken) {
     const source = sourceToken?.document ?? sourceToken;
     const scene = source?.parent;
@@ -2143,6 +2147,7 @@ async function press(message, action, targetId, data = {}) {
         if (state.plan?.trigger?.nextHit) throw new Error(`${state.ability.name} is on the first creature its Strike hit; its target can't change.`);
         if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
+        if (ownArea(state.plan) && !refreshed) throw new Error(`${state.source.name} isn't on a scene, so its area can't be refreshed.`);
 
         let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
         // (Recheck 13: each creature once, the same list checked and put on the card.)
