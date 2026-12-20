@@ -19,7 +19,8 @@ import { mentionsStrike, parseDisable } from "../../pf2e-resolution-core/src/tex
 import { cardCheck } from "../src/live/card.js";
 import { openCard } from "./outstanding.js";
 import { ARMED, disableOption, disableProgress, entered, progressKey, promptHTML, prompts, turnHTML } from "../src/live/hazards.js";
-import { isActiveGM, postCard } from "./live.js";
+import { isActiveGM, postCard, registerGMWork, viaActiveGM } from "./live.js";
+import { serially as queued } from "./serial.js";
 import { noteToGM } from "./recharge.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -35,6 +36,7 @@ const serially = (label, task) => {
 };
 
 export function setUpHazards({ compileItem }) {
+    registerGMWork("hazard", (message, { action, slug, targetUuids }) => press(message, action, slug, targetUuids));
     compile = compileItem;
     Hooks.on("moveToken", (token, movement) => {
         if (isActiveGM()) serially("move", () => onMove(token, movement));
@@ -300,7 +302,8 @@ function wire(message, html) {
         button.addEventListener("click", async () => {
             button.disabled = true;
             try {
-                await press(message, button.dataset.aarHazard, button.dataset.slug);
+                // (On the active GM's client — the one writer —, with this GM's targets for a turn card's Strike.)
+                await viaActiveGM("hazard", message, { action: button.dataset.aarHazard, slug: button.dataset.slug, targetUuids: [...(game.user.targets ?? [])].map((token) => token.document?.uuid ?? token.uuid).filter(Boolean) });
             } catch (error) {
                 ui.notifications.error(`${state.hazard.name}: ${error.message}`);
                 console.error(`${MODULE_ID} |`, error);
@@ -312,15 +315,11 @@ function wire(message, html) {
 
 // (2026-12-20, Astra's full Ability review standards 4: one press at a time per hazard on this client; the hazard's state read again inside —
 // a prompt for a hazard already fired, disabled, destroyed or Reset since is refused and closed, and a turn card only on that turn.)
-const hazardJobs = new Map();
-function press(message, action, slug) {
+function press(message, action, slug, targetUuids = null) {
     const key = message.flags?.[MODULE_ID]?.[FLAG]?.hazard?.tokenUuid ?? message.id;
-    const run = (hazardJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => pressNow(game.messages?.get?.(message.id) ?? message, action, slug));
-    hazardJobs.set(key, run);
-    run.finally(() => { if (hazardJobs.get(key) === run) hazardJobs.delete(key); }).catch(() => {});
-    return run;
+    return queued(`hazard:${key}`, () => pressNow(game.messages?.get?.(message.id) ?? message, action, slug, targetUuids));
 }
-async function pressNow(message, action, slug) {
+async function pressNow(message, action, slug, targetUuids = null) {
     const state = foundry.utils.deepClone(message.flags[MODULE_ID][FLAG]);
     const hazard = await fromUuid(state.hazard.tokenUuid);
     if (!hazard?.actor) throw new Error("The hazard's token isn't there any more.");
@@ -350,7 +349,8 @@ async function pressNow(message, action, slug) {
     const strike = (hazard.actor.system?.actions ?? []).find((entry) => entry.slug === slug);
     if (!strike) throw new Error("No such Strike.");
     const inRegions = inItsRegions(hazard);
-    const targets = inRegions.length ? inRegions : [...game.user.targets].map((token) => token.document ?? token);
+    const chosen = targetUuids ? (await Promise.all(targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : [...game.user.targets].map((token) => token.document ?? token);
+    const targets = inRegions.length ? inRegions : chosen;
     if (!targets.length) throw new Error("Target creatures first.");
     await strikeAt(hazard.actor, strike, targets);
     return settle({ result: [state.result, `${strike.label} at ${targets.map((token) => token.name).join(", ")}`].filter(Boolean).join("; ") });

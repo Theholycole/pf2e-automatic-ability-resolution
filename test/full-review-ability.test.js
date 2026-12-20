@@ -111,3 +111,38 @@ test("an open card buried under 150 other messages is still found by what it's f
         assert.equal(openCard((flags) => flags.hazard?.hazard?.tokenUuid === "other"), null);
     } finally { game.messages = saved; }
 });
+
+test("Escape: two restraints of the same name from different actors, no restraint ids — neither ended, the GM asked", async () => {
+    posts.length = 0;
+    const deleted = [];
+    const item = (id, source) => ({ id, name: "Snare: −10 to Speed", flags: { [ID]: { modifier: { selector: "speed", source }, escape: { dc: 18 } } } });
+    const items = [item("first", "Actor.a"), item("second", "Actor.b")];
+    const actor = { name: "Hero", items: Object.assign(items, { has: (id) => items.some((entry) => entry.id === id), get: (id) => items.find((entry) => entry.id === id) }), deleteEmbeddedDocuments: async (_, ids) => deleted.push(...ids) };
+    escapeCreate({ actor, flags: { pf2e: { context: { options: ["action:escape"], outcome: "success", dc: { value: 18 } } } }, rolls: [{ total: 25, dice: [] }], whisper: [] });
+    await settle();
+    assert.deepEqual(deleted, []);
+    assert.match(posts.at(-1).content, /from which/);
+});
+
+test("Escape: the effects of one restraint (one application id) end together", async () => {
+    const deleted = [];
+    const item = (id) => ({ id, name: id, flags: { [ID]: { escape: { dc: 18, restraint: "card1:x" } } } });
+    const items = [item("speed"), item("grabbed")];
+    const actor = { name: "Hero", items: Object.assign(items, { has: (id) => items.some((entry) => entry.id === id), get: (id) => items.find((entry) => entry.id === id) }), deleteEmbeddedDocuments: async (_, ids) => deleted.push(...ids) };
+    escapeCreate({ actor, flags: { pf2e: { context: { options: ["action:escape"], outcome: "success", dc: { value: 18 } } } }, rolls: [{ total: 25, dice: [] }], whisper: [] });
+    await settle();
+    assert.deepEqual(deleted.sort(), ["grabbed", "speed"]);
+});
+
+test("a reaction offer from an earlier round: closed, nothing rolled or spent", async () => {
+    let rolls = 0, spent = 0;
+    const monster = { itemTypes: { effect: [] }, hasCondition: () => false, system: { actions: [{ slug: "bite", label: "Bite", variants: [{ roll: async () => { rolls++; return { total: 26 }; } }] }] }, createEmbeddedDocuments: async () => spent++ };
+    refs.set("monster2", { actor: monster }); refs.set("near2", { object: { setTarget() {} } });
+    game.combat = { id: "c1", started: true, round: 3 };
+    const message = { id: "stale", flags: { [ID]: { reaction: { monster: { name: "Ogre", tokenUuid: "monster2" }, target: { name: "near2", tokenUuid: "near2" }, status: "open", kind: "strike", window: { combatId: "c1", round: 2 }, ability: { name: "Reactive Strike" } } } }, async update(data) { const value = data[`flags.${ID}.reaction`]; if (value) this.flags[ID].reaction = value; } };
+    let click;
+    reactionRender(message, { querySelectorAll: () => [{ dataset: { aarReaction: "use", slug: "bite" }, addEventListener: (_, fn) => (click = fn) }] });
+    await click();
+    delete game.combat;
+    assert.deepEqual({ rolls, spent, status: message.flags[ID].reaction.status }, { rolls: 0, spent: 0, status: "declined" });
+});

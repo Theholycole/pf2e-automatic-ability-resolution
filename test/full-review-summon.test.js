@@ -6,7 +6,7 @@ const ID = "pf2e-automatic-ability-resolution";
 const hooks = {};
 const made = [];
 const chat = [];
-const scene = { id: "scene", grid: { size: 100, distance: 5 }, dimensions: { sceneRect: { x: 0, y: 0, width: 500, height: 500 } }, createEmbeddedDocuments: async (_, documents) => { made.push(...documents); return documents; } };
+const scene = { id: "scene", grid: { size: 100, distance: 5 }, dimensions: { sceneRect: { x: 0, y: 0, width: 500, height: 500 } }, createEmbeddedDocuments: async (_, documents) => { made.push(...documents); return documents.map((document, index) => ({ ...document, id: `tok${made.length}${index}` })); } };
 const token = { uuid: "maker", actor: { name: "Maker", type: "npc" }, parent: scene, level: "upper", elevation: 20, x: 200, y: 200, width: 1, height: 1, name: "Maker", disposition: -1 };
 scene.tokens = [token];
 const item = { uuid: "item", name: "Summon", actor: token.actor };
@@ -48,4 +48,19 @@ test("a boxed-in maker: nothing is placed on it; the GM is told", async () => {
     assert.equal(made.length, 0);
     assert.deepEqual(deleted, ["imp"]);
     assert.match(chat.join(" "), /no free space/);
+});
+
+// (Recheck spec 3, from its empty.mjs: token creation returning nothing — the new actor removed, nothing counted, the GM told.)
+test("token creation that returns nothing: no summon counted, the actor cleaned up", async () => {
+    made.length = 0; chat.length = 0; deleted.length = 0;
+    scene.dimensions.sceneRect = { x: 0, y: 0, width: 500, height: 500 };
+    const original = scene.createEmbeddedDocuments;
+    scene.createEmbeddedDocuments = async () => [];
+    try {
+        const { card, press } = cardMessage();
+        await press();
+        assert.equal(card.status, "used");
+        assert.deepEqual(deleted, ["imp"]);
+        assert.match(chat.join(" "), /couldn't be placed/);
+    } finally { scene.createEmbeddedDocuments = original; }
 });

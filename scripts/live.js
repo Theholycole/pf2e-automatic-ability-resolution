@@ -68,9 +68,48 @@ export function asGM(message, action, targetId, data) {
         game.socket.emit(CHANNEL, { type: "press", id, messageId: message.id, action, targetId, data });
     });
 }
+// (2026-12-20, Astra's Ability recheck spec 1: one writer for the other cards too — a hazard's prompt or turn, a reaction offer, a summon
+// choice. Any GM's press runs on the active GM's client, where each resource's queue holds; what's the presser's own — their targets, a
+// creature they picked — travels with it. registerGMWork(kind, (message, payload) => …); viaActiveGM(kind, message, payload).)
+const GM_WORK = new Map();
+export const registerGMWork = (kind, run) => GM_WORK.set(kind, run);
+export function viaActiveGM(kind, message, payload = {}) {
+    const run = GM_WORK.get(kind);
+    if (!run) return Promise.reject(new Error(`nothing handles ${kind}`));
+    const gm = game.users?.activeGM;
+    if (!gm || gm.isSelf) return Promise.resolve().then(() => run(message, { ...payload, fromUser: game.user.id }));
+    if (!game.socket) return Promise.reject(new Error(`can't reach ${gm.name}, the active GM`));
+    const id = foundry.utils.randomID();
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            waiting.delete(id);
+            reject(new Error(`no answer from ${gm.name}; check the card before pressing again`));
+        }, ANSWER_MS);
+        waiting.set(id, (answer) => {
+            clearTimeout(timer);
+            waiting.delete(id);
+            if (answer.error) reject(new Error(answer.error));
+            else resolve(null);
+        });
+        game.socket.emit(CHANNEL, { type: "work", id, kind, messageId: message.id, payload });
+    });
+}
 function listenForPresses() {
     game.socket?.on(CHANNEL, async (request, senderId) => {
         if (request?.type === "answer") return request.to === game.user.id && waiting.get(request.id)?.(request);
+        if (request?.type === "work") {
+            if (game.users?.activeGM?.id !== game.user.id) return;
+            const sender = game.users.get(senderId ?? request.userId);
+            const message = game.messages.get(request.messageId);
+            const run = GM_WORK.get(request.kind);
+            let error = null;
+            if (!sender?.isGM) error = "only a GM can use this control";
+            else if (!message) error = "that card isn't there any more";
+            else if (!run) error = `nothing handles ${request.kind}`;
+            else await Promise.resolve().then(() => run(message, { ...(request.payload ?? {}), fromUser: sender.id })).catch((caught) => (error = caught.message ?? String(caught)));
+            game.socket.emit(CHANNEL, { type: "answer", id: request.id, to: sender?.id ?? senderId, error });
+            return;
+        }
         if (request?.type !== "press" || game.users?.activeGM?.id !== game.user.id) return;
         const sender = game.users.get(senderId ?? request.userId);
         const message = game.messages.get(request.messageId);
@@ -225,10 +264,40 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     const playerRows = rows.filter((target) => owners(target).length);
     if (!playerRows.length) return null;
     const whisper = [...new Set([...gms, ...playerRows.flatMap(owners)])];
-    const mirror = { cardId: card.id, ability: { name: state.ability.name }, source: { name: sourceHidden ? "A hidden creature" : state.source.name }, check: { ...state.check }, targets: playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid })) };
+    // (Recheck standards 1: an incapacitation save's effect level, worked out here as PF2e does — a spell's twice its rank, an item's level,
+    // else its source's — and carried as a number only, so the owner's roll is adjusted without naming the source.)
+    const check = { ...state.check };
+    if (check.incapacitation) {
+        const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null);
+        const sourceActor = state.source.actorUuid ? await fromUuid(state.source.actorUuid).catch(() => null) : null;
+        const level = item?.isOfType?.("spell") ? 2 * Number(item.rank) : Number.isFinite(Number(item?.level)) && item?.isOfType?.("physical") ? Number(item.level) : Number.isFinite(Number(state.ability.item?.level)) ? Number(state.ability.item.level) : Number(sourceActor?.level);
+        if (Number.isFinite(level)) check.effectLevel = level;
+    }
+    const mirror = { cardId: card.id, ability: { name: state.ability.name }, source: { name: sourceHidden ? "A hidden creature" : state.source.name }, check, targets: playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid })) };
     const label = statisticLabel(state.check.statistic);
     const content = `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(state.ability.name)}</strong> — ${htmlEscape(mirror.source.name)}: ${htmlEscape(label)} save, DC ${Number(state.check.dc) || "?"}.</p>${mirror.targets.map((target) => `<p>${htmlEscape(target.name)} <button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(target.id)}">Roll ${htmlEscape(label)}</button></p>`).join("")}</section>`;
-    return ChatMessage.create({ content, whisper, speaker: { alias: sourceHidden ? "GM" : state.source.name }, flags: { [MODULE_ID]: { saveMirror: mirror } } });
+    const made = await ChatMessage.create({ content, whisper, speaker: { alias: sourceHidden ? "GM" : state.source.name }, flags: { [MODULE_ID]: { saveMirror: mirror } } });
+    if (made?.id) await Promise.resolve(card.update?.({ [`flags.${MODULE_ID}.${FLAG}.mirrorId`]: made.id })).catch(() => null);
+    return made;
+}
+
+// (Recheck standards 3: the companion kept in step with the GM's card — a row rolled or gone, or the card applied: its button off — on the
+// active GM's client after each change to the card.)
+async function refreshMirror(card) {
+    const state = stateOf(card);
+    const mirror = state?.mirrorId ? game.messages?.get?.(state.mirrorId) : null;
+    const flag = mirror?.flags?.[MODULE_ID]?.saveMirror;
+    if (!flag) return;
+    const open = state.status === "open";
+    const rows = flag.targets.map((target) => {
+        const now = state.targets.find((entry) => entry.id === target.id);
+        return { ...target, done: !now ? "no longer a target" : now.degree ? "rolled" : null };
+    });
+    const closed = !open || rows.every((row) => row.done);
+    if (Boolean(flag.closed) === closed && rows.every((row, index) => row.done === (flag.targets[index].done ?? null))) return;
+    const label = statisticLabel(flag.check.statistic);
+    const content = `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} save, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${!open ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}</button>`}</p>`).join("")}</section>`;
+    await Promise.resolve(mirror.update({ content, [`flags.${MODULE_ID}.saveMirror.targets`]: rows, ...(closed ? { [`flags.${MODULE_ID}.saveMirror.closed`]: true } : {}) })).catch(() => null);
 }
 
 function wireMirror(message, html) {
@@ -1217,6 +1286,11 @@ async function cardForSkillAction(message) {
 // --- Rolls --------------------------------------------------------------------
 
 // (2026-10-29) An unsaved copy of the card's item on its user, at the item's level, once PF2e has deleted it — or null.
+// (A companion's incapacitation save: an item at the effect level the GM's client worked out, on the roller's own actor — PF2e reads its level.)
+function levelStandIn(state, actor) {
+    if (!actor) return null;
+    try { return new CONFIG.Item.documentClass({ name: state.ability.name, type: "consumable", system: { level: { value: Number(state.check.effectLevel) }, traits: { value: ["incapacitation"] } } }, { parent: actor }); } catch (error) { console.warn(`${MODULE_ID} | stand-in item`, error); return null; }
+}
 function standIn(state, source) {
     const data = source ? standInSource(state.ability, state.plan) : null;
     if (!data) return null;
@@ -1231,7 +1305,7 @@ async function rollTarget(message, target) {
     const state = stateOf(message);
     const actor = await fromUuid(target.actorUuid);
     const source = state.source.actorUuid ? await fromUuid(state.source.actorUuid) : null;
-    const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null) ?? (state.check.incapacitation ? standIn(state, source) : null);
+    const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null) ?? (state.check.incapacitation ? (Number.isFinite(state.check.effectLevel) ? levelStandIn(state, actor) : standIn(state, source)) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
     const secret = state.check.secret ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
@@ -1312,6 +1386,7 @@ async function recordResult(message) {
         }
         const next = recordRoll(state, id.targetId, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree: context.outcome });
         if (next !== state) await card.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+        if (next.mirrorId) await refreshMirror(card);
     });
 }
 
@@ -1490,7 +1565,9 @@ async function applyCardNow(message) {
     if (stateOf(message)?.status === "applying") {
         const pending = UNRECORDED.get(key);
         if (!pending) throw new Error("this card was being applied and was interrupted. Check its targets by hand; it won't apply again.");
-        await message.update({ content: cardHTML(pending.next), [`flags.${MODULE_ID}.${FLAG}`]: pending.next });
+        // (Recheck spec 2: the receipt read back before the record's dropped and the hook runs; a failed write keeps it pending.)
+        await Promise.resolve(message.update({ content: cardHTML(pending.next), [`flags.${MODULE_ID}.${FLAG}`]: pending.next })).catch(() => null);
+        if (stateOf(game.messages?.get?.(message.id) ?? message)?.status !== "applied") throw new Error("applied, but the card still couldn't be updated. Press Apply again to record it; nothing is applied twice.");
         UNRECORDED.delete(key);
         Hooks.callAll(`${MODULE_ID}.applied`, pending.hook);
         return null;
@@ -1575,6 +1652,8 @@ async function applyCardNow(message) {
             continue;
         }
         try {
+            // (Recheck standards 2: one card's application, its id on each Escape-ending Effect it makes — one restraint.)
+            state.applicationId ??= `${message.id ?? "card"}:${Date.now().toString(36)}`;
             const extra = await applyChange(change, state);
             if (extra) lines.push(extra);
             done.push(change);
@@ -1613,6 +1692,7 @@ async function applyCardNow(message) {
         throw new Error(`applied, but the card couldn't be updated (${error.message}). Press Apply again to record it; nothing is applied twice.`);
     }
     Hooks.callAll(`${MODULE_ID}.applied`, hook);
+    if (next.mirrorId) await refreshMirror(game.messages?.get?.(message.id) ?? message).catch(() => null);
     return updated;
 }
 
@@ -1968,7 +2048,7 @@ async function timedCondition(actor, slug, value, duration, state, { recurring =
         name: `${state.ability.name}: ${label}`,
         type: "effect",
         img: template.img,
-        flags: { [MODULE_ID]: { timedCondition: { slug, sourceActorUuid: state.source.actorUuid }, ...(duration.escape ? { escape: { dc: Number(duration.escape.dc) } } : {}), ...(recurring ? { saveEnds: { ...recurring, slug, what: label }, ability: state.ability.name } : {}) } },
+        flags: { [MODULE_ID]: { timedCondition: { slug, sourceActorUuid: state.source.actorUuid }, ...(duration.escape ? { escape: { dc: Number(duration.escape.dc), ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(recurring ? { saveEnds: { ...recurring, slug, what: label }, ability: state.ability.name } : {}) } },
         system: {
             description: { value: `<p>${label} from <strong>${state.ability.name}</strong> (${state.source.name}).${escapeWords(duration.escape)}${recurringNote(recurring)}</p>` },
             duration: timed ? { value: rounds, unit: duration.unit, expiry: duration.expiry ?? "turn-start", sustained: false } : { value: -1, unit: "unlimited", expiry: null, sustained: false },
@@ -2045,7 +2125,7 @@ async function nativeEffect(actor, effect, state, degree = null) {
     }
     source._stats = { ...(source._stats ?? {}), compendiumSource: effect.uuid };
     source.system.context = { ...(source.system.context ?? {}), origin: { ...(source.system.context?.origin ?? {}), actor: state.source.actorUuid, token: state.source.tokenUuid ?? null, item: state.ability.uuid ?? null } };
-    source.flags = { ...(source.flags ?? {}), [MODULE_ID]: { ...(source.flags?.[MODULE_ID] ?? {}), card: true, ...(state.zone ? { zoneOrigin: state.zone } : {}), ...(Number(extras?.escape?.dc) > 0 ? { escape: { dc: Number(extras.escape.dc) } } : {}), ...(lasting ? { whilePersistent: lasting } : {}) } };
+    source.flags = { ...(source.flags ?? {}), [MODULE_ID]: { ...(source.flags?.[MODULE_ID] ?? {}), card: true, ...(state.zone ? { zoneOrigin: state.zone } : {}), ...(Number(extras?.escape?.dc) > 0 ? { escape: { dc: Number(extras.escape.dc), ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(lasting ? { whilePersistent: lasting } : {}) } };
     await actor.createEmbeddedDocuments("Item", [source]);
     return lasting ? `${actor.name}'s ${label} lasts while it takes persistent ${lasting} damage` : null;
 }
@@ -2076,7 +2156,7 @@ async function noteEffect(actor, note, state) {
         // (2026-10-20: a note Effect may carry PF2e's own rules — a misfortune's RollTwice, Concealed while Invisible — then it's a real one; once:
         // for one roll, gone after it, scripts/escape.js.)
         // (2026-10-20: note.saveEnds, a new save at its turns that ends it — src/live/recurring.js, scripts/recurring.js.)
-        flags: { [MODULE_ID]: { note: { source: state.source.actorUuid }, ...(note.once ? { once: true } : {}), ...(recurring ? { saveEnds: { ...recurring, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(lasting ? { whilePersistent: lasting } : {}), ...(escapeDC ? { escape: { dc: escapeDC } } : {}), ...(inside ? { whileInside: inside } : {}) } },
+        flags: { [MODULE_ID]: { note: { source: state.source.actorUuid }, ...(note.once ? { once: true } : {}), ...(recurring ? { saveEnds: { ...recurring, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(lasting ? { whilePersistent: lasting } : {}), ...(escapeDC ? { escape: { dc: escapeDC, ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(inside ? { whileInside: inside } : {}) } },
         system: {
             description: { value: `<p>${escape(note.text)}${escape(recurringNote(recurring))}</p>${lasting && !/\bpersistent\b/i.test(note.text) ? `<p>It lasts while taking persistent ${escape(lasting)} damage.</p>` : ""}${escapeDC ? `<p>${escape(escapeWords({ dc: escapeDC }).trim())}</p>` : ""}${inside ? "<p>It lasts while it stays inside the area.</p>" : ""}<p>From <strong>${escape(state.ability.name)}</strong> (${escape(state.source.name)}).</p>` },
             duration,
@@ -2106,7 +2186,7 @@ async function penaltyEffect(actor, modifier, state, against = null) {
         name: `${state.ability.name}: ${sign}${Math.abs(modifier.value)} to ${what}${marked && !others ? ` against ${marked.name}` : ""}`,
         type: "effect",
         img: "icons/svg/downgrade.svg",
-        flags: { [MODULE_ID]: { modifier: { selector: modifier.selector, source: state.source.actorUuid }, ...(Number(modifier.escape?.dc) > 0 ? { escape: { dc: Number(modifier.escape.dc) } } : {}) } },
+        flags: { [MODULE_ID]: { modifier: { selector: modifier.selector, source: state.source.actorUuid }, ...(Number(modifier.escape?.dc) > 0 ? { escape: { dc: Number(modifier.escape.dc), ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}) } },
         system: {
             description: { value: `<p>${sign}${Math.abs(modifier.value)} ${modifier.type} to ${what}, from <strong>${state.ability.name}</strong> (${state.source.name}).${ends}${escapeWords(modifier.escape)}</p>` },
             duration,

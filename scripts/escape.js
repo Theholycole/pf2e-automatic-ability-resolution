@@ -23,11 +23,19 @@ async function endEscaped(message) {
     let escaped = escapedItems(items, context, roll?.total ?? null, MODULE_ID);
     // (2026-12-20, Astra's full Ability review standards 2: one Escape gets out of one restraint. Effects grouped by what gave them — one
     // restraint's together —; more than one such source it could be: none ended, the GM asked which.)
-    const sourceOf = (id) => { const item = actor.items.get(id); const origin = item?.system?.context?.origin ?? {}; return origin.item ?? origin.actor ?? String(item?.name ?? id).split(":")[0]; };
+    // (Recheck standards 2: grouped by the restraint id its card's application recorded; an older Effect by its recorded origin; one with
+    // neither is its own group — never matched by name —, so two of those ask the GM.)
+    const sourceOf = (id) => {
+        const item = actor.items.get(id);
+        const flags = item?.flags?.[MODULE_ID] ?? {};
+        if (flags.escape?.restraint) return `restraint:${flags.escape.restraint}`;
+        const origin = item?.system?.context?.origin ?? {};
+        return origin.item ? `origin:${origin.item}` : `unknown:${id}`;
+    };
     const groups = [...new Set(escaped.map(sourceOf))];
     if (groups.length > 1) {
         const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
-        await ChatMessage.create({ whisper: gms, content: `<p><strong>${escapeHTML(actor.name)}</strong> escapes — but from which? ${escaped.map((id) => escapeHTML(actor.items.get(id)?.name ?? id)).join(", ")} all qualify. Nothing was ended: delete the one it escaped by hand.</p>` }).catch(() => null);
+        await Promise.resolve().then(() => ChatMessage.create({ whisper: gms, content: `<p><strong>${escapeHTML(actor.name)}</strong> escapes — but from which? ${escaped.map((id) => escapeHTML(actor.items.get(id)?.name ?? id)).join(", ")} all qualify. Nothing was ended: delete the one it escaped by hand.</p>` })).catch(() => null);
         escaped = [];
     }
     const kept = (roll?.dice ?? []).some((die) => (die.modifiers ?? []).some((modifier) => /^k[hl]/i.test(String(modifier))));

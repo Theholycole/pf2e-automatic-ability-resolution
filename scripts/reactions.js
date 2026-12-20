@@ -35,7 +35,8 @@ import { endRecharge, noteToGM } from "./recharge.js";
 import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
-import { isActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { serially as queued } from "./serial.js";
+import { isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -53,6 +54,7 @@ const serially = (label, task) => {
 };
 
 export function setUpReactions({ compileItem }) {
+    registerGMWork("reaction", (message, { action, slug, targetUuids }) => use(message, action, slug, targetUuids));
     compile = compileItem;
     Hooks.on("moveToken", (token, movement) => {
         if (isActiveGM()) serially("move", () => onMove(token, movement));
@@ -1280,7 +1282,7 @@ function wire(message, html) {
         button.addEventListener("click", async () => {
             button.disabled = true;
             try {
-                await use(message, button.dataset.aarReaction, button.dataset.slug);
+                await viaActiveGM("reaction", message, { action: button.dataset.aarReaction, slug: button.dataset.slug, targetUuids: [...(game.user.targets ?? [])].map((token) => token.document?.uuid ?? token.uuid).filter(Boolean) });
             } catch (error) {
                 ui.notifications.error(`${message.flags[MODULE_ID][FLAG].ability.name}: ${error.message}`);
                 console.error(`${MODULE_ID} |`, error);
@@ -1293,21 +1295,24 @@ function wire(message, html) {
 // (2026-12-20, Astra's full Ability review spec 1: one use at a time per reacting creature across its offers on this client; the offer
 // marked in use and read back before anything rolls, so a second GM's view of it refuses; the reaction re-checked inside; a Strike with no
 // target or a cancelled roll leaves the offer open and the reaction unspent.)
-const reactorJobs = new Map();
-function use(message, action, slug) {
-    const key = message.flags?.[MODULE_ID]?.[FLAG]?.monster?.tokenUuid ?? message.id;
-    const run = (reactorJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => useNow(game.messages?.get?.(message.id) ?? message, action, slug));
-    reactorJobs.set(key, run);
-    run.finally(() => { if (reactorJobs.get(key) === run) reactorJobs.delete(key); }).catch(() => {});
-    return run;
+// (Keyed by the reacting actor — its one reaction budget across its offers; recheck spec 1.)
+function use(message, action, slug, targetUuids = null) {
+    const state = message.flags?.[MODULE_ID]?.[FLAG];
+    const key = state?.monster?.actorUuid ?? state?.monster?.tokenUuid ?? message.id;
+    return queued(`reaction:${key}`, () => useNow(game.messages?.get?.(message.id) ?? message, action, slug, targetUuids));
 }
-async function useNow(message, action, slug) {
+async function useNow(message, action, slug, targetUuids = null) {
     const state = foundry.utils.deepClone(message.flags[MODULE_ID][FLAG]);
     if (state.status !== "open") return;
     if (action === "decline") return settle(message, state, "declined", null);
+    // (Recheck spec 4: an offer from an earlier round or another encounter is stale — closed, nothing spent; one made outside an encounter
+    // stays usable until an encounter starts.)
+    const combat = game.combat?.started ? game.combat : null;
+    if (state.window && (!combat || combat.id !== state.window.combatId || combat.round !== state.window.round)) return settle(message, state, "declined", "Its moment has passed.");
     const monster = await fromUuid(state.monster.tokenUuid);
     const actor = monster?.actor;
     if (!actor) throw new Error(`${state.monster.name} isn't there any more.`);
+    if (state.kind === "strike" && !state.target && targetUuids?.length) state.chosenTargets = targetUuids;
     if (!state.attack?.free && !state.free && reactionUsed(actor, state.ability?.name ?? null)) return settle(message, state, "declined", `${state.monster.name} has already used its reaction this round.`);
     if (["stunned", "paralyzed", "unconscious", "dead"].some((slug) => actor.hasCondition?.(slug)) || actor.isDead) return settle(message, state, "declined", `${state.monster.name} can't react now.`);
     if (state.kind === "strike" && state.target && !(await fromUuid(state.target.tokenUuid).catch(() => null))) throw new Error(`${state.target.name} isn't there any more; nothing was rolled and the reaction isn't spent.`);
@@ -1587,7 +1592,13 @@ async function rollStrike(state, actor, slug) {
     // (The trigger's own creature when the offer names one — never a selection in its place; an offer with none, the GM's target.)
     if (state.target && !target) throw new Error(`${state.target.name} isn't there any more; nothing was rolled.`);
     if (target?.object) target.object.setTarget(true, { releaseOthers: true, groupSelection: false });
-    else if (!state.target && !game.user.targets.size) throw new Error("Target a creature first.");
+    else if (!state.target) {
+        // (The pressing GM's targets, sent with the press — on the active GM's client its own targets are set to them.)
+        const chosen = state.chosenTargets ? (await Promise.all(state.chosenTargets.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : null;
+        delete state.chosenTargets;
+        if (chosen?.length) chosen[0].object?.setTarget?.(true, { releaseOthers: true, groupSelection: false });
+        else if (!game.user.targets.size) throw new Error("Target a creature first.");
+    }
     const modifiers = state.penalty ? [new game.pf2e.Modifier({ slug: "reaction-penalty", label: state.ability.name, modifier: -state.penalty, type: "untyped" })] : [];
     // Shift skips PF2e's roll dialog when the GM shows it by default.
     // (Batch 137, Punish Flight's "This Strike doesn't have Improved Grab": a roll option the Strike's rider cards skip.)

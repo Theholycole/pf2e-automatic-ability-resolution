@@ -10,7 +10,8 @@
 import { CORE_PACKS } from "../src/compiler/gm-fallback.js";
 import { beyondMax, conjuredActorData, conjuredName, makerStats, pickLevels, pickable, placements, shares } from "../src/live/conjure.js";
 import { zoneEndsAt, zoneOver } from "../src/live/zones.js";
-import { damageRollClass, isActiveGM, sameLevel } from "./live.js";
+import { damageRollClass, isActiveGM, registerGMWork, sameLevel, viaActiveGM } from "./live.js";
+import { serially as queued } from "./serial.js";
 import { noteToGM } from "./recharge.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -27,6 +28,7 @@ const ending = new Set();
 let compile = () => null;
 
 export function setUpConjure({ compileItem } = {}) {
+    registerGMWork("summon", (message, { action, picked, targetUuid }) => useSummonCard(message, action, { picked, targetUuid }));
     if (compileItem) compile = compileItem;
     Hooks.on("pf2e.startTurn", (combatant) => {
         if (isActiveGM()) serially("conjured end", () => expireConjured(combatant, "start"));
@@ -56,7 +58,17 @@ export function setUpConjure({ compileItem } = {}) {
                 event.preventDefault();
                 button.disabled = true;
                 try {
-                    await useSummonCard(message, button.dataset.summon);
+                    // (A creature the GM picks, picked here; the summoning on the active GM's client — the one writer.)
+                    const action = button.dataset.summon;
+                    let picked = null;
+                    if (action === "pick") {
+                        const card = message.getFlag(MODULE_ID, "summonCard");
+                        const maker = await fromUuid(card?.tokenUuid).catch(() => null);
+                        picked = await pickCreature({ title: `${maker?.name ?? "It"}: ${card?.itemName ?? "Summon"}`, pick: card?.plan?.pick, context: card?.context });
+                        if (!picked) return;
+                    }
+                    const target = [...(game.user.targets ?? [])][0];
+                    await viaActiveGM("summon", message, { action, picked, targetUuid: target?.document?.uuid ?? target?.uuid ?? null });
                 } catch (error) {
                     ui.notifications.error(`${MODULE_ID}: ${error.message}`);
                     console.error(`${MODULE_ID} | summon`, error);
@@ -290,15 +302,10 @@ const summonCardHTML = (state, buttons, lines, result = null) => `<section class
 
 // (2026-12-20, Astra's full Ability review spec 5: one choice at a time per card on this client, the card read again inside; claimed
 // ("making") and read back before any creature is made, so a second view or GM refuses; the made actors' ids recorded on the card.)
-const summonJobs = new Map();
-function useSummonCard(message, action) {
-    const key = message.id ?? message;
-    const run = (summonJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => useSummonCardNow(game.messages?.get?.(message.id) ?? message, action));
-    summonJobs.set(key, run);
-    run.finally(() => { if (summonJobs.get(key) === run) summonJobs.delete(key); }).catch(() => {});
-    return run;
+function useSummonCard(message, action, { picked = null, targetUuid = null } = {}) {
+    return queued(`summon:${message.id ?? message}`, () => useSummonCardNow(game.messages?.get?.(message.id) ?? message, action, { picked, targetUuid }));
 }
-async function useSummonCardNow(message, action) {
+async function useSummonCardNow(message, action, { picked: chosen = null, targetUuid = null } = {}) {
     const card = foundry.utils.deepClone(message.getFlag(MODULE_ID, "summonCard"));
     if (card.status !== "open") return;
     const settle = (status, result) => message.update({ content: summonCardHTML({ ...card, status }, card.buttons, card.lines, result), [`flags.${MODULE_ID}.summonCard.status`]: status });
@@ -309,17 +316,17 @@ async function useSummonCardNow(message, action) {
     if (!item || !token) throw new Error("Its maker isn't there any more.");
     const plan = card.plan;
     let creatures = plan.creatures ?? [];
-    let picked = null;
+    let picked = chosen;
     if (action.startsWith("option:")) creatures = plan.options?.[Number(action.slice(7))]?.creatures ?? [];
     else if (action.startsWith("count:")) creatures = creatures.map((creature) => (creature.count?.formula ? { ...creature, count: Number(action.slice(6)) } : creature));
-    else if (action === "pick") {
+    else if (action === "pick" && !picked) {
         picked = await pickCreature({ title: `${token.name}: ${item.name}`, pick: plan.pick, context: card.context });
         if (!picked) return;
     }
     await message.update({ [`flags.${MODULE_ID}.summonCard.status`]: "making" });
     if ((game.messages?.get?.(message.id) ?? message).getFlag?.(MODULE_ID, "summonCard")?.status !== "making") throw new Error("This card couldn't be claimed; nothing was summoned.");
     let made;
-    try { made = await makeConjured({ item, plan: { ...plan, creatures }, token, context: card.context, picked }); }
+    try { made = await makeConjured({ item, plan: { ...plan, creatures }, token, context: card.context, picked, targetUuid }); }
     catch (error) { await settle("failed", `Summoning failed partway (${error.message}); check the scene for what was made.`).catch(() => null); throw error; }
     await message.update({ [`flags.${MODULE_ID}.summonCard.made`]: made.map(({ actor }) => actor.id) }).catch(() => null);
     await settle("used", made.length ? `Summoned: ${made.map(({ token: placed }) => placed.name).join(", ")}.` : "Nothing summoned.");
@@ -328,7 +335,7 @@ async function useSummonCardNow(message, action) {
 // --- Making them ---------------------------------------------------------------------------------------------------
 
 // Its creatures beside it (a merge's at its place, the others hidden; one in its own space when the text says so), their turns, and their card.
-async function makeConjured({ item, plan, token, context = {}, picked = null }) {
+async function makeConjured({ item, plan, token, context = {}, picked = null, targetUuid = null }) {
     const scene = token.parent ?? canvas.scene;
     const grid = { size: scene.grid.size, distance: scene.grid.distance };
     const combat = game.combats?.find?.((entry) => entry.started && (entry.scene?.id ?? canvas.scene?.id) === scene.id) ?? null;
@@ -361,7 +368,7 @@ async function makeConjured({ item, plan, token, context = {}, picked = null }) 
     const makerActor = token.actor ?? item.actor;
     const alliance = makerActor?.type === "hazard" ? "opposition" : ({ [-1]: "opposition", 0: null, 1: "party" }[token.disposition] ?? makerActor?.alliance);
     const maker = { ac: Number(makerActor?.armorClass?.value ?? makerActor?.system?.attributes?.ac?.value), saves: Object.fromEntries(["fortitude", "reflex", "will"].map((save) => [save, Number(makerActor?.saves?.[save]?.mod ?? makerActor?.system?.saves?.[save]?.value) || 0])), hp: Number(makerActor?.system?.attributes?.hp?.max) };
-    const target = [...(game.user.targets ?? [])][0] ?? null;
+    const target = targetUuid ? (await fromUuid(targetUuid).catch(() => null)) : [...(game.user.targets ?? [])][0] ?? null;
     // (2026-12-20, Astra's full review: hidden creatures' spaces too — a summon dropped onto one gives it away —, only those on the maker's
     // Level; spots behind a wall from the maker left out; and none free: the GM told, nothing placed on the maker.)
     const occupied = scene.tokens.filter((other) => sameLevel(token, other)).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height }));
@@ -417,12 +424,20 @@ async function makeConjured({ item, plan, token, context = {}, picked = null }) 
             }
             occupied.push({ x: spot.x, y: spot.y, width: squares.width, height: squares.height });
             const tokenData = foundry.utils.mergeObject(tokenDocument.toObject(), { x: spot.x, y: spot.y, elevation: Number(token.elevation) || 0, ...levelData });
-            const [placed] = await scene.createEmbeddedDocuments("Token", [tokenData]);
+            // (Recheck spec 3: the token checked on the scene before it counts; none — or a throw —, the new actor removed and the GM told.)
+            let placed = null;
+            try { [placed] = await scene.createEmbeddedDocuments("Token", [tokenData]); }
+            catch (error) { console.warn(`${MODULE_ID} | summon token`, error); }
+            if (!placed?.id || (scene.tokens?.get && !scene.tokens.get(placed.id))) {
+                await actor.delete?.().catch?.(() => null);
+                await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: ${escape(name)}'s token couldn't be placed; it wasn't made.`]);
+                break;
+            }
             made.push({ actor, token: placed, initiative: creature.initiative ?? null });
         }
     }
     // (A merge: the creatures it's made of hidden, out of the turns; it takes over the place it kept, and the others leave.)
-    if (merged.length) {
+    if (merged.length && made.length) {
         for (const entry of merged) await entry.update({ hidden: true });
         const [first] = made;
         if (combat && first) {
