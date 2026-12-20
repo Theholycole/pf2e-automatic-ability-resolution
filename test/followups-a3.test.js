@@ -51,11 +51,13 @@ test("the six compile from their pack text", () => {
     const cruel = creature("Cruel Shot").plan;
     assert.deepEqual([cruel.strike, cruel.strikeRanged, cruel.onHit.damage, cruel.onHit.missDamage, cruel.nativeToggle.option], ["shortbow", true, [], ["2d6[untyped]"], "cruel-shot"]);
     const hard = creature("Hit 'Em Hard").plan;
-    assert.deepEqual([hard.strike, hard.countsAs, hard.onHit.damage, hard.onHit.saveOn, hard.onHit.save.resolution.check.against.value, hard.nativeToggle.option], ["club", 2, [], "criticalSuccess", 18, "hit-em-hard"]);
+    // (Recheck 105: its sheet's die sits on every Strike's damage — never switched; the module's own die on the hit.)
+    assert.deepEqual([hard.strike, hard.countsAs, hard.onHit.damage, hard.onHit.saveOn, hard.onHit.save.resolution.check.against.value, hard.nativeToggle], ["club", 2, ["1d6[strike]"], "criticalSuccess", 18, undefined]);
     const nir = creature("For Nirmathas!").plan;
-    assert.deepEqual([nir.strike, nir.series.count, nir.series.target, nir.series.bothHit.resolution.check.against.value, nir.nativeToggle.option], ["battle axe", 2, "same", 26, "for-nirmathas"]);
+    assert.deepEqual([nir.strike, nir.series.count, nir.series.target, nir.series.bothHit.resolution.check.against.value, nir.nativeToggle], ["battle axe", 2, "same", 26, undefined]);
+    assert.match(nir.notes[0], /each takes a −2 penalty — add it to both rolls/);
     const tail = creature("Thunderous Tail").plan;
-    assert.deepEqual([tail.strike, tail.series.count, tail.series.target, tail.series.perHit.success.resolution.check.against.value, tail.series.perHit.criticalSuccess.resolution.check.against.value], ["tail", 3, "different", 25, 30]);
+    assert.deepEqual([tail.strike, tail.series.count, tail.series.target, tail.series.perHit.success.resolution.check.against.value, tail.series.perHit.criticalSuccess.resolution.check.against.value, tail.series.perHit.success.resolution.check.traits], ["tail", 3, "different", 25, 30, ["animal"]]);
     const bloody = creature("Bloody Assault").plan;
     assert.deepEqual([bloody.strike, bloody.series.count, bloody.series.target, bloody.series.bothDamaged.resolution.outcomes.success.damage.formulas[0].formula], [null, 2, "different", "2d6[persistent,bleed]"]);
 });
@@ -87,30 +89,36 @@ test("Avalanche Pummel and Cruel Shot: an ordinary miss still deals damage, a cr
     assert.equal(cards().length, 0, "its sheet's own dice; no card");
 });
 
-test("Hit 'Em Hard: a save card on a critical hit only", async () => {
-    for (const [outcome, count] of [["success", 0], ["criticalSuccess", 1]]) {
+test("Hit 'Em Hard: the 1d6 on a hit, the save card on a critical hit only; its thrown club isn't it", async () => {
+    for (const [outcome, count] of [["success", 1], ["criticalSuccess", 2]]) {
         fresh();
         const c = creature("Hit 'Em Hard");
         const [foe] = foes(`Club-${outcome}`);
         await live.playAbility(c.item, c.plan, c.t, [foe]);
         await attack(c.t, foe, c.weapon("Club"), outcome);
         assert.equal(cards().length, count, outcome);
+        assert.deepEqual(c.t.actor.toggles, [], "its sheet's toggle never switched");
     }
+    fresh();
+    const c = creature("Hit 'Em Hard");
+    const [foe] = foes("Thrown");
+    const thrown = c.weapon("Club", true);
+    await live.playAbility(c.item, c.plan, c.t, [foe]);
+    await attack(c.t, foe, thrown, "criticalSuccess");
+    assert.equal(cards().length, 0);
 });
 
-test("For Nirmathas!: both hits on one creature, the save; one miss, none; a Strike at another creature not counted; its −2 back after the second attack", async () => {
+test("For Nirmathas!: both hits on one creature, the save; one miss, none; a Strike at another creature not counted", async () => {
     fresh();
     let c = creature("For Nirmathas!");
     const [a, b] = foes("NA", "NB");
     const axe = c.weapon("Battle Axe");
     await live.playAbility(c.item, c.plan, c.t, [a]);
-    assert.equal(c.t.actor.rollOptions.all["for-nirmathas"], true);
     await attack(c.t, a, axe, "success");
     await attack(c.t, b, axe, "success");
     assert.match(warns.at(-1), /all against NA/);
-    assert.equal(c.t.actor.rollOptions.all["for-nirmathas"], true, "still on for the second Strike");
     await attack(c.t, a, axe, "criticalSuccess");
-    assert.equal(c.t.actor.rollOptions.all["for-nirmathas"], false);
+    assert.deepEqual(c.t.actor.toggles, [], "its sheet's −2 is the GM's");
     assert.deepEqual(cards().map((card) => [card.targets.map((t) => t.name), card.plan.resolution.check.against.value]), [[["NA"], 26]]);
     fresh();
     c = creature("For Nirmathas!");
@@ -153,4 +161,78 @@ test("Bloody Assault: bleed on both once both hit and PF2e applied damage from t
         const expected = mode === "both" ? [[`BA-${mode}`, `BB-${mode}`]] : [];
         assert.deepEqual(cards().map((card) => card.targets.map((t) => t.name)), expected, mode);
     }
+});
+
+// (Recheck 105) Hidden creatures' degree cards whispered and locked; Bloody Assault's damage needs its Strike's weapon, the creature and its token,
+// before the next attack — no spells, no allies; a creature swapped out of its token refused; Thunderous Tail ended by another ability.
+test("recheck 105: privacy and lock; Bloody Assault evidence; replacement actor; Tail stopped early", async () => {
+    fresh();
+    let c = creature("Avalanche Pummel");
+    const [secret] = foes("Secret5");
+    secret.hidden = true;
+    await live.playAbility(c.item, c.plan, c.t, [secret]);
+    const sent = [];
+    const create = ChatMessage.create;
+    ChatMessage.create = async (data) => { sent.push(data); const m = { id: `s${sent.length}`, ...data, getFlag(id, key) { return this.flags[id][key]; }, async update() { return this; } }; posted.push(m); return m; };
+    try { await attack(c.t, secret, c.weapon("Icicle Gouge"), "failure"); } finally { ChatMessage.create = create; }
+    const card = sent.find((data) => data.flags?.[ID]?.card);
+    assert.deepEqual(card.whisper, ["gm"]);
+    assert.equal(card.flags[ID].card.plan.lockTargets, true);
+    await assert.rejects(live.asGM(posted.find((m) => m.id?.startsWith("s") && m.flags?.[ID]?.card), "targets", null, { targetUuids: ["Token.Free"] }), /fixed/);
+
+    const taken = (victim, weapon, { speaker = victim, lost = 5 } = {}) => live.seriesAfterDamage({ speaker: { scene: "t", token: speaker.id }, flags: { pf2e: { context: { type: "damage-taken" }, origin: weapon ? { uuid: weapon.uuid } : null, appliedDamage: { uuid: victim.actor.uuid, isHealing: false, updates: lost ? [{ path: "system.attributes.hp.value", value: lost }] : [] } } } });
+    for (const mode of ["noOrigin", "resistedThenLater", "spell", "swap", "linked", "ally", "control"]) {
+        fresh();
+        c = creature("Bloody Assault");
+        c.t.disposition = -1;
+        const [a, b] = foes(`BA5-${mode}`, `BB5-${mode}`);
+        for (const each of [a, b]) { each.uuid = `Scene.t.Token.${each.id}`; each.disposition = 1; }
+        if (mode === "ally") b.disposition = -1;
+        const axe = c.weapon("Orc Necksplitter");
+        const spell = { name: "Ray", type: "spell", uuid: `Item.ray-${mode}`, actor: c.t.actor, system: { traits: { value: [] } } };
+        items.set(spell.uuid, spell);
+        const weapon = mode === "spell" ? spell : axe;
+        await live.playAbility(c.item, c.plan, c.t, []);
+        await attack(c.t, a, weapon, "success");
+        if (mode === "resistedThenLater") await taken(a, axe, { lost: 0 });
+        else await taken(a, mode === "noOrigin" ? null : axe);
+        await attack(c.t, b, weapon, "success");
+        if (mode === "swap") b.actor = tokenOf("Replacement5").actor;
+        const twin = tokenOf(`Twin5-${mode}`);
+        await taken(b, axe, { speaker: mode === "linked" ? twin : b });
+        if (mode === "resistedThenLater") { await attack(c.t, a, axe, "success"); await taken(a, axe); }
+        assert.equal(cards().length, mode === "control" ? 1 : 0, mode);
+    }
+
+    fresh();
+    c = creature("For Nirmathas!");
+    const [n] = foes("N5");
+    await live.playAbility(c.item, c.plan, c.t, [n]);
+    await attack(c.t, n, c.weapon("Battle Axe"), "success");
+    const original = n.actor;
+    n.actor = tokenOf("Replacement6").actor;
+    await attack(c.t, n, c.weapon("Battle Axe"), "success");
+    n.actor = original;
+    assert.equal(cards().length, 0);
+    assert.match(warns.at(-1), /all against N5/);
+
+    fresh();
+    c = creature("Thunderous Tail");
+    const [x, y] = foes("TX5", "TY5");
+    await live.playAbility(c.item, c.plan, c.t, []);
+    await attack(c.t, x, c.weapon("Tail"), "success");
+    await live.playAbility({ ...c.item, name: "Something Else" }, { builtin: "roll-option", option: "x", label: "x" }, c.t, []);
+    await attack(c.t, y, c.weapon("Tail"), "success");
+    assert.deepEqual(cards().map((card) => card.targets[0].name), ["TX5"], "the later tail Strike isn't part of it");
+});
+
+// (Recheck 105, found live) A Strike activity's card: its miss rows carry only a miss's own damage, never the hit's die.
+test("Hit 'Em Hard's card: the 1d6 on its hit rows only", async () => {
+    fresh();
+    const c = creature("Hit 'Em Hard");
+    const [foe] = foes("Rows");
+    await live.playAbility(c.item, c.plan, c.t, [foe]);
+    await attack(c.t, foe, c.weapon("Club"), "success");
+    const rows = cards()[0].plan.resolution.outcomes;
+    assert.deepEqual(Object.fromEntries(Object.entries(rows).map(([degree, row]) => [degree, row.damage.formulas?.map((f) => f.formula) ?? []])), { criticalSuccess: ["2*(1d6)[untyped]"], success: ["1d6[untyped]"], failure: [], criticalFailure: [] });
 });

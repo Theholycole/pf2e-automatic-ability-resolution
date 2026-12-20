@@ -2657,7 +2657,9 @@ function nativeToggleFor(item, wanted, selector) {
     const rules = item.system?.rules ?? [];
     const toggle = rules.find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
     if (!toggle || !wanted.length) return null;
+    // (Recheck 105: a bonus behind a broad selector — every Strike's damage, every attack — would reach its other attacks while on; not used.)
     const behind = rules.filter((rule) => [rule?.predicate ?? []].flat().includes(toggle.option) && selector(String([rule.selector].flat()[0] ?? "")));
+    if (behind.some((rule) => /^(?:strike-damage|damage|attack|strike-attack-roll|attack-roll|all)$/.test(String([rule.selector].flat()[0] ?? "")))) return null;
     const found = wanted.every((want) => behind.some((rule) => (want.value != null ? rule.key === "FlatModifier" && Number(rule.value) === want.value : rule.key === "DamageDice" && Number(rule.diceNumber) === want.dice && rule.dieSize === `d${want.die}` && (!want.type || rule.damageType === want.type) && (!want.category || rule.category === want.category))));
     return found ? { domain: toggle.domain ?? "all", option: toggle.option } : null;
 }
@@ -2705,20 +2707,22 @@ function strikeException(item, actor) {
         targeting: { target: "the creature the Strike hits", range: "touch", area: null },
         trigger: { event: "strike-activity" },
         lockTargets: true,
-        resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] }, criticalFailure: { ...none(), effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] } } }
+        // (Recheck 105: the printed check's traits kept — Thunderous Tail's "animal".)
+        resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc }, ...(check.traits?.length ? { traits: [...check.traits] } : {}) }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] }, criticalFailure: { ...none(), effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] } } }
     });
     const fixedSave = (check) => check?.save && check.dc && !check.basic;
     // For Nirmathas!: two Strikes at one target, its current penalty each and −2 (its sheet's toggle); the save only when both hit it.
     if ((match = new RegExp(`^(?:Frequency once per round )?(?:Effect )?${NAME} makes two ([\\w' -]+?) Strikes against the same target\\. Both Strikes use ${NAME}['’]s current multiple attack penalty, but each Strike takes a [–-](\\d+) penalty\\. A target hit by both attacks on the same turn must also succeed at a CHECK saving throw or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && fixedSave(checks[0])) {
-        const native = nativeToggleFor(item, [{ value: -Number(match[2]) }], (selector) => selector === "attack" || selector === "strike-attack-roll" || selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-attack`);
+        // (Recheck 105: its sheet's −2 sits on every attack, so the module never switches it; the GM takes −2 on these two attack rolls.)
+        const native = nativeToggleFor(item, [{ value: -Number(match[2]) }], (selector) => selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-attack`);
         const once = /^Frequency once per round /i.test(words);
         return activity({
             strike: sheetStrikeName(actor, match[1].toLowerCase()),
             strikeRanged: false,
             onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
             series: { count: 2, target: "same", bothHit: proneSave(checks[0]) },
-            ...(native ? { nativeToggle: native, nativeAttack: true } : {}),
-            notes: [`Both Strikes at its current multiple attack penalty${native ? "" : `, each at −${match[2]}`}.`, ...(once ? ["Once per round."] : [])]
+            ...(native ? { nativeToggle: native } : {}),
+            notes: [`Both attack rolls use its current multiple attack penalty (the second doesn't increase it)${native ? "" : `, and each takes a −${match[2]} penalty — add it to both rolls`}.`, ...(once ? ["Once per round."] : [])]
         });
     }
     // Thunderous Tail: up to three Strikes, each at another creature; each hit a save, its DC by the Strike's degree.

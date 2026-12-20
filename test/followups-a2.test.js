@@ -345,3 +345,25 @@ test("recheck 104: outstanding damage on rearm, another activity or another atta
     assert.deepEqual([cards().length, /earlier turn/.test(warns.at(-1))], [0, true]);
     game.combat = null; game.combats = null;
 });
+
+// (Recheck 105) A stale marker, then a fresh use of the same item: the retry leaves the fresh marker while its toggle is on.
+test("recheck 105: a failed marker clear, a fresh use, then the retry — the fresh marker stays", async () => {
+    const goat = tokenOf("Goat5", 100, ["animal"]);
+    const { t } = volodmyra();
+    t.actor.uuid += ".r105";
+    scene.tokens = [t, goat];
+    setCombat([t, goat]);
+    const item = smashItem(t.actor);
+    const plan = compileAbility(item, { actor: t.actor });
+    const axe = { name: "Greataxe", type: "melee", uuid: "Item.axe5", actor: t.actor, system: { traits: { value: [] } } };
+    const unset = item.unsetFlag;
+    item.unsetFlag = async () => null;
+    await live.playAbility(item, plan, t, [goat]);
+    await attack(t, goat, axe, "failure");
+    item.unsetFlag = unset;
+    await live.playAbility(item, plan, t, [goat]);
+    const fresh = item.flags[ID].armedToggle;
+    await live.retryStaleFlags();
+    assert.deepEqual([item.flags[ID].armedToggle, t.actor.rollOptions.damage["overhand-smash"]], [fresh, true]);
+    game.combat = null; game.combats = null;
+});

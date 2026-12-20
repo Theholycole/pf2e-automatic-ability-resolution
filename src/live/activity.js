@@ -39,7 +39,8 @@ export function activityRider(activity, { strikeType = null, targetProne = false
     if (!hit.length && !critical.length && !formulas.length && !criticalOnly.length && !push && !criticalPush && !splash.length && !native && !missDamage.length) return save;
     // (A critical hit doubles the Strike's damage, its extra dice too.)
     const row = (effects, double, moved = push, more = [], landed = true) => {
-        const all = [...formulas.map((formula) => ({ formula: double ? doubled(formula) : formula })), ...more.map((formula) => ({ formula }))];
+        // (Recheck 105, found live: a miss's row has only its own damage, never the hit's.)
+        const all = [...(landed ? formulas : []).map((formula) => ({ formula: double ? doubled(formula) : formula })), ...more.map((formula) => ({ formula }))];
         return {
             damage: all.length ? { mode: "formulas", formulas: all, rollScope: "outcome" } : { ...NONE },
             effects,
