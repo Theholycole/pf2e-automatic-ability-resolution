@@ -637,6 +637,12 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             ui.notifications?.warn?.(`${item.name}: target exactly one creature adjacent to ${sourceToken?.name ?? item.actor.name}${sourceToken ? "" : " (its token on the scene)"}.`);
             return;
         }
+        // (Position family: on the creature it holds — exactly one target, Grabbed or Restrained now; a requirement it can't see, the GM confirms.)
+        if (plan.targeting?.held) {
+            const holdsIt = chosenTargets.length === 1 && [...(chosenTargets[0].actor?.itemTypes?.condition ?? [])].some((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.active !== false);
+            if (!holdsIt) { ui.notifications?.warn?.(`${item.name}: target the one creature ${sourceToken?.name ?? item.actor.name} has Grabbed (it must be Grabbed or Restrained).`); return; }
+            if (plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
+        }
         // (Saves audit, Ball Lightning Breath: one damage roll; the primary's card, then the arcs' to its nearest creatures at their own DC.)
         if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
         const fixed = sourceToken ? areaRecipients(plan, sourceToken) : null;

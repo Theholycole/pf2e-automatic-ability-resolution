@@ -30,8 +30,48 @@ function assistOrGM(item, options) {
     if (!fallback || !["adventure", "state"].includes(fallback.gm) || compileDepth > 1) return fallback;
     if (item?.type === "action" && gmDecided((options.actor ?? item.actor ?? item.parent)?.name, item.name)) return fallback;
     // (State family: a requirement the module can't see — "state" — is the GM's confirmation at use; only the native switch takes it.)
-    if (fallback.gm === "state") return nativeToggle(item) ?? fallback;
-    return nativeToggle(item) ?? selfPetrify(item) ?? saveAssist(item) ?? selfRecovery(item) ?? strikeAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
+    if (fallback.gm === "state") return nativeToggle(item) ?? heldAssist(item) ?? fallback;
+    return nativeToggle(item) ?? selfPetrify(item) ?? heldAssist(item) ?? saveAssist(item) ?? selfRecovery(item) ?? strikeAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
+}
+
+// (Saves audit, Position family: an action on the creature it holds — "Requirements The bergworm has a creature Grabbed from its jaws Strike.
+// Effect … This deals 1d10 piercing damage and 1d6 cold damage." — on one creature that's Grabbed or Restrained (checked as it's used); its
+// damage applied, or its one save rolled with the results the GM's. A requirement the module can't see (holding its breath), the GM confirms.
+// What else it says, the GMs' from the printed words.)
+function heldAssist(item) {
+    if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
+    const html = String(item.system?.description?.value ?? "");
+    const text = htmlToPlainText(html.replace(/@Damage\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]\{([^}]*)\}/g, "$1").replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\]/g, (_, stat, dc) => `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`)).replace(/\s+/g, " ").trim();
+    const parts = /^Requirements? (.+?) Effect (.+)$/.exec(text);
+    if (!parts) return null;
+    const holds = /^(?:The [\w' -]+?|[A-Z][\w'-]+(?: [A-Z][\w'-]+)?) has a creature Grabbed(?: (?:with|from) (?:its|their|his|her) [\w' -]+?)?\.?$/.test(parts[1]);
+    const breath = /^The target must be holding its breath and be Grabbed by the [\w' -]+?\.?$/.test(parts[1]);
+    if (!holds && !breath) return null;
+    const effect = parts[2];
+    const sentences = effect.split(/(?<=[.!?])\s+(?=[A-Z(])/);
+    const checks = inlineTags(html, "Check").map(readCheck).filter(Boolean);
+    const components = damageComponents(html);
+    const traits = [...(item.system?.traits?.value ?? [])];
+    const common = { ...base(item), targeting: { target: "the creature it has grabbed", range: "touch", area: null, held: true }, trigger: { event: "use" }, ...(breath ? { requires: parts[1].replace(/\.$/, ""), confirmRequires: true, gmText: text } : {}) };
+    // (Its damage, no save: "This deals …" — and Clumsy for a creature that took cold damage "until it receives any kind or amount of healing",
+    // the GM's.)
+    if (!checks.length && components.length && inlineTags(html, "Damage").length === 1) {
+        const dealt = sentences.findIndex((sentence) => /\b(?:This deals|dealing|deals)\b/.test(sentence));
+        const rest = sentences.filter((sentence, index) => index !== dealt && index !== 0);
+        const cold = rest.length === 1 && /^A creature that takes \w+ damage in this way is Clumsy 1 until it receives any kind or amount of healing\.$/.test(rest[0]);
+        // (Only damage in that sentence — not Antler Toss's "plus falling damage", nor Venomous Bite's "and exposes the creature to …".)
+        if (dealt < 0 || (rest.length && !cold) || /\b(?:save|Strike|moves?|pushe?s?|pull|toss\w*|throws?|plus|expos\w*|fall\w*|into)\b/i.test(sentences[dealt]) || !/\bdamage\.$/.test(sentences[dealt]) || (dealt !== 0 && /\b(?:save|Strike|moves?|pushe?s?|pull|toss\w*|throws?)\b/i.test(sentences[0]))) return null;
+        const success = { damage: { mode: "shared", multiplier: 1, sourceComponentIds: components.map((component) => component.id) }, effects: [] };
+        return { ...common, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: { rollOnce: true, components }, outcomes: { criticalSuccess: none(), success, failure: none(), criticalFailure: none() } },
+            ...(cold ? { notes: [`${rest[0]} (The GM's: only a creature that took that damage, and it lasts until healed.)`] } : {}) };
+    }
+    // (One save, no damage: rolled on the card, its results the GM's — "begins to suffocate", "lose 1d4 actions worth of air".)
+    const saves = checks.filter((check) => check.save && check.dc);
+    if (saves.length === 1 && checks.length === 1 && !components.length && !saves[0].basic) {
+        return { ...common, automation: { level: "assisted" }, resolution: { kind: "save", check: { roll: "save", statistic: saves[0].statistic, basic: false, against: { dc: "fixed", value: saves[0].dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: none(), criticalFailure: none() } },
+            notes: ["The GM applies its results by hand."], gmText: text, privateWords: true, showNotes: true, assist: true, traits };
+    }
+    return null;
 }
 import { OTHER_WAY, STAGE_CONDITIONS, degreeSections, immunityDetails, inlineTags, modernInline, readCheck, readConditions, readDamage, readDuration, readImmunity, readLinger, readPush, readRange, readRecharge, readTemplate, readableText, sentencesOf, unconditional, conditionalDamage, noteUnread } from "./inline.js";
 import { compileSkillAction, readPenalties, readSkillCheck } from "./checks.js";
@@ -296,8 +336,10 @@ function inexorableMarch(item, actor) {
     const html = String(item.system?.description?.value ?? "");
     const plain = htmlToPlainText(html.replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "")).replace(/\s+/g, " ").trim();
     const dc = Number(/@Check\[(?:type:)?fortitude\|dc:(\d+)/i.exec(html)?.[1]);
-    const stride = /(?:^|\.\s)(?:The )?[^.]+? Strides up to (?:its|their) Speed, pushing back each creature whose space it moves into and damaging them if they try to stop its movement\. A creature can attempt to bar the way by succeeding at an? (?:Fortitude )?save\./i.test(plain);
-    const fist = /(?:^|\.\s)On a critical success, the resisting creature takes no damage; otherwise,? it(?: is|['’]s) damaged as if hit by (?:the [\w' -]+?['’]s|its|their) ([\w' -]+?)\./i.exec(plain);
+    const stride = /(?:^|\.\s)(?:The )?[^.]+? Strides up to (?:its|their) Speed, pushing back each creature whose space it moves into and damaging them if they try to stop its movement\. A creature can (?:attempt to )?bar the way by succeeding at an? (?:Fortitude )?save\./i.test(plain);
+    // (Saves audit, Position family: "it takes damage equal to that dealt by the golem's fist Strike", "the golem's blade Strike",
+    // "Cursebreaker's fist" — the same Strike, written other ways.)
+    const fist = /(?:^|\.\s)On a critical success, the resisting creature takes no damage; otherwise,? it(?: is|['’]s)? (?:damaged as if hit by|takes damage equal to that dealt by) (?:the [\w' -]+?['’]s|its|their|[A-Z][\w'-]*['’]s) ([\w' -]+?)(?: Strike)?(?:\.|$)/i.exec(plain);
     if (!dc || !stride || !fist) return null;
     const match = [null, dc, fist[1]];
     const components = strikeComponents(item, match[2], actor);
@@ -386,7 +428,11 @@ function trample(item, actor) {
     }
     const listed = /^\s*@Damage\[/.test(second) ? damageComponents(second) : [];
     // "hoof (3d6+6 damage; Prone creatures take 4d6+6 damage)": the Strike named before the brackets.
-    const named = listed.length ? listed : strikeName ? strikeComponents(item, strikeName.replace(/\s*\(.*$/, ""), actor) : [];
+    let named = listed.length ? listed : strikeName ? strikeComponents(item, strikeName.replace(/\s*\(.*$/, ""), actor) : [];
+    // (Saves audit, Position family: "… Small or smaller, Trampling each creature … deals the damage of the headbutt Strike" — the words after the
+    // size aren't a Strike's name; the Strike it names.)
+    const written = named.length ? null : /\bdamage of (?:the|its|her|his|their) ([\w' -]+?) Strike\b/i.exec(htmlToPlainText(html.split(/@Localize\[/i)[0]))?.[1];
+    if (written) named = strikeComponents(item, written, actor);
     // No such Strike (a troop has none): the first damage written beside the name.
     const components = named.length ? named : damageComponents(second).slice(0, 1);
     if (!check?.dc || !components.length) return null;
@@ -5122,14 +5168,19 @@ function passThrough(item, actor) {
     const moves = /\b(?:Flies or Strides|Strides or Flies|Strides up to double (?:its|their) Speed|(?:Swimming|Striding|Flying) twice|Strides twice|Flies twice)\b/i.exec(plain);
     const hits = /\bdeals the damage of (?:its|their|his|her) ([\w' -]+?) Strike to each creature whose space (?:it|they|he|she) enters? \((?:@C(?: save)?|basic Reflex save)\)\.?/i.exec(plain);
     const beside = /\bAny creature (?:the [\w' -]+?|it) was adjacent to at any point during this (?:Stride|movement|move) must attempt an? @C(?: save)?\./i.exec(plain);
-    if (!moves || (!hits && !beside)) return null;
+    // (Saves audit, Position family, Gulping Charge: "… gulping each creature whose space the worm enters and attempting a body Strike against each
+    // of them. … Creatures can attempt a basic Reflex save against this damage." — that Strike's damage, the save the printed one.)
+    const gulps = !hits && /\b(?:gulping|trampling) each creature whose space (?:the [\w' -]+?|it|they) enters? and attempting an? ([\w' -]+?) Strike against each of them\./i.exec(plain);
+    const against = gulps && /\bCreatures can attempt an? @C(?: save)? against this damage\./i.exec(plain);
+    if (gulps && !against) return null;
+    if (!moves || (!hits && !beside && !gulps)) return null;
     const twice = /\btwice\b|\bdouble\b/i.test(moves[0]);
     const size = sizeOf(/\b((?:tiny|small|medium|large|huge|gargantuan) or smaller)\b/i.exec(plain)?.[1] ?? "") ?? "gargantuan";
-    const components = hits ? strikeComponents(item, hits[1], actor) : [];
-    if (hits && !components.length) return null;
+    const components = hits ? strikeComponents(item, hits[1], actor) : gulps ? strikeComponents(item, gulps[1], actor) : [];
+    if ((hits || gulps) && !components.length) return null;
     const rows = components.length ? basicRows(components.map((component) => component.id)) : { criticalSuccess: none(), success: none(), failure: none(), criticalFailure: none() };
     if (/\bIf it critically fails, it's knocked Prone\b|\bcritically fails? (?:is|are) knocked Prone\b/i.test(plain)) rows.criticalFailure = { ...rows.criticalFailure, effects: [...(rows.criticalFailure.effects ?? []), { kind: "condition", slug: "prone", value: null, duration: null }] };
-    const read = (sentence) => moves && sentence.includes(moves[0]) || (hits && sentence.includes(hits[0].slice(0, 30))) || (beside && sentence.includes(beside[0].slice(0, 30))) || /\bknocked Prone\b/i.test(sentence) || /\bcan(?:'|’)?t use [\w' -]+? (?:again )?for\b/i.test(sentence);
+    const read = (sentence) => moves && sentence.includes(moves[0]) || (against && sentence.includes(against[0])) || (hits && sentence.includes(hits[0].slice(0, 30))) || (beside && sentence.includes(beside[0].slice(0, 30))) || /\bknocked Prone\b/i.test(sentence) || /\bcan(?:'|’)?t use [\w' -]+? (?:again )?for\b/i.test(sentence);
     const notes = sentences.filter((sentence) => !read(sentence) && !/^The [\w' -]+? (?:stretches|barrels|whirls)\b/i.test(sentence));
     // (Also "can't use Burning Rush for 1d4 rounds", without "again".)
     const recharge = readRecharge(html) ?? /\bcan(?:'|’)?t use [\w' -]+? for \[\[\/(?:gm|b)?r (\d+d\d+)/i.exec(html)?.[1] ?? null;
