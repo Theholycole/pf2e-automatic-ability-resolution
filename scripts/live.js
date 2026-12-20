@@ -1065,7 +1065,7 @@ async function unarmedStrike(message, origin) {
 
 // A monster's or a hazard's Strike that hits and lists riders (Grab, Knockdown, Push, a venom): a card for each. The Strike of
 // a Strike activity used just before: a card with the activity's results on a hit.
-async function cardsForRiders(message) {
+export async function cardsForRiders(message) {
     const context = message.flags?.pf2e?.context;
     if (context?.type !== "attack-roll") return;
     const origin = message.flags?.pf2e?.origin?.uuid ?? null;
@@ -1102,11 +1102,15 @@ async function cardsForRiders(message) {
     const pending = pendingActivities.get(actor.uuid);
     if (pending && Date.now() - pending.at > ACTIVITY_WAIT) pendingActivities.delete(actor.uuid);
     else if (pending) {
+        // (Recheck 23: a spell's attack roll — its origin a spell, or PF2e's spell options — is never a Strike assist's Strike, whatever its slug;
+        // an Effect-granted Strike, a stance's, still is.)
+        const options = context.options ?? [];
+        const spellRoll = strike?.type === "spell" || options.includes("item:type:spell") || options.some((option) => /^(?:origin:)?item:trait:(?:spell|cantrip)$/.test(option));
         // (A Strike a stance grants: its message's origin is the stance's Effect, so the Strike by its roll options, named on the card.)
-        const granted = !["weapon", "melee"].includes(strike?.type) ? strikesFromOptions(context.options ?? []).find((each) => strikeMatches(pending.plan, each)) : null;
+        const granted = !["weapon", "melee"].includes(strike?.type) && !(pending.plan.strikeAssist && spellRoll) ? strikesFromOptions(options).find((each) => strikeMatches(pending.plan, each)) : null;
         const used = granted ? { name: granted.name.replace(/\b\w/g, (letter) => letter.toUpperCase()), system: strike?.system ?? {}, actor } : strike;
         // (Recheck 22: an any-Strike assist takes a weapon or natural Strike, never a spell's attack roll.)
-        const spellAttack = pending.plan.strikeAssist && !granted && !["weapon", "melee"].includes(strike?.type);
+        const spellAttack = pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
         if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {
             // (Batch 152, Fan of Daggers: each of its Strikes, a card on a critical hit only.)
             if (pending.left > 1) pending.left--;
