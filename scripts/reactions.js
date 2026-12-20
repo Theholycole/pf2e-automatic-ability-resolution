@@ -1430,14 +1430,14 @@ function wire(message, html) {
             if (!target) {
                 const saved = game.messages?.get?.(link.dataset.aarSave);
                 if (!saved) return ui.notifications?.warn?.("That save isn't in the chat log any more (it was deleted).");
+                // (Recheck 70/71: a save this user can't see — no popout, no details.)
+                if (saved.visible === false || saved.isContentVisible === false) return ui.notifications?.info?.("That save can't be shown here.");
                 // (Foundry 13+'s message popout; the older one by its own signature.)
                 try {
                     const Popout = globalThis.foundry?.applications?.sidebar?.apps?.ChatPopout;
                     if (Popout) return void (await new Popout({ message: saved }).render({ force: true }));
                     if (globalThis.ChatPopout) return void (await new globalThis.ChatPopout(saved).render(true));
                 } catch (error) { console.warn(`${MODULE_ID} | save popout`, error); }
-                // (Recheck 70: a save this user can't see — no details.)
-                if (saved.visible === false || saved.isContentVisible === false) return ui.notifications?.info?.("That save can't be shown here.");
                 const roll = saved.rolls?.[0];
                 return ui.notifications?.info?.(`${saved.speaker?.alias ?? "The save"}: ${String(saved.flavor ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()} — rolled ${roll?.total ?? "?"} (save ${String(saved.id).slice(-4)}).`);
             }
