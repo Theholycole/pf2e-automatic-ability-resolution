@@ -26,7 +26,7 @@
 // Using one marks the monster "Reaction used" until the start of its next turn.
 
 import { distanceFeet, pathPositions } from "../../pf2e-resolution-core/src/model/grid.js";
-import { REACTION_KINDS, blocksReactions, reactionCount, reactionOpen, damageNote, degreeOf, degreeWords, higherAC, hitSetsOff, leftReach, offerHTML, onlyStrike, followMove, ownStrikeSetsOff, reactionRounds, withdrawMove } from "../src/live/reactions.js";
+import { DEGREES, REACTION_KINDS, blocksReactions, reactionCount, reactionOpen, damageNote, degreeOf, degreeWords, higherAC, hitSetsOff, leftReach, offerHTML, onlyStrike, followMove, ownStrikeSetsOff, reactionRounds, withdrawMove } from "../src/live/reactions.js";
 import { box, gridOf, inEncounter, runningCombat } from "./auras.js";
 import { startZone } from "./zones.js";
 import { startConjure } from "./conjure.js";
@@ -943,7 +943,7 @@ async function saveAnswers(message, context, scene, combat, saver) {
                 if (!Number.isFinite(dc) || !Number.isFinite(roll?.total)) continue;
                 const skill = plan.skill.replace(/^\w/, (letter) => letter.toUpperCase());
                 // (Gadget Defense: what the save doesn't show — the effect deals Hit Point damage — asked first.)
-                await offer({ ...(plan.confirm ? { confirm: plan.confirm } : {}), kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
+                await offer({ ...(plan.confirm ? { confirm: plan.confirm } : {}), kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save (DC ${dc}${message.item?.name ? `, against ${message.item.name}` : ""})`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
                 break;
             }
             // (Batch 65: "must use the new result", keep "new"; a free action's.)
@@ -1372,13 +1372,16 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         if (!(state?.status === "open" && state.monster?.tokenUuid === monster.uuid && state.target?.tokenUuid === (target?.uuid ?? undefined) && state.kind === kind)) return false;
         // (Recheck 51: Slough's offer for another condition is its own; the one reaction is still checked as it's used.)
         if (kind === "negate" && state.negate?.itemId !== negate?.itemId) return false;
+        // (Recheck 67: a save-in-place offer for another save is its own; the one reaction is still checked as it's used.)
+        if (kind === "save-skill" && state.attack?.messageId !== attack?.messageId) return false;
         return !window || !state.window || (state.window.combatId === window.combatId && state.window.round === window.round);
     });
     if (open) return;
     // (Recheck 49, Stir the Spores: not while it recharges.)
     if (kind === "card" && compile(item)?.trigger?.recharge && rechargeWarning(actor, item.name)) return;
     // (Batch 118: a reaction card's own notes — Furious Roar's Stride toward the source and its flat check — for the GM, on the offer.)
-    if (kind === "card") {
+    // (Recheck 67: a save-in-place reaction's too — Gadget Defense's lockout, Rhapsodic Flourish's feedback.)
+    if (kind === "card" || kind === "save-skill") {
         const extra = (compile(item)?.notes ?? []).filter((line) => !String(note ?? "").includes(line));
         if (extra.length) note = [note, ...extra].filter(Boolean).join(" ");
     }
@@ -1763,7 +1766,9 @@ async function useClaimed(message, state, actor, monster, slug) {
         const item = await fromUuid(state.ability.uuid);
         const roll = await statistic.roll({ dc: { value: state.attack.dc, label: "The save's DC" }, skipDialog: true, ...(item ? { item } : {}) });
         if (!Number.isFinite(roll?.total)) throw new Error("The check wasn't rolled.");
-        const after = degreeOf(roll.total, state.attack.dc, roll.dice?.[0]?.total ?? null);
+        // (Recheck 67: PF2e's own degree when it gives one — adjustments such as a feat's included — else from the total and the natural die.)
+        const pf2eDegree = roll.options?.degreeOfSuccess ?? roll.degreeOfSuccess;
+        const after = Number.isInteger(pf2eDegree) && pf2eDegree >= 0 && pf2eDegree <= 3 ? DEGREES[pf2eDegree] : degreeOf(roll.total, state.attack.dc, roll.dice?.[0]?.total ?? null);
         // (Batch 263, Rhapsodic Flourish: its check in place of the save, whatever it rolls.)
         result = state.attack.instead
             ? `${state.ability.name}: its ${state.skill.slug} check (${roll.total}) replaces the save, so the save is ${degreeWords(after, true)}. Apply that result instead.`
