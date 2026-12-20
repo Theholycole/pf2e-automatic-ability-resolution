@@ -942,7 +942,8 @@ async function saveAnswers(message, context, scene, combat, saver) {
                 const dc = context.dc?.value;
                 if (!Number.isFinite(dc) || !Number.isFinite(roll?.total)) continue;
                 const skill = plan.skill.replace(/^\w/, (letter) => letter.toUpperCase());
-                await offer({ kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
+                // (Gadget Defense: what the save doesn't show — the effect deals Hit Point damage — asked first.)
+                await offer({ ...(plan.confirm ? { confirm: plan.confirm } : {}), kind: "save-skill", item, monster: token, actor, target: self ? null : saver, trigger: `failed ${self ? "its" : "a"} ${statistic ?? ""} save`.replace(/ {2,}/g, " "), skill: { slug: plan.skill }, attack: { messageId: message.id, total: roll.total, dc, before: context.outcome, ...(plan.instead ? { instead: true } : {}) }, note: plan.ally ? `One ${skill} check counts for it and its ${plan.allyTrait ? `${plan.allyTrait} ` : ""}allies in the area against that effect.` : null });
                 break;
             }
             // (Batch 65: "must use the new result", keep "new"; a free action's.)

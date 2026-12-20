@@ -86,3 +86,14 @@ test("Perverse Prayer: a divine spell cast within 30 feet; a Will save or the sp
     assert.deepEqual([p.trigger.event, p.trigger.triggers, p.trigger.within, p.trigger.tradition, p.trigger.verbal, p.resolution.check.against.value], ["provoke", ["cast"], 30, "divine", true, 29]);
     assert.match(p.notes.join(" "), /Sustains a divine spell/);
 });
+
+test("Rhapsodic Flourish (Ghostlight Sister): \"would roll a save\" too — Performance in place of it, against auditory or sonic effects", () => {
+    const p = make("Rhapsodic Flourish", "<p><strong>Trigger</strong> The Ghostlight Sister would roll a save against an auditory or sonic effect</p><hr /><p><strong>Effect</strong> The Ghostlight Sister performs a refrain that deflects sonic vibrations and rolls a @Check[performance] check in place of the triggering saving throw. Sonic feedback rebounds from the effect, dealing @Damage[1d6[sonic]] damage to the source of the triggering effect if the Performance check succeeded or @Damage[2d6[sonic]] damage to the Ghostlight Sister on a failure.</p>");
+    assert.deepEqual([p.builtin, p.skill, p.against, p.instead], ["save-skill", "performance", ["auditory", "sonic"], true]);
+});
+
+test("Gadget Defense: Crafting in place of any save, the GM confirming the effect deals Hit Point damage; the lockout, a note", () => {
+    const p = make("Gadget Defense", "<p><strong>Trigger</strong> Zaiho would roll a saving throw against an effect that would cause Hit Point damage</p><hr /><p><strong>Effect</strong> Zaiho quickly procures some outlandish gadget or device from his pouches to protect himself from the triggering effect. Rather than roll the normal saving throw against the effect, Zaiho instead attempts a @Check[crafting] check in place of that saving throw, treating the result of this check as the result of the saving throw instead. If this results in a critical failure, Zaiho's gadgets are damaged, and he can no longer use this reaction for 24 hours.</p>");
+    assert.deepEqual([p.builtin, p.skill, p.against, p.instead, p.confirm], ["save-skill", "crafting", undefined, true, "Would that effect deal Hit Point damage?"]);
+    assert.match(p.notes[0], /24 hours/);
+});

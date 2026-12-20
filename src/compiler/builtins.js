@@ -2094,9 +2094,12 @@ export function readSaveSkill(text) {
     // (Batch 263, Rhapsodic Flourish: "Trigger The fiddling bones would roll a saving throw against an auditory or sonic effect Effect … They roll a
     // Performance check in place of the triggering saving throw. Sonic feedback rebounds from the effect, dealing 1d6 sonic damage to the source … if the
     // Performance check succeeded or 2d6 sonic damage to the fiddling bones on a failure." — its Performance in place of that save; the feedback, a note.)
-    const instead = /^(?:The )?[\w' -]+? would roll a saving throw against an? (\w+(?: or \w+)*) effect$/i.exec(split[1].trim());
-    const insteadSkill = instead ? /\b(?:rolls?|makes?) an? (Acrobatics|Athletics|Deception|Diplomacy|Intimidation|Performance|Religion|Occultism|Survival) check in place of the triggering saving throw\.((?: [^.]+\.)*)$/i.exec(split[2]) : null;
-    if (insteadSkill) return { builtin: "save-skill", skill: insteadSkill[1].toLowerCase(), against: instead[1].toLowerCase().split(/\s+or\s+/), instead: true, ...(insteadSkill[2].trim() ? { notes: [readableText(insteadSkill[2].trim())] } : {}) };
+    // (Trigger family: Ghostlight Sister's "would roll a save against an auditory or sonic effect"; Gadget Defense's "would roll a saving throw against
+    // an effect that would cause Hit Point damage" — any save, the GM confirming the effect deals Hit Point damage — its Crafting "in place of that
+    // saving throw, treating the result of this check as the result of the saving throw instead"; what follows, notes.)
+    const instead = /^(?:The )?[\w' -]+? would roll a (?:saving throw|save) against (?:an? (\w+(?: or \w+)*) effect|(an effect that would cause Hit Point damage))$/i.exec(split[1].trim());
+    const insteadSkill = instead ? /\b(?:rolls?|makes?|attempts?) an? (Acrobatics|Athletics|Crafting|Deception|Diplomacy|Intimidation|Performance|Religion|Occultism|Survival) check in place of (?:the triggering|that) saving throw(?:, treating the result of this check as the result of the saving throw instead)?\.((?: [^.]+\.)*)$/i.exec(split[2]) : null;
+    if (insteadSkill) return { builtin: "save-skill", skill: insteadSkill[1].toLowerCase(), ...(instead[1] ? { against: instead[1].toLowerCase().split(/\s+or\s+/) } : { confirm: "Would that effect deal Hit Point damage?" }), instead: true, ...(insteadSkill[2].trim() ? { notes: [readableText(insteadSkill[2].trim())] } : {}) };
     const trigger = /^(?:The )?[\w' -]+?(?: or (?:one of (?:its|their|his|her) allies|an ally) within (\d+) feet)? attempts an? (?:(Fortitude|Reflex|Will) )?(?:saving throw|save)(?: against an? (\w+(?: or \w+)*) effect)?$/i.exec(split[1]);
     if (!trigger) return null;
     const said = split[2].trim().split(/(?<=\.)\s+(?=[A-Z])/);
