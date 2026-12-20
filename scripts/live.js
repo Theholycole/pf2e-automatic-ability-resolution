@@ -648,13 +648,20 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             if (hold === "unknown" && !(await confirmHold(item, sourceToken, chosenTargets[0], plan))) return;
             if (plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
             if (holdState(holder, chosenTargets[0]) !== hold) { ui.notifications?.warn?.(`${item.name}: ${chosenTargets[0].name}'s hold changed — use it again.`); return; }
+            // (Recheck 38: the card bound to that hold — its Grabbed or Restrained as it is now, and who held it — so a new one isn't taken for it.)
+            plan = { ...plan, heldBinding: holdBinding(chosenTargets[0], hold) };
         }
         // (Recheck 37: a move through creatures up to a size — a known bigger one refused; its Strike against each first where it says so.)
         if (plan.targeting?.trample?.size) {
             const big = chosenTargets.filter((token) => !fitsSize(token.actor?.system?.traits?.size?.value, plan.targeting.trample.size));
             if (big.length) { ui.notifications?.warn?.(`${item.name}: only ${plan.targeting.trample.size} or smaller creatures — not ${big.map((token) => token.name).join(", ")}.`); return; }
         }
-        if (plan.confirmHit && !(await confirmWords(item, sourceToken, plan.confirmHit, "Were these the creatures it hit?"))) return;
+        // (Recheck 38: the creatures the GM confirmed, and those only — fixed on the card.)
+        if (plan.confirmHit) {
+            if (!chosenTargets.length) { ui.notifications?.warn?.(`${item.name}: target the creatures its Strike hit first.`); return; }
+            if (!(await confirmWords(item, sourceToken, `${plan.confirmHit} Targets: ${chosenTargets.map((token) => token.name).join(", ")}.`, "Were these the creatures it hit?"))) return;
+            plan = { ...plan, lockTargets: true };
+        }
         // (Saves audit, Ball Lightning Breath: one damage roll; the primary's card, then the arcs' to its nearest creatures at their own DC.)
         if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
         const fixed = sourceToken ? areaRecipients(plan, sourceToken) : null;
@@ -940,6 +947,25 @@ function holdState(holder, other) {
     const knownBy = (actor.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug)).map((effect) => effect.flags[MODULE_ID].timedCondition.sourceActorUuid).filter(Boolean);
     if (!knownBy.length) return "unknown";
     return knownBy.includes(holder.actor?.uuid) ? "known" : "other";
+}
+
+// (Recheck 38) What a held card's creature is held by when it's posted: its Grabbed/Restrained condition ids, and the holder its grab Effect names.
+function holdBinding(target, hold) {
+    const actor = (target?.document ?? target)?.actor ?? target?.actor;
+    const conditions = (actor?.itemTypes?.condition ?? []).filter((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.active !== false).map((entry) => entry.id ?? null).filter(Boolean);
+    const effects = (actor?.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug)).map((effect) => effect.id ?? null).filter(Boolean);
+    return { hold, conditions, effects };
+}
+function heldStill(holder, target, binding) {
+    const now = holdState(holder, target);
+    if (now === "no" || now === "other") return false;
+    if (!binding) return true;
+    const current = holdBinding(target, now);
+    // (The same Grabbed or Restrained it had — not a new one in its place; a known holder's grab Effect still there; an unknown hold still unknown.)
+    if (binding.conditions.length && !binding.conditions.some((id) => current.conditions.includes(id))) return false;
+    if (binding.hold === "known" && (now !== "known" || (binding.effects.length && !binding.effects.some((id) => current.effects.includes(id))))) return false;
+    if (binding.hold === "unknown" && now !== "unknown") return false;
+    return true;
 }
 
 async function confirmHold(item, sourceToken, target, plan) {
@@ -1982,14 +2008,15 @@ async function press(message, action, targetId, data = {}) {
         if (state.plan?.trigger?.nextHit) throw new Error(`${state.ability.name} is on the first creature its Strike hit; its target can't change.`);
         if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
-        // (Recheck 37: a move through creatures up to a size — a known bigger one refused on retarget too.)
-        if (state.plan?.targeting?.trample?.size && Array.isArray(data.targetUuids)) {
-            const big = (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor && !fitsSize(token.actor.system?.traits?.size?.value, state.plan.targeting.trample.size));
-            if (big.length) throw new Error(`${state.ability.name}: only ${state.plan.targeting.trample.size} or smaller creatures — not ${big.map((token) => token.name).join(", ")}.`);
-        }
+
         let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
         // (Recheck 13: each creature once, the same list checked and put on the card.)
         tokens = [...new Map(tokens.filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id, token])).values()];
+        // (Recheck 37/38: a move through creatures up to a size — the list as resolved, however it came, a known bigger one refused.)
+        if (state.plan?.targeting?.trample?.size) {
+            const big = tokens.filter((token) => token?.actor && !fitsSize(token.actor.system?.traits?.size?.value, state.plan.targeting.trample.size));
+            if (big.length) throw new Error(`${state.ability.name}: only ${state.plan.targeting.trample.size} or smaller creatures — not ${big.map((token) => token.name).join(", ")}.`);
+        }
         // (Recheck 12: Ball Lightning's arcs — checked on the creatures as found now, each once: every closer one kept, only tied ones swapped in.)
         if (state.plan?.arcSwap) {
             const swap = state.plan.arcSwap;
@@ -2192,8 +2219,7 @@ async function applyCardNow(message) {
         const holder = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
         for (const target of state.targets) {
             const token = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
-            const hold = holder && token ? holdState(holder, token) : "no";
-            if (hold === "no" || hold === "other") throw new Error(`${target.name} isn't held by ${state.source.name} any more; nothing was applied.`);
+            if (!(holder && token && heldStill(holder, token, state.plan.heldBinding))) throw new Error(`${target.name} isn't held by ${state.source.name} as it was (freed, or held anew); nothing was applied.`);
         }
     }
     const core = game.modules.get(CORE_ID)?.api;

@@ -56,7 +56,24 @@ test("held: another known holder refused; unknown confirmed by the GM; the card'
     assert.doesNotMatch(card.content, /Use my targets/);
     await assert.rejects(live.asGM(card, "targets", null, { targetUuids: [free.uuid] }), /fixed/);
     ally.actor.itemTypes.condition.length = 0;
-    await assert.rejects(live.asGM(card, "apply", null, {}), /isn't held by Bergworm any more/);
+    await assert.rejects(live.asGM(card, "apply", null, {}), /isn't held by Bergworm as it was/);
+});
+
+// (Recheck 38) A known hold replaced — a new Grabbed, the grab Effect gone — isn't the hold it was posted on.
+test("held: a replacement Grabbed is refused at Apply; the unchanged hold applies", async () => {
+    posted.length = 0;
+    const kept = token("Kept", { held: true, by: "Actor.Bergworm" });
+    kept.actor.itemTypes.condition[0].id = "g1";
+    kept.actor.itemTypes.effect[0].id = "e1";
+    tokens.set(kept.uuid, kept);
+    let applied = 0;
+    kept.actor.applyDamage = async () => { applied++; };
+    await live.playAbility(gnaw, plan, worm, [kept]);
+    const card = posted.find((m) => m.flags?.[ID]?.card);
+    kept.actor.itemTypes.condition[0] = { slug: "grabbed", active: true, id: "g2" };
+    kept.actor.itemTypes.effect.length = 0;
+    await assert.rejects(live.asGM(card, "apply", null, {}), /as it was/);
+    assert.equal(applied, 0);
 });
 
 test("trample: a known Huge creature refused for a Small-or-smaller trample", async () => {
@@ -69,5 +86,26 @@ test("trample: a known Huge creature refused for a Small-or-smaller trample", as
     assert.equal(posted.length, 0);
     assert.match(warns.at(-1), /only small or smaller/);
     await live.playAbility(trample, tplan, sunset, [token("Kobold", { size: "sm" })]);
-    assert.match(posted.find((m) => m.flags?.[ID]?.card).content, /Only Small or smaller creatures, each once; it moves up to double its Speed/);
+    const card = posted.find((m) => m.flags?.[ID]?.card);
+    assert.match(card.content, /Only Small or smaller creatures, each once; it moves up to double its Speed/);
+    // (Recheck 38: a retarget's list as resolved — the GM's own targets, no uuids sent — checked too.)
+    users[0].targets = new Set([token("Giant2", { size: "huge" })]);
+    await assert.rejects(live.asGM(card, "targets", null, {}), /only small or smaller/);
+    users[0].targets = new Set();
+});
+
+// (Recheck 38) Gulping Charge: the creatures the GM confirmed it hit, fixed on the card; none targeted, nothing asked or posted.
+test("Gulping Charge: confirmed creatures fixed; empty refused", async () => {
+    posted.length = 0;
+    const gw = token("Gluttonworm");
+    gw.actor.items = [{ type: "melee", name: "Body", system: { damageRolls: { a: { damage: "4d8+18", damageType: "bludgeoning" } } } }];
+    const gulp = { type: "action", name: "Gulping Charge", uuid: null, actor: gw.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 3 }, traits: { value: [] }, rules: [], description: { value: "<p>The gluttonworm Strides up to double its Speed and can move through the spaces of Large or smaller creatures, gulping each creature whose space the worm enters and attempting a body Strike against each of them.</p><p>The gluttonworm can use this Strike on each creature only once in a single use of Gulping Charge. Creatures can attempt a @Check[reflex|dc:41|basic] save against this damage.</p>" } } };
+    const gplan = compileAbility(gulp, { actor: gw.actor, pack: "strength-of-thousands-bestiary" });
+    await live.playAbility(gulp, gplan, gw, []);
+    assert.equal(posted.length, 0);
+    const small = token("Small", { size: "sm" });
+    await live.playAbility(gulp, gplan, gw, [small]);
+    const card = posted.find((m) => m.flags?.[ID]?.card);
+    assert.doesNotMatch(card.content, /Use my targets/);
+    await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Free"] }), /fixed/);
 });
