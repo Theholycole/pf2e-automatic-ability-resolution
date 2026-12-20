@@ -5,7 +5,7 @@
 // button. Its maker isn't harmed by its own zone. A zone that's gone once it acts (zone.once, the item module's snares) goes with its first
 // creature.
 
-import { AIMED, aimedShape, burstReaches, burstWords, coveredSquares, entryDirection, incomingFits, modifierWords, snareSquare, spentZoneCard, zoneActions, zoneDamagePlan, zoneEndsAt, zoneMemberEffect, zoneOver, zoneRegion, zoneSetOff } from "../src/live/zones.js";
+import { AIMED, aimedShape, burstReaches, burstWords, coveredSquares, damageWords, entryDirection, incomingFits, modifierWords, placementSnap, snareSquare, spentZoneCard, zoneActions, zoneDamagePlan, zoneEndsAt, zoneMemberEffect, zoneOver, zoneRegion, zoneSetOff } from "../src/live/zones.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { box, gridOf } from "./auras.js";
 import { isActiveGM, postCard } from "./live.js";
@@ -76,7 +76,7 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
     const place = at?.token ?? (token ? { id: token.id, x: token.x, y: token.y, width: token.width, height: token.height, shape: token.shape } : null);
     if (!place || !scene) {
         await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: its area needs the creature's token on the scene.`]);
-        return;
+        return { regions: [], message: null };
     }
     const rolled = zone.lasts?.valueRoll ? (await new Roll(zone.lasts.valueRoll).evaluate()).total : null;
     const combat = game.combats?.find?.((entry) => entry.started && (entry.scene?.id ?? canvas.scene?.id) === scene.id) ?? null;
@@ -91,7 +91,14 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
         let region = null;
         if (built.place && canvas.scene?.id === scene.id && canvas.regions?.placeRegion) {
             ui.notifications.info(`${item.name}: place its area${zone.range ? ` (within ${zone.range} feet)` : ""}; the mouse wheel turns it, right-click skips it.`);
-            region = await canvas.regions.placeRegion(built.data, { create: true }).catch(() => null);
+            // (A burst from a grid intersection, a square's or line's sides on the grid lines, src/live/zones.js placementSnap.)
+            const snapping = placementSnap(built.data.shapes?.[0], scene.grid.size);
+            const onMove = snapping ? ({ shape, position, snap }) => {
+                if (!snap) return;
+                shape.move(canvas.grid.getSnappedPoint(position, { mode: snapping === "vertex" ? CONST.GRID_SNAPPING_MODES.VERTEX : CONST.GRID_SNAPPING_MODES.CENTER }), { snap: false });
+                return false;
+            } : undefined;
+            region = await canvas.regions.placeRegion(built.data, { create: true, ...(onMove ? { onMove } : {}) }).catch(() => null);
         } else {
             [region] = await scene.createEmbeddedDocuments("Region", [built.data]);
         }
@@ -107,15 +114,17 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
         modifierWords(zone.modifiers),
         zone.inside?.length ? "its own rules on those inside it names" : null,
         zone.adjustments?.length ? "its allies' and foes' checks changed inside" : null,
-        zone.damage?.length ? "damage at a turn's end inside" : null,
+        damageWords(zone.damage),
         zone.once ? "gone once a creature sets it off" : null
     ].filter(Boolean);
     const placed = made.length ? "" : " <em>Not placed.</em>";
-    await ChatMessage.create({
+    const message = await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: item.actor, ...(token ? { token } : {}) }),
         content: `<section class="pf2e-aar-zone"><p><strong>${escape(item.name)}</strong>: ${parts.join("; ")}. Lasts ${escape(lasts)}.${placed}</p>${(zone.notes ?? []).map((note) => `<p>${escape(note)}</p>`).join("")}${made.length ? `<button type="button" data-zone-end><i class="fa-solid fa-xmark"></i> End ${escape(item.name)}</button>` : ""}</section>`,
         flags: { [MODULE_ID]: { zoneCard: { regionUuids: made.map((region) => region.uuid) } } }
     });
+    // (What it made, for the module that asked — the item module uses up a thrown vial only when its area was placed.)
+    return { regions: made, message };
 }
 
 // A region event of one of the module's zones (from its script behaviour, on the active GM).
@@ -131,7 +140,9 @@ export async function zoneEvent(region, behavior, event) {
     }
     if (event.name === "tokenExit") members.delete(token.uuid);
     const own = token.uuid === flags.sourceTokenUuid || token.actor.uuid === flags.sourceActorUuid;
-    const initial = event.name === "tokenEnter" && !event.data.movement && Date.now() - (flags.createdAt ?? 0) < 10000;
+    // (Since the Region was made — its document's own time: a placed area's flags were stamped when placing began, and a GM may take longer
+    // than that to place it; 2026-12-20, Volatile Vial landing on a creature read as it entering.)
+    const initial = event.name === "tokenEnter" && !event.data.movement && Date.now() - (region._stats?.createdTime ?? flags.createdAt ?? 0) < 10000;
     // (A zone gone once it acts: claimed before the awaits, so two creatures entering at once don't both set it off.)
     const claims = !!flags.zone.once && !own && ["tokenEnter", "tokenMoveWithin"].includes(event.name);
     if (claims) spent.add(region.uuid);

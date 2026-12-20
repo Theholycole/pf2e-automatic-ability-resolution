@@ -422,3 +422,25 @@ export function zoneMemberEffect({ name, kind, modifiers = [], adjustments = [],
         flags: { [moduleId]: { zone: regionUuid, ...(kept ? { lingers: kept } : {}) } }
     };
 }
+
+// (2026-12-20, the item module's Volatile Vial in Foundry: its card said "at a turn's end" for damage at a turn's start.) The card's words for
+// a zone's damage entries, by each one's when.
+const DAMAGE_WHEN = { start: "at the start of a turn inside", end: "at the end of a turn inside", enter: "on entering", initial: "on those inside as it appears", move: "on each move inside", exit: "on leaving" };
+export function damageWords(damage) {
+    const whens = [...new Set((damage ?? []).map((entry) => entry?.when).filter((when) => DAMAGE_WHEN[when]))];
+    if (!(damage ?? []).length) return null;
+    return whens.length ? `damage ${whens.map((when) => DAMAGE_WHEN[when]).join(" and ")}` : "damage inside";
+}
+
+// (2026-12-20, the item module's Volatile Vial in Foundry: a 5-foot burst snapped to a square's centre covered 9 squares, not 4.) How a placed
+// shape snaps: a burst from a grid intersection; a square of an odd number of squares on a square's centre, of an even number on an
+// intersection — its sides on the grid lines either way. Others: Foundry's own snapping.
+export function placementSnap(shape, gridSize) {
+    if (!shape || !(gridSize > 0)) return null;
+    if (shape.type === "circle") return "vertex";
+    if (shape.type === "rectangle" && Number(shape.width) === Number(shape.height)) {
+        const squares = Math.round(Number(shape.width) / gridSize);
+        if (squares >= 1 && Math.abs(squares * gridSize - Number(shape.width)) < 1e-6) return squares % 2 ? "center" : "vertex";
+    }
+    return null;
+}
