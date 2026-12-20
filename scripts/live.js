@@ -3194,8 +3194,15 @@ async function chooseMode(message, state, index) {
             const record = readHistory(item, key) ?? {};
             const refused = historyRefusal(state, mode, record, round);
             if (refused) throw new Error(refused);
-            const result = await deliverMode(message, state, mode, name);
-            if (result) await commitHistory(state, mode, item, key, record, round, encounter);
+            // (Recheck C1 3: spent by what the card is now, read back — a picker that became its way's card counts once, even when an error
+            // followed the write; one left as it was stays to pick again, whatever came back.)
+            let result = null, failure = null;
+            try { result = await deliverMode(message, state, mode, name); } catch (error) { failure = error; }
+            const now = stateOf(game.messages?.get?.(message.id) ?? message);
+            const landed = Boolean(now) && !(now.kind === "modes" && now.status === "choose");
+            if (landed) await commitHistory(state, mode, item, key, record, round, encounter);
+            if (failure) throw failure;
+            if (!landed) throw new Error(`${name} wasn't saved; nothing was posted — pick it again.`);
             return result;
         });
     }

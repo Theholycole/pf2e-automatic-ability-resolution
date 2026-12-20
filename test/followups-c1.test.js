@@ -423,3 +423,28 @@ test("Recheck C1 2, Eye Ray: one card for one hit (a refused or failed write lef
         }
     } finally { users[0].isSelf = undefined; game.combat = null; game.combats = null; }
 });
+
+test("Recheck C1 3: history by the card read back — a write that landed and then threw counts once, one that changed nothing stays to pick again (Eye Ray Cold and Petrification, Cherub's Arrow)", async () => {
+    users[0].isSelf = true;
+    try {
+        for (const [key, index] of [["Eye Ray | Retriever", 0], ["Eye Ray | Retriever", 3], ["Cherub’s Arrow | Cherub", 0]]) {
+            for (const mode of ["late", "unchanged"]) {
+                fresh();
+                const c = creature(key);
+                const [a] = foes(`Hist${round}`);
+                const own = { id: `h${round}`, started: true, round: 1, turn: 0, combatants: [{ token: c.t, initiative: 10 }] };
+                game.combats = [own];
+                game.combat = own;
+                if (/Eye Ray/.test(key)) await attack(c.t, a, c.weapon("Eye Ray", true), "success");
+                await live.playAbility(c.item, c.plan, c.t, [a]);
+                const picker = message({ ...posted.find((each) => each.flags?.[ID]?.card?.kind === "modes"), id: `h${mode}${round}` });
+                const update = picker.update;
+                picker.update = mode === "late" ? async function (changes) { await update.call(this, changes); throw new Error("write reported a failure"); } : async function () { return this; };
+                await assert.rejects(live.asGM(picker, "mode", null, { mode: index }), mode === "late" ? /write reported a failure/ : /wasn't saved/);
+                const spent = c.item.flags[ID]?.modeHistory?.last ?? null;
+                assert.equal(spent, mode === "late" ? c.plan.modes[index].name : null, `${key} ${index} ${mode}`);
+                assert.equal(picker.flags[ID].card.kind === "modes", mode === "unchanged", `${key} ${index} ${mode}: the picker`);
+            }
+        }
+    } finally { users[0].isSelf = undefined; game.combat = null; game.combats = null; }
+});
