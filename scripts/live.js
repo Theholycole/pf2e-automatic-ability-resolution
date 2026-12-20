@@ -1396,8 +1396,10 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
         const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
         // (Recheck 7: no dialog to ask — the GM's by hand, not assumed.)
         if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: only if ${String(plan.requires).replace(/[&<>"']/g, "")} — roll its healing by hand if so.`]); return null; }
-        const yes = await DialogV2.confirm({ window: { title: item.name }, content: `<p>Only if ${String(plan.requires).replace(/[&<>"']/g, "")}. Is it?</p>` }).catch(() => false);
-        if (!yes) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: not used — the GM said it isn't ${String(plan.requires).replace(/^it is /, "").replace(/[&<>"']/g, "")}.`]); return null; }
+        // (Recovery: its printed words, asked as they stand — "Can it do this now?")
+        const words = String(plan.requires).replace(/[&<>"']/g, "");
+        const yes = await DialogV2.confirm({ window: { title: item.name }, content: plan.privateWords ? `<p>${words}.</p><p>Can it do this now?</p>` : `<p>Only if ${words}. Is it?</p>` }).catch(() => false);
+        if (!yes) { await noteToGM(item.actor, sourceToken, [plan.privateWords ? `<strong>${item.name}</strong>: not used — the GM said it can't now.` : `<strong>${item.name}</strong>: not used — the GM said it isn't ${words.replace(/^it is /, "")}.`]); return null; }
     }
     let posted = null;
     if (formula) {
@@ -1411,7 +1413,9 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
         const evaluated = await made.evaluate();
         const roll = evaluated?.toMessage ? evaluated : Object.assign(made, { total: evaluated?.total ?? made.total });
         const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-        const lines = [plan.requires ? `Only if: ${plan.requires}.` : null, ...(plan.notes ?? [])].filter(Boolean).map(escape);
+        // (Save audit, Recovery: its printed words, where it is and what it needs, to the GMs alone — the roll public.)
+        const lines = plan.privateWords ? [] : [plan.requires ? `Only if: ${plan.requires}.` : null, ...(plan.notes ?? [])].filter(Boolean).map(escape);
+        if (plan.privateWords && plan.gmText) await Promise.resolve(ChatMessage.create({ content: `<p><strong>${escape(item.name)}</strong>, as printed — for the GM:</p><p>${escape(plan.gmText)}</p>`, speaker: { alias: "GM" }, whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) })).catch(() => null);
         // (Recheck 7: a hidden creature's healing is the GMs' roll, the speaker unnamed.)
         const secret = hiddenTokenOf(sourceToken);
         const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);

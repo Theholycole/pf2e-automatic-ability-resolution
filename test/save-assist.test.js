@@ -43,3 +43,17 @@ test("left to the GM: a save at the end of each turn, one each day, a reaction's
     for (const id of [470, 284, 583, 229, 532]) assert.notEqual(plan(id)?.assist, true, texts[id].name);
     assert.notEqual(plan(124, { name: "Core", items: [], _stats: { compendiumSource: "Compendium.pf2e.pathfinder-monster-core.Actor.x" } })?.assist, true);
 });
+
+// (Saves audit, "Recovery": an adventure creature's own healing; what it needs, the GM confirms; its words to the GMs alone.)
+test("self-healing: Carrion Eater, Dunk in Wax, Absorb the Bloom — rolled for itself once the GM confirms; the printed words private", () => {
+    const eater = plan(536);
+    assert.deepEqual([eater.targeting.target, eater.resolution.native.healing.components[0].formula, eater.confirmRequires, eater.privateWords], ["self", "10d6", true, true]);
+    assert.match(eater.requires, /adjacent dead creature/);
+    assert.match(eater.gmText, /any given corpse only once/);
+    assert.deepEqual([plan(296).resolution.native.healing.components[0].formula, plan(296).confirmRequires], ["2d6", true]);
+    assert.match(plan(244).requires, /Cradle of Lamashtu/);
+});
+
+test("self-healing left alone: another's healing, after a Strike or with damage to another, with an effect of its own to add, more it gains", () => {
+    for (const id of [149, 364, 146, 138, 298, 96]) assert.notEqual(plan(id)?.resolution?.kind, "healing", texts[id].name);
+});

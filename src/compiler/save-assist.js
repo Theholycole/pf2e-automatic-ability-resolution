@@ -2,7 +2,7 @@
 // DC 24 Will save to resist the invitation. On a failed save, roll 1d6 …" — offered as that save at its use: each creature rolls on the card,
 // its degree shown with the printed results for that degree; what follows (a table, a choice, an effect that lasts) the GM applies by hand.
 // Only one save (the same statistic and DC however often it's named), no damage of its own.
-const plain = (html) => String(html ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, stat, dc, label) => label ?? `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`).replace(/\[\[\/gmr ([^\]#]+?)\s*(?:#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Template\[(?:type:)?(\w+)\|distance:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, type, distance, label) => label ?? `${distance}-foot ${type}`).replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const plain = (html) => String(html ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, stat, dc, label) => label ?? `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`).replace(/\[\[\/gmr ([^\]#]+?)\s*(?:#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Damage\[\(?([^\[\]]+?)\)?\[[^\]]*\][^\]]*\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Template\[(?:type:)?(\w+)\|distance:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, type, distance, label) => label ?? `${distance}-foot ${type}`).replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const DEGREES = ["criticalSuccess", "success", "failure", "criticalFailure"];
 // (Only these, by name, applied by the card: "must succeed at a DC 21 Will save or become Sickened 1 (Sickened 2 on a critical failure)".)
 const CONDITIONS = new Set(["blinded", "clumsy", "confused", "dazzled", "deafened", "doomed", "drained", "enfeebled", "fascinated", "fatigued", "frightened", "off-guard", "sickened", "slowed", "stunned", "stupefied"]);
@@ -84,5 +84,45 @@ export function saveAssist(item) {
         ...(gmText ? { gmText } : {}),
         showNotes: !applied,
         assist: !applied
+    };
+}
+
+// (Saves audit, "Recovery": an adventure creature's action that heals itself — "devours a bite of flesh and regains 4d6 Hit Points" — its
+// healing rolled for it, PF2e's own roll and Apply; what it needs first (a corpse beside it, a wax cauldron) the GM confirms before anything is
+// rolled; its other words with the roll. Not healing another creature, over time, or after a Strike.)
+export function selfRecovery(item) {
+    if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
+    const html = String(item.system?.description?.value ?? "");
+    const pools = [...html.matchAll(/@Damage\[\(?(.+?)\)?\[([a-z,]+)\](?:\|[^\]]*)?\]/gi)];
+    // (Not with a PF2e effect of its own to add — Metabolize Mutagen's — nor a check.)
+    if (pools.length !== 1 || pools[0][2].toLowerCase() !== "healing" || /@Check\[|spells-srd\.|\{Effect: /.test(html)) return null;
+    const formula = pools[0][1];
+    if (!/^[\dd+\-\s()]+$/.test(formula)) return null;
+    const text = plain(html.replace(/<\/p>\s*<hr\s*\/?>\s*<p>/g, ". ").replace(/<\/p>\s*<p>/g, " "));
+    const sentences = text.replace(/\s+(?=Effect\b(?!:))/g, ". ").replace(/\.\s*\./g, ".").split(/(?<=[.!?])\s+(?=[A-Z(])/);
+    const at = sentences.findIndex((sentence) => /\b(?:regains?|heals?|healing|restores?|restoring)\b/i.test(sentence) && /\d/.test(sentence));
+    if (at < 0) return null;
+    const healed = sentences[at];
+    if (/\b(?:target|another|ally|allies|willing|creature that|drinks?|every \d+|each (?:round|turn|minute|hour)|Strikes?|temporary)\b|\b(?:Hit Points?|HP)\s+to (?!itself\b|himself\b|herself\b|themselves\b)/i.test(healed)) return null;
+    // (Recheck 16's guards: not after a Strike or its last action, no damage to another, nothing more it gains — those are other families'.)
+    if (sentences.some((sentence, index) => index !== at && /\b(?:Strikes?|last action|deals?|damage|temporary Hit Points|Quickened)\b/i.test(sentence)) || /\blast action\b/i.test(text)) return null;
+    const requirement = /\b(?:Requirements?|Prerequisites?) (.+?)(?= Effect\b|$)/.exec(text)?.[1]?.trim() ?? null;
+    // (What it needs, said anywhere up to its healing — a corpse beside it, a place, a cauldron: the GM confirms it.)
+    const conditional = sentences.slice(0, at + 1).find((sentence) => /\b(?:adjacent|corpse|dead|died|within \d+ feet|helpless|unconscious|in the [A-Z]|wall|floor|cauldron|statue|area [A-Z]?\d+)\b/.test(sentence)) ?? null;
+    const requires = requirement ?? conditional;
+    const notes = sentences.filter((sentence, index) => index !== at && sentence !== conditional && !/^(?:Requirements?|Prerequisites?|Frequency)\b/.test(sentence) && !/^Effect:/.test(sentence)).map((sentence) => sentence.replace(/^Effect\s+/, ""));
+    return {
+        modelVersion: 13,
+        source: { name: item.name, slug: item.system?.slug ?? null, uuid: item.uuid ?? null, type: "action" },
+        rank: 1,
+        traits: [...(item.system?.traits?.value ?? [])],
+        activation: { time: `${item.system?.actions?.value ?? 1}`, traits: [] },
+        automation: { level: "automatic" },
+        targeting: { target: "self", range: null, area: null },
+        trigger: { event: "use" },
+        resolution: { kind: "healing", native: { healing: { components: [{ id: "0", formula: formula.replace(/\s+/g, ""), kinds: ["healing"] }], recipients: "any" } } },
+        ...(requires ? { requires: requires.replace(/\.$/, ""), confirmRequires: true } : {}),
+        // (Its other words — what it needs first, where — to the GMs alone, as the save assist's; the roll itself public.)
+        ...(notes.length || requires ? { gmText: text, privateWords: true } : {})
     };
 }

@@ -20,7 +20,7 @@ import { creatureRules } from "./creature-rules.js";
 import { readNeeds, requirementText } from "./needs.js";
 import { htmlToPlainText } from "../../../pf2e-resolution-core/src/text/plain-text.js";
 import { pilotReading } from "./pilot.js";
-import { saveAssist } from "./save-assist.js";
+import { saveAssist, selfRecovery } from "./save-assist.js";
 
 // (2026-12-20, saves audit "Save assist": an ability with one printed save no reading plays is offered as that save — never one the user kept
 // the GM's by name (gm-decided.js), nor one behind a state, a form or copies the simulator can't see; an adventure creature's otherwise.)
@@ -29,7 +29,7 @@ function assistOrGM(item, options) {
     // (Nothing said by the fallback: the later readings run first — the save assist is at the end of those.)
     if (!fallback || fallback.gm !== "adventure" || compileDepth > 1) return fallback;
     if (item?.type === "action" && gmDecided((options.actor ?? item.actor ?? item.parent)?.name, item.name)) return fallback;
-    return saveAssist(item) ?? fallback;
+    return saveAssist(item) ?? selfRecovery(item) ?? fallback;
 }
 import { OTHER_WAY, STAGE_CONDITIONS, degreeSections, immunityDetails, inlineTags, modernInline, readCheck, readConditions, readDamage, readDuration, readImmunity, readLinger, readPush, readRange, readRecharge, readTemplate, readableText, sentencesOf, unconditional, conditionalDamage, noteUnread } from "./inline.js";
 import { compileSkillAction, readPenalties, readSkillCheck } from "./checks.js";

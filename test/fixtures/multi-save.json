@@ -114,6 +114,26 @@
   ],
   "html": "<p><strong>Requirements</strong> The gold defender is not in darkness</p>\n<hr />\n<p><strong>Effect</strong> The gold defender reshapes its skin into a reflective surface that magnifies ambient light into a precise beam that burns all creatures in a @Template[cone|distance:30], dealing @Damage[14d6[fire]|options:area-damage] damage (@Check[reflex|dc:31|name:Light Reflection in Dim Light|options:area-effect,damaging-effect] save if the gold defender is in dim light, @Check[reflex|dc:33|name:Light Reflection in Bright Light|options:area-effect,damaging-effect] save if it's in bright light). It can't use Light Reflection again for [[/gmr 1d4 #Recharge Light Reflection]]{1d4 rounds}.</p>\n<hr />\n<p><strong>Critical Success</strong> The creature takes no damage.</p>\n<p><strong>Success</strong> The creature takes half damage.</p>\n<p><strong>Failure</strong> The creature takes full damage and catches fire, taking @Damage[1d6[persistent,fire]] damage.</p>\n<p><strong>Critical Failure</strong> As failure, but the persistent fire damage is @Damage[5d6[persistent,fire]].</p>"
  },
+ "96": {
+  "name": "Consume Masterpiece",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "manipulate"
+  ],
+  "html": "<p><strong>Requirements</strong> Nhakazarin is adjacent to the rotting statue of Belcorra in area <strong>C34</strong></p>\n<hr />\n<p><strong>Effect</strong> Nhakazarin devours a chunk of flesh from the statue and regains @Damage[3d6[healing]] Hit Points and is @UUID[Compendium.pf2e.conditionitems.Item.nlCjDvLMf2EkV2dl]{Quickened} for 1 round. She can use this extra action only to make a jaws Strike or Cast a Spell.</p>\n<p>She can feed from the statue only once each day.</p>",
+  "actor": "Nhakazarin"
+ },
+ "97": {
+  "name": "Consume Confusion",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "concentrate"
+  ],
+  "html": "<p><strong>Frequency</strong> once per round</p>\n<p><strong>Requirement</strong> A creature within 15 feet of the flickerwisp is @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused}</p>\n<hr />\n<p><strong>Effect</strong> The flickerwisp feeds on the creature's confusion, even as its flashing body and disjointed gyrations cause existing confusion effects to persist.</p>\n<p>It regains @Damage[1d4[healing]] Hit Points, and if the creature's confused condition has a limited duration, it lasts 1 additional round.</p>",
+  "actor": "Flickerwisp"
+ },
  "100": {
   "name": "Internal Furnace",
   "type": "reaction",
@@ -148,6 +168,34 @@
   ],
   "html": "<p>Madam Skerzana holds aloft her antique silver mirror and gazes through it into the past or future of a creature within 30 feet, infusing its thoughts with visions of their helplessness as a new-born baby or of a potential death from violence or peril in the future. Madam Skerzana chooses if she's showing the past or the future when she uses Mirror Gaze. The targeted creature must attempt a @Check[will|dc:26] save or become affected as indicated below, depending on which vision Madam Skerzana chose to impart.</p>\n<p><strong>The Past</strong> A glowing green eye momentarily opens on the right side of Madam Skerzana's face, and the target creature becomes @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure) as their mind reverts to a limited infantile intellect. At the end of the character's turn, the value of this stupefied condition decreases by 1.</p>\n<p><strong>The Future</strong> A glowing blue eye momentarily opens on the left side of Madam Skerzana's face, and the target creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure) as their mind reels from a harrowing vision of their imminent death. Describe this death vision to the PC briefly, choosing one of the Arudoras that the party has yet to encounter and defeat. When that PC encounters that Arudora later in the campaign, they must attempt a new @Check[will|dc:26|options:inflicts:frightened] save to avoid becoming frightened 1 (frightened 2 on a critical failure) all over again.</p>",
   "actor": "Madam Skerzana"
+ },
+ "138": {
+  "name": "Feast",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "manipulate"
+  ],
+  "html": "<p>If the zombie horse is adjacent to a helpless or @UUID[Compendium.pf2e.conditionitems.Item.fBnFDH2MTzgFijKf]{Unconscious} creature, or a deceased creature that died in the past hour, the zombie can feast upon its flesh to heal itself. This restores @Damage[1[healing]] Hit Point. If the creature is alive, the zombie horse deals damage equal to its jaws damage.</p>",
+  "actor": "Zombie Horse"
+ },
+ "146": {
+  "name": "Gnaw and Chew",
+  "type": "action",
+  "actions": 3,
+  "traits": [],
+  "html": "<p><strong>Requirements</strong> Hymmir is in a hungry rage</p>\n<hr />\n<p><strong>Effect</strong> Hymmir attempts a jaws Strike. If he hits, he chews at his target and inflicts an additional 1d6 slashing damage. Hymmir regains @Damage[3d6[healing]] Hit Points.</p>",
+  "actor": "Hymmir Urath"
+ },
+ "149": {
+  "name": "Restore Final Herald",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "concentrate"
+  ],
+  "html": "<p><strong>Frequency</strong> once per day</p>\n<p><strong>Requirements</strong> Skurg must be in the Final Herald's space</p><hr /><p><strong>Effect</strong> Skurg restores @Damage[6d8[healing]] Hit Points to the Final Herald.</p>",
+  "actor": "Skurg"
  },
  "168": {
   "name": "Inhabit Object",
@@ -193,6 +241,17 @@
   "html": "<p><strong>Requirements</strong> The bdellavritra isn't possessing a host</p><hr /><p><strong>Effect</strong> One of the bdellavritra's mouths sings to a living creature within 30 feet. Unless the target succeeds at a @Check[will|dc:37] save (with a +4 circumstance bonus if the devil or their allies recently threatened the target), they can't use hostile actions against the bdellavritra for 1 round. The bdellavritra can Sustain this effect for up to 1 hour; each time they do, they can affect an additional target (maximum four targets). Each affected target can attempt a new saving throw to end the effect whenever they can't hear the bdellavritra for 1 round or the devil uses a hostile action against one of them.</p>",
   "actor": "Bdellavritra"
  },
+ "244": {
+  "name": "Absorb the Bloom",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "divine",
+   "manipulate"
+  ],
+  "html": "<p>The bloom cultist places a hand against the wall or floor in the Cradle of Lamashtu and utters a prayer to the Mother of Monsters. Filaments of fungus slither up into the cultist's flesh, healing @Damage[4d6[healing]] points of damage. The cultist can't Absorb the Bloom for 24 hours.</p>",
+  "actor": "Bloom Cultist"
+ },
  "284": {
   "name": "Designate Quarry",
   "type": "action",
@@ -204,6 +263,27 @@
   "html": "<p>The eumenid designates a single creature as their quarry and focuses their attention on that creature. The eumenid must be able to see or hear the creature, or they must be tracking it. As long as the eumenid has the creature as their quarry, the eumenid gains telepathy with that creature with unlimited range, even between planes. Each day, the quarry can attempt a @Check[will|dc:24] save; a success breaks the connection and makes the creature immune to that eumenid's Designate Quarry for 24 hours. The eumenid can only have one quarry at any given time.</p>",
   "actor": "Eumenid"
  },
+ "296": {
+  "name": "Dunk in Wax",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "move"
+  ],
+  "html": "<p>A scented candle homunculus who is adjacent to the large wax cauldron can dunk itself in wax, healing @Damage[2d6[healing]] damage.</p>",
+  "actor": "Scented Candle Homunculus"
+ },
+ "298": {
+  "name": "Metabolize Mutagen",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "concentrate",
+   "manipulate"
+  ],
+  "html": "<p>Darius metabolizes the power of an active mutagen to regain @Damage[2d6[healing]] Hit Points. If he does so (or if he's confronted by a stealthy party before he's had a chance to drink a mutagen), he loses his jaws and claw unarmed attacks, his bonus on Athletics checks decreases by 2, his AC increases by 1, and his Reflex save bonus increases by 2.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.wE4S9lwOhtaRAm9n]{Effect: Active Mutagen}</p>",
+  "actor": "Darius"
+ },
  "302": {
   "name": "Siren",
   "type": "action",
@@ -211,6 +291,14 @@
   "traits": [],
   "html": "<p>The clockwork handler emits a loud noise (such as a bell or high- pitched mechanical scream) that can be easily heard by anyone within 500 feet. Creatures within 100 feet take a -2 circumstance penalty to Perception checks that are hearing-based. Creatures within 30 feet who fail a @Check[fortitude|dc:14] save can't hear anything but the siren, critically fail Perception checks that require hearing, and are immune to auditory effects. This effect lasts until the creature leaves the area and for 1 round afterward.</p>",
   "actor": "Gold Tank Broker"
+ },
+ "364": {
+  "name": "Feast",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>The zombie riding horse Strikes with its jaws against an adjacent living creature or a creature that has died in the past hour. On a success, the zombie riding horse can feast upon the creature's flesh to heal itself. This restores @Damage[1d6[healing]] Hit Points.</p>",
+  "actor": "Zombie Riding Horse"
  },
  "459": {
   "name": "Spray Pollen",
@@ -301,6 +389,16 @@
    "darkness"
   ],
   "html": "<p><strong>Requirements</strong> The assassin's last action was a successful melee Strike</p>\n<hr />\n<p><strong>Effect</strong> The assassin extends a tendril of shadow to obscure the target's vision, @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{blinding} them for 1 round (@Check[will|dc:23] negates). On a critical failure, they're blind for 1 minute. Creatures with greater darkvision are immune to this ability.</p>"
+ },
+ "536": {
+  "name": "Carrion Eater",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "manipulate"
+  ],
+  "html": "<p>The riftweasel consumes flesh from an adjacent dead creature and regains @Damage[10d6[healing]] Hit Points. It can regain Hit Points from any given corpse only once.</p>",
+  "actor": "Riftweasel"
  },
  "541": {
   "name": "Destructive Croak",
