@@ -17,6 +17,7 @@ import { pathPositions } from "../../pf2e-resolution-core/src/model/grid.js";
 import { htmlToPlainText } from "../../pf2e-resolution-core/src/text/plain-text.js";
 import { mentionsStrike, parseDisable } from "../../pf2e-resolution-core/src/text/hazard-text.js";
 import { cardCheck } from "../src/live/card.js";
+import { openCard } from "./outstanding.js";
 import { ARMED, disableOption, disableProgress, entered, progressKey, promptHTML, prompts, turnHTML } from "../src/live/hazards.js";
 import { isActiveGM, postCard } from "./live.js";
 import { noteToGM } from "./recharge.js";
@@ -124,9 +125,11 @@ async function onMove(token, movement) {
 
 // The GM's Fire / Not now card, unless one for the same hazard and creature is still open.
 async function prompt(hazard, creature, kind) {
-    const open = game.messages.contents.slice(-30).some((message) => {
-        const state = message.flags?.[MODULE_ID]?.[FLAG];
-        return state?.card === "prompt" && state.status === "open" && state.hazard.tokenUuid === hazard.uuid && state.creature.tokenUuid === creature.uuid;
+    // (This Reset's generation only: a prompt from before a Reset is stale and doesn't hold a new one back.)
+    const generation = Number(stateOf(hazard).generation) || 0;
+    const open = !!openCard((flags) => {
+        const state = flags[FLAG];
+        return state?.card === "prompt" && state.status === "open" && state.hazard?.tokenUuid === hazard.uuid && state.creature?.tokenUuid === creature.uuid && (Number(state.generation) || 0) === generation;
     });
     if (open) return;
     const state = { card: "prompt", generation: Number(stateOf(hazard).generation) || 0, kind, hazard: { tokenUuid: hazard.uuid, actorUuid: hazard.actor.uuid, name: hazard.name }, creature: { tokenUuid: creature.uuid, name: creature.name }, status: "open", result: null };

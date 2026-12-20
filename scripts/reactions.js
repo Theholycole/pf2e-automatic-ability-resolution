@@ -34,6 +34,7 @@ import { zoneDamagePlan } from "../src/live/zones.js";
 import { endRecharge, noteToGM } from "./recharge.js";
 import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
+import { openCard } from "./outstanding.js";
 import { isActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -1225,9 +1226,13 @@ export async function trapStrikes({ item, plan, sourceToken }) {
 
 // The whispered offer, unless one for the same monster and creature is still open.
 async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, attack = null, retribution = null, negate = null, survive = null, free = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
-    const open = game.messages.contents.slice(-30).some((message) => {
-        const state = message.flags?.[MODULE_ID]?.[FLAG];
-        return state?.status === "open" && state.monster.tokenUuid === monster.uuid && state.target?.tokenUuid === (target?.uuid ?? undefined) && state.kind === kind;
+    // (Its trigger window: an open offer from an earlier round of the running encounter doesn't hold this one back.)
+    const combat = game.combat?.started ? game.combat : null;
+    const window = combat ? { combatId: combat.id, round: combat.round } : null;
+    const open = !!openCard((flags) => {
+        const state = flags[FLAG];
+        if (!(state?.status === "open" && state.monster?.tokenUuid === monster.uuid && state.target?.tokenUuid === (target?.uuid ?? undefined) && state.kind === kind)) return false;
+        return !window || !state.window || (state.window.combatId === window.combatId && state.window.round === window.round);
     });
     if (open) return;
     // (Batch 118: a reaction card's own notes — Furious Roar's Stride toward the source and its flat check — for the GM, on the offer.)
@@ -1254,6 +1259,7 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         ...(noGrab ? { noGrab: true } : {}),
         ...(context ? { context } : {}),
         ...(triggerTarget ? { triggerTarget: true } : {}),
+        ...(window ? { window } : {}),
         status: "open",
         result: null
     };

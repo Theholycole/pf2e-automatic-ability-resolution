@@ -36,7 +36,8 @@ export function conjuredActorData({ name, size = "tiny", stats = null, level = 0
 // Free squares around a token, nearest ring first: [{ x, y }] in pixels, `count` of them, each `squares` wide, inside the scene's bounds
 // ({ x, y, width, height } in pixels) and not on another token. token: { x, y, width, height } (x, y in pixels, width and height in squares).
 // (2026-10-27, the item module's boats: squares { width, height } for a token that isn't square — a 1-by-2 Rowboat —, or one number.)
-export function placements({ token, grid, count, squares = 1, occupied = [], bounds = null }) {
+// blocked(x, y): optional, true where the spot can't be reached from the maker (a wall between) — 2026-12-20, Astra's full review.
+export function placements({ token, grid, count, squares = 1, occupied = [], bounds = null, blocked = null }) {
     const size = grid.size;
     const wide = Math.max(1, Number(squares?.width ?? squares) || 1);
     const tall = Math.max(1, Number(squares?.height ?? squares) || 1);
@@ -52,7 +53,7 @@ export function placements({ token, grid, count, squares = 1, occupied = [], bou
         for (let y = top; y <= bottom && found.length < count; y += size) {
             for (let x = left; x <= right && found.length < count; x += size) {
                 const edge = x === left || x === right || y === top || y === bottom;
-                if (!edge || overlaps(x, y) || !inside(x, y)) continue;
+                if (!edge || overlaps(x, y) || !inside(x, y) || blocked?.(x, y)) continue;
                 found.push({ x, y });
                 taken.push({ x, y, right: x + wide * size, bottom: y + tall * size });
             }

@@ -10,7 +10,7 @@
 import { CORE_PACKS } from "../src/compiler/gm-fallback.js";
 import { beyondMax, conjuredActorData, conjuredName, makerStats, pickLevels, pickable, placements, shares } from "../src/live/conjure.js";
 import { zoneEndsAt, zoneOver } from "../src/live/zones.js";
-import { damageRollClass, isActiveGM } from "./live.js";
+import { damageRollClass, isActiveGM, sameLevel } from "./live.js";
 import { noteToGM } from "./recharge.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -288,7 +288,17 @@ async function summonCard({ item, plan, token, context, rolled, formula }) {
 
 const summonCardHTML = (state, buttons, lines, result = null) => `<section class="pf2e-aar-summon"><p><strong>${escape(state.itemName)}</strong>${lines.length ? `: ${lines.map(escape).join(" ")}` : ""}</p>${state.status === "open" ? `<p>${buttons.map(([action, label]) => `<button type="button" data-summon="${escape(action)}">${escape(label)}</button>`).join(" ")}</p>` : `<p><em>${escape(result ?? state.status)}</em></p>`}</section>`;
 
-async function useSummonCard(message, action) {
+// (2026-12-20, Astra's full Ability review spec 5: one choice at a time per card on this client, the card read again inside; claimed
+// ("making") and read back before any creature is made, so a second view or GM refuses; the made actors' ids recorded on the card.)
+const summonJobs = new Map();
+function useSummonCard(message, action) {
+    const key = message.id ?? message;
+    const run = (summonJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => useSummonCardNow(game.messages?.get?.(message.id) ?? message, action));
+    summonJobs.set(key, run);
+    run.finally(() => { if (summonJobs.get(key) === run) summonJobs.delete(key); }).catch(() => {});
+    return run;
+}
+async function useSummonCardNow(message, action) {
     const card = foundry.utils.deepClone(message.getFlag(MODULE_ID, "summonCard"));
     if (card.status !== "open") return;
     const settle = (status, result) => message.update({ content: summonCardHTML({ ...card, status }, card.buttons, card.lines, result), [`flags.${MODULE_ID}.summonCard.status`]: status });
@@ -306,7 +316,12 @@ async function useSummonCard(message, action) {
         picked = await pickCreature({ title: `${token.name}: ${item.name}`, pick: plan.pick, context: card.context });
         if (!picked) return;
     }
-    const made = await makeConjured({ item, plan: { ...plan, creatures }, token, context: card.context, picked });
+    await message.update({ [`flags.${MODULE_ID}.summonCard.status`]: "making" });
+    if ((game.messages?.get?.(message.id) ?? message).getFlag?.(MODULE_ID, "summonCard")?.status !== "making") throw new Error("This card couldn't be claimed; nothing was summoned.");
+    let made;
+    try { made = await makeConjured({ item, plan: { ...plan, creatures }, token, context: card.context, picked }); }
+    catch (error) { await settle("failed", `Summoning failed partway (${error.message}); check the scene for what was made.`).catch(() => null); throw error; }
+    await message.update({ [`flags.${MODULE_ID}.summonCard.made`]: made.map(({ actor }) => actor.id) }).catch(() => null);
     await settle("used", made.length ? `Summoned: ${made.map(({ token: placed }) => placed.name).join(", ")}.` : "Nothing summoned.");
 }
 
@@ -321,7 +336,8 @@ async function makeConjured({ item, plan, token, context = {}, picked = null }) 
     let merged = [];
     if (plan.merge) {
         const near = (other) => Math.hypot(other.x - token.x, other.y - token.y);
-        const kin = scene.tokens.filter((other) => other.id !== token.id && !other.hidden && other.actor?.name === token.actor?.name && other.disposition === token.disposition && !other.actor?.isDead).sort((a, b) => near(a) - near(b));
+        // (2026-12-20, Astra's full review: only kin on its own Level and within 30 feet — never one across the map or on another floor.)
+        const kin = scene.tokens.filter((other) => other.id !== token.id && !other.hidden && other.actor?.name === token.actor?.name && other.disposition === token.disposition && !other.actor?.isDead && sameLevel(token, other) && near(other) <= 6 * scene.grid.size).sort((a, b) => near(a) - near(b));
         merged = [token, ...kin].slice(0, plan.merge.count);
         if (merged.length < plan.merge.count) {
             await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: it takes ${plan.merge.count} of them; only ${merged.length} are here.`]);
@@ -346,7 +362,14 @@ async function makeConjured({ item, plan, token, context = {}, picked = null }) 
     const alliance = makerActor?.type === "hazard" ? "opposition" : ({ [-1]: "opposition", 0: null, 1: "party" }[token.disposition] ?? makerActor?.alliance);
     const maker = { ac: Number(makerActor?.armorClass?.value ?? makerActor?.system?.attributes?.ac?.value), saves: Object.fromEntries(["fortitude", "reflex", "will"].map((save) => [save, Number(makerActor?.saves?.[save]?.mod ?? makerActor?.system?.saves?.[save]?.value) || 0])), hp: Number(makerActor?.system?.attributes?.hp?.max) };
     const target = [...(game.user.targets ?? [])][0] ?? null;
-    const occupied = scene.tokens.filter((other) => !other.hidden).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height }));
+    // (2026-12-20, Astra's full review: hidden creatures' spaces too — a summon dropped onto one gives it away —, only those on the maker's
+    // Level; spots behind a wall from the maker left out; and none free: the GM told, nothing placed on the maker.)
+    const occupied = scene.tokens.filter((other) => sameLevel(token, other)).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height }));
+    const center = (x, y, wide = 1, tall = 1) => ({ x: x + wide * grid.size / 2, y: y + tall * grid.size / 2 });
+    const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
+    const blocked = backend?.testCollision && globalThis.canvas?.scene?.id === scene.id ? (x, y) => { try { return Boolean(backend.testCollision(center(token.x, token.y, token.width, token.height), center(x, y), { type: "move", mode: "any" })); } catch { return false; } } : null;
+    const levelData = token.level !== undefined ? { level: token._source?.level ?? token.level?.id ?? token.level } : {};
+    const drops = [];
     const bounds = scene.dimensions?.sceneRect ? { x: scene.dimensions.sceneRect.x, y: scene.dimensions.sceneRect.y, width: scene.dimensions.sceneRect.width, height: scene.dimensions.sceneRect.height } : null;
     for (const creature of plan.creatures ?? []) {
         const count = Math.max(1, Number(creature.count) || 1);
@@ -354,7 +377,8 @@ async function makeConjured({ item, plan, token, context = {}, picked = null }) 
         if (Number.isFinite(plan.max)) {
             const earlier = conjuredOn(scene).filter((other) => other.actor.flags[MODULE_ID].conjured.itemUuid === item.uuid && other.actor.flags[MODULE_ID].conjured.sourceTokenUuid === token.uuid);
             const drop = beyondMax(earlier.map((other) => ({ id: other.actor.id, x: other.x, y: other.y, made: other.actor.flags[MODULE_ID].conjured.made })), { max: plan.max, adding: count, from: { x: token.x, y: token.y }, oldest: !!plan.oldest });
-            if (drop.length) await endConjured(drop);
+            // (The earlier ones go only once the new ones are made — a failed summon keeps them.)
+            if (drop.length) drops.push(...drop);
         }
         const flags = { itemUuid: item.uuid, itemName: item.name, sourceTokenUuid: token.uuid, sceneId: scene.id, endsAt, combatId: combat?.id ?? null, made: Date.now(), ...(plan.vanishAtZero ? { vanishAtZero: true } : {}), ...(plan.endsWithMaker ? { endsWithMaker: true } : {}), ...(plan.makerDamage ? { makerDamage: plan.makerDamage } : {}), ...(merged.length ? { merged: merged.filter((entry) => entry.id !== token.id).concat(token).map((entry) => entry.id), turns } : {}) };
         // Its creature: the GM's pick, the one the text links or names, another of its maker, or one with the text's numbers.
@@ -385,9 +409,14 @@ async function makeConjured({ item, plan, token, context = {}, picked = null }) 
             if (creature.adjust && typeof actor.applyAdjustment === "function") await actor.applyAdjustment(creature.adjust);
             const tokenDocument = await actor.getTokenDocument({ disposition: token.disposition, hidden: token.hidden });
             const squares = { width: Math.max(1, Number(tokenDocument.width) || 1), height: Math.max(1, Number(tokenDocument.height) || 1) };
-            const spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : placements({ token: { x: token.x, y: token.y, width: token.width, height: token.height }, grid, count: 1, squares, occupied, bounds })[0] ?? { x: token.x, y: token.y };
+            const spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : placements({ token: { x: token.x, y: token.y, width: token.width, height: token.height }, grid, count: 1, squares, occupied, bounds, blocked })[0] ?? null;
+            if (!spot) {
+                await actor.delete?.().catch?.(() => null);
+                await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: no free space beside ${escape(token.name)} for ${escape(name)}${made.length ? ` (${made.length} placed)` : ""}. Place the rest by hand.`]);
+                break;
+            }
             occupied.push({ x: spot.x, y: spot.y, width: squares.width, height: squares.height });
-            const tokenData = foundry.utils.mergeObject(tokenDocument.toObject(), { x: spot.x, y: spot.y });
+            const tokenData = foundry.utils.mergeObject(tokenDocument.toObject(), { x: spot.x, y: spot.y, elevation: Number(token.elevation) || 0, ...levelData });
             const [placed] = await scene.createEmbeddedDocuments("Token", [tokenData]);
             made.push({ actor, token: placed, initiative: creature.initiative ?? null });
         }
@@ -403,6 +432,8 @@ async function makeConjured({ item, plan, token, context = {}, picked = null }) 
             if (gone.length) await combat.deleteEmbeddedDocuments("Combatant", gone);
         }
     }
+    // (Past its cap: the earlier ones go now that the new ones are made.)
+    if (made.length && drops.length) await endConjured([...new Set(drops)]);
     // (Batch 297: those that act on their own join the turns — rolling initiative, or at their maker's.)
     if (combat) {
         const rolling = made.filter((entry) => entry.initiative === "roll");

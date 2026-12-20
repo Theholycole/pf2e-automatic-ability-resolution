@@ -18,6 +18,7 @@ import { distanceFeet, pathPositions } from "../../pf2e-resolution-core/src/mode
 import { cardCheck, immunityKey } from "../src/live/card.js";
 import { AURA_CAUSES, activeAfterUse, auraConditionEffect, auraConditionStep, auraWhen, entered, isImmune } from "../src/live/auras.js";
 import { immunityFlags, isActiveGM, postCard, sameLevel, stateOf } from "./live.js";
+import { openCard } from "./outstanding.js";
 import { noticeImmunity, TEMPORARY } from "./immunity-notice.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -213,8 +214,8 @@ async function trigger(source, tokens, when, combat) {
         targets = targets.filter((token) => hits.get(`${combat.id}:${source.key}:${token.id}`) !== combat.round);
         for (const token of targets) hits.set(`${combat.id}:${source.key}:${token.id}`, combat.round);
     }
-    const waiting = new Set(game.messages.contents.slice(-100).map(stateOf).filter((state) => state?.status === "open" && state.aura?.key === source.key).flatMap((state) => state.targets.map((target) => target.tokenUuid)));
-    targets = targets.filter((token) => !waiting.has(token.uuid));
+    // (Each target with an open card from this aura still waiting, anywhere in the log: left out.)
+    targets = targets.filter((token) => !openCard((_, message) => { const state = stateOf(message); return state?.status === "open" && state.aura?.key === source.key && state.targets.some((target) => target.tokenUuid === token.uuid); }));
     if (!targets.length) return;
     await postCard({ plan: source.plan, item: source.item, sourceActor: source.actor, sourceToken: source.token, tokens: targets, cause: AURA_CAUSES[when] ?? null, aura: { key: source.key, when } });
 }

@@ -100,3 +100,14 @@ test("an Escape that beats two restraints from different sources ends neither an
     assert.deepEqual(deleted, []);
     assert.match(posts.at(-1).content, /from which/);
 });
+
+test("an open card buried under 150 other messages is still found by what it's for", async () => {
+    const { openCard } = await import(root + "outstanding.js");
+    const contents = [{ id: "old", flags: { [ID]: { hazard: { card: "prompt", status: "open", hazard: { tokenUuid: "trap" } } } } }, ...Array.from({ length: 150 }, (_, index) => ({ id: `chat${index}`, flags: {} }))];
+    const saved = game.messages;
+    game.messages = { contents };
+    try {
+        assert.equal(openCard((flags) => flags.hazard?.status === "open" && flags.hazard.hazard.tokenUuid === "trap")?.id, "old");
+        assert.equal(openCard((flags) => flags.hazard?.hazard?.tokenUuid === "other"), null);
+    } finally { game.messages = saved; }
+});
