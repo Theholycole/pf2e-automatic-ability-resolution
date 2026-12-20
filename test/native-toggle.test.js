@@ -152,3 +152,17 @@ test("the using token's encounter, a removed combatant's mark, the whisper only 
     assert.equal(hp("<p>When he enters Arcane Cascade and at the start of each of his turns, if he's wielding a melee weapon in two hands, he gains 1 temporary HP.</p>"), null);
     assert.ok(hp("<p>When she enters this stance and at the beginning of each of her turns while she's in it, Ivarsa gains 6 temporary Hit Points.</p>"));
 });
+
+// (Recheck 32) No token, its turn in two encounters: nothing made, the GM asked to use it from its token.
+test("tokenless with two active encounters: no unmarked end-of-turn effect, a GM note", async () => {
+    notes.length = 0;
+    const effects = [];
+    const actor = { uuid: "Actor.y", name: "Yobnobby", itemTypes: { melee: [], effect: effects }, async createEmbeddedDocuments(_type, data) { effects.push(...data); return data; }, async deleteEmbeddedDocuments() {} };
+    const fight = (id) => { const combatant = { id: `c${id}`, actor, token: { uuid: `Scene.${id}.Token.${id}` } }; return { id, started: true, round: 1, turn: 0, combatant, combatants: [combatant] }; };
+    game.combats = { contents: [fight("A"), fight("B")] };
+    const claws = { ...action("Extend Claws", "<p>Granting her reach 10 feet until the end of her turn.</p>", [toggle("extend-claws"), { key: "ItemAlteration", predicate: ["extend-claws"] }]), uuid: "Item.claws", img: null, actor };
+    await live.playAbility(claws, nativeToggle(claws), null, []);
+    assert.equal(effects.length, 0);
+    assert.match(notes.at(-1).content, /use it from its token/);
+    game.combats = undefined;
+});

@@ -920,6 +920,8 @@ async function strikeBuff(item, plan, sourceToken) {
         const fights = [...new Set([...(game.combats?.contents ?? game.combats ?? []), ...(combat ? [combat] : [])])].filter((entry) => entry?.started && entry.combatant);
         const byActor = tokenUuid ? [] : fights.filter((entry) => entry.combatant.actor === actor);
         const fight = tokenUuid ? fights.find((entry) => (entry.combatant.token?.uuid ?? null) === tokenUuid) : byActor.length === 1 ? byActor[0] : null;
+        // (Recheck 32: no token and its turn in two encounters at once — which turn it ends with can't be told: used from its token instead.)
+        if (plan.model?.rounds === 0 && !tokenUuid && byActor.length > 1) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: it's this creature's turn in more than one encounter — use it from its token so it ends with the right turn.`]); return false; }
         if (fight) data.system.start = { value: game.time.worldTime, initiative: fight.combatant.initiative ?? null };
         if (plan.model?.rounds === 0 && fight) data.flags[MODULE_ID].turnEnd = { combatId: fight.id, combatantId: fight.combatant.id, round: fight.round, turn: fight.turn };
     }
