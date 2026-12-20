@@ -579,7 +579,9 @@ async function provokeTrigger(scene, combat, token, kind, words, { tradition = n
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "provoke" && plan.trigger.triggers.includes(kind) && (!plan.trigger.tradition || !tradition || plan.trigger.tradition === tradition) && feetBetween(monster, token, grid) <= provokeRadius(actor, plan.trigger.within));
-        if (entry) await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: words, free: !!entry.plan.trigger.free });
+        // (Trigger family, Perverse Prayer: what the cast doesn't show — its tradition when unknown, a verbal component — asked of the GM first.)
+        const ask = entry ? [entry.plan.trigger.tradition && !tradition ? `Was it a ${entry.plan.trigger.tradition} spell?` : null, entry.plan.trigger.verbal ? "Did it have a verbal component?" : null].filter(Boolean).join(" ") : "";
+        if (entry) await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: words, free: !!entry.plan.trigger.free, ...(ask ? { confirm: ask } : {}) });
     }
 }
 

@@ -3661,7 +3661,10 @@ function disruptingSave(item) {
     // (Batch 265, Elegy of the Faithless: "A divine spell is cast within 30 feet of the abandoned zealot" — a spell cast near it, of that tradition.)
     const castNear = split ? /^An? (arcane|divine|occult|primal)? ?spell is cast within (\d+) feet of (?:the [\w' -]+?|it)\.?$/i.exec(split[1].trim()) : null;
     // (Batch 269, a Battlezoo inventor's jinx: a creature near it doing something with the manipulate trait, worded as an action "with the … trait".)
-    const trigger = castNear ? { event: "provoke", reaction: true, triggers: ["cast"], within: Number(castNear[2]), ...(castNear[1] ? { tradition: castNear[1].toLowerCase() } : {}) } : split ? readReactionTrigger(split[1].trim().replace(/^(A creature within \d+ feet) of (?:the [\w' -]+?|it) (?:performs|takes) an action with the (\w+) trait$/i, "$1 uses a $2 action")) : null;
+    // (Trigger family, Perverse Prayer: "A creature within 30 feet uses the Sustain a Spell action to sustain a divine spell or the Cast a Spell action to
+    // cast a divine spell with a verbal component" — a cast of that tradition near it, with a verbal component; the Sustain, the GM's.)
+    const prayer = split ? /^A creature within (\d+) feet uses the Sustain a Spell action to sustain an? (arcane|divine|occult|primal) spell or the Cast a Spell action to cast an? \2 spell with a verbal component\.?$/i.exec(split[1].trim()) : null;
+    const trigger = prayer ? { event: "provoke", reaction: true, triggers: ["cast"], within: Number(prayer[1]), tradition: prayer[2].toLowerCase(), verbal: true, sustain: true } : castNear ? { event: "provoke", reaction: true, triggers: ["cast"], within: Number(castNear[2]), ...(castNear[1] ? { tradition: castNear[1].toLowerCase() } : {}) } : split ? readReactionTrigger(split[1].trim().replace(/^(A creature within \d+ feet) of (?:the [\w' -]+?|it) (?:performs|takes) an action with the (\w+) trait$/i, "$1 uses a $2 action")) : null;
     const check = inlineTags(html, "Check").map(readCheck).find((entry) => entry?.save && entry.dc);
     // (Trigger family, Are You Sure About That?: "A creature within 30 feet who's visible to Granny Hu and who has been exposed to … says or does
     // something that would be against Granny Hu's interests" — a trigger only the GM can judge: used by hand, at that creature, in that range.)
@@ -3687,7 +3690,9 @@ function disruptingSave(item) {
     // (Batch 263: anything aimed at it — "The attacker must attempt a … save; on a failure, it decides its action is too much work and the triggering
     // action is lost. On a critical failure, the creature is also …, becoming Stunned until the start of its next turn"; a hostile spell — "The
     // caster must attempt a … save; on a failure, it promptly shuts its mouth …" — its spell lost.)
-    const kept = /^The triggering creature must succeed (?:at |on )?an? @C (?:saving throw|save) or (?:their|its) action is disrupted\.$/i.test(said);
+    const kept = /^The triggering creature must succeed (?:at |on )?an? @C (?:saving throw|save) or (?:their|its) action is disrupted\.$/i.test(said)
+        // (Perverse Prayer: "[told.] The triggering caster must succeed at a @C saving throw or their spell is disrupted and their action wasted.")
+        || (prayer && /^(?:[^@]+?\. )?The triggering caster must succeed (?:at |on )?an? @C (?:saving throw|save) or (?:their|its) spell is disrupted and (?:their|its) action wasted\.$/i.test(said));
     const lostAction = /^(?:[^@]+?[.!?]["”]? )?The (?:attacker|caster|triggering creature) must attempt an? @C (?:saving throw|save); on a failure, (?:[^.]*? and )?the triggering action is lost\.(?: On a critical failure, the creature is also [^.,]+?, becoming (Stunned|Fascinated|Dazed) until the start of its next turn\.)?$/i.exec(said);
     // (Elegy of the Faithless: "… forcing the spellcaster to attempt a … save, or a higher … if the caster is a member of the zealot's former faith. On a
     // failure, the elegy disrupts the spell." — its higher DC, a note.)
@@ -3706,7 +3711,7 @@ function disruptingSave(item) {
         targeting: { target: "the triggering creature", range: typeof trigger.within === "number" ? `${trigger.within} feet` : null, area: null },
         trigger: { ...trigger, reaction: true },
         resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: lost, criticalFailure: worst } },
-        ...(trigger.verbal ? { notes: ["Only a spell with a verbal component (the GM's)."] } : {}),
+        ...(trigger.verbal ? { notes: ["Only a spell with a verbal component (the GM's).", ...(trigger.sustain ? [`Also when the creature Sustains a ${trigger.tradition} spell — use it from the sheet then.`] : [])] } : {}),
         ...(selfHurt ? { notes: ["The damage's type fits the item or action (the GM's)."] } : {}),
         ...(elegy ? { notes: [...(trigger.tradition ? [`Only a ${trigger.tradition} spell.`] : []), ...(elegy[1] ? [`The DC is ${inlineTags(html, "Check").map(readCheck)[1]?.dc ?? "higher"} if ${/if ([^.]+)$/.exec(elegy[1])?.[1] ?? "it says so"}.`] : [])] } : {})
     };

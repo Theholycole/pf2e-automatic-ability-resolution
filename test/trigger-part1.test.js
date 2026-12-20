@@ -80,3 +80,9 @@ test("Are You Sure About That?: the GM's trigger; a Will save at one creature wi
     assert.match(p.notes.join(" "), /immune to it for 24 hours/);
     assert.deepEqual(p.recipient, { count: 1, within: 30 });
 });
+
+test("Perverse Prayer: a divine spell cast within 30 feet; a Will save or the spell is disrupted; the Sustain and the verbal component, the GM's", () => {
+    const p = make("Perverse Prayer", "<p><strong>Trigger</strong> A creature within 30 feet uses the Sustain a Spell action to sustain a divine spell or the Cast a Spell action to cast a divine spell with a verbal component</p>\n<hr />\n<p><strong>Effect</strong> The herecite warps the caster's prayers into a sacrilegious echo praising the evils of its own deity. The triggering caster must succeed at a @Check[will|dc:29] saving throw or their spell is disrupted and their action wasted.</p>");
+    assert.deepEqual([p.trigger.event, p.trigger.triggers, p.trigger.within, p.trigger.tradition, p.trigger.verbal, p.resolution.check.against.value], ["provoke", ["cast"], 30, "divine", true, 29]);
+    assert.match(p.notes.join(" "), /Sustains a divine spell/);
+});
