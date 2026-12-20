@@ -1540,7 +1540,7 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
         const name = String(state.target?.name ?? "The attacker").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
         const answer = DialogV2?.wait ? await DialogV2.wait({ window: { title: state.ability.name }, content: `<p>Does ${name} keep hold of its weapon, or Release it (a free action) to take no damage?</p>`, buttons: [{ action: "keep", label: "Keeps hold" }, { action: "release", label: "Releases it" }, { action: "cancel", label: "Cancel" }], rejectClose: false }).catch(() => null) : null;
         if (answer === "release") {
-            await markUsed(actor, monster, state.ability?.name ?? null);
+            await markUsed(actor, monster, state.ability?.name ?? null, windowCombat?.started ? windowCombat : undefined); // (Recheck 75: its own encounter.)
             return settle(message, state, "used", `${state.ability.name}: ${state.target?.name ?? "the attacker"} let go of its weapon — no damage.`);
         }
         if (answer !== "keep") {
@@ -1757,7 +1757,7 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             if (!posted) throw new Error(`${state.ability.name}: nothing was healed; the reaction isn't spent.`);
             result = `${state.ability.name}: its healing is rolled.`;
             if (state.free) return settle(message, state, "used", result);
-            await markUsed(actor, monster, state.ability?.name ?? null);
+            await markUsed(actor, monster, state.ability?.name ?? null, encounter); // (Recheck 75: its own encounter.)
             return settle(message, state, "used", result);
         }
         const target = state.target ? await fromUuid(state.target.tokenUuid) : null;

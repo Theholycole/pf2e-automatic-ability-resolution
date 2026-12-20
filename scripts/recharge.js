@@ -56,7 +56,10 @@ export async function startRecharge({ actor, item, formula, tokenUuid = null, sh
     // Counted on the monster's own turns, whoever's turn the GM applies it on.
     // (Recheck 74: the creature's own encounter when the caller knows it.)
     const inCombat = encounter !== undefined ? (encounter?.started ? encounter : null) : game.combat?.started ? game.combat : null;
-    const combatant = inCombat ? inCombat.combatants.find((entry) => (tokenUuid && entry.token?.uuid === tokenUuid) || entry.actor?.uuid === actor.uuid) : null;
+    // (Recheck 75: its own token's combatant first; the actor's only when that's unambiguous — two linked tokens of one actor each their own.)
+    const entries = inCombat ? [...inCombat.combatants] : [];
+    const byActor = entries.filter((entry) => entry.actor?.uuid === actor.uuid);
+    const combatant = (tokenUuid && entries.find((entry) => entry.token?.uuid === tokenUuid)) || (byActor.length === 1 ? byActor[0] : null);
     await actor.createEmbeddedDocuments("Item", abilities.map((ability) => rechargeEffect(MODULE_ID, { ability: { name: ability.name, img: ability.img }, rounds, formula, time: { worldTime: game.time.worldTime, initiative: combatant?.initiative ?? null } })));
     return [rechargeLine(item.name, rounds, formula), ...(other ? [`${other.name} recharges with it.`] : [])].join(" ");
 }
