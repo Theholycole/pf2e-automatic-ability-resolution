@@ -1503,6 +1503,8 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
 }
 async function useClaimed(message, state, actor, monster, slug) {
     let result;
+    // (Recheck 59: the ability compiled once, for the card branches that dispatch on its kind.)
+    const builtKind = state.kind === "card" ? (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.builtin : undefined;
     if (state.kind === "strike") {
         result = await rollStrike(state, actor, slug);
         // (Batch 299: a free Strike doesn't spend the reaction — an initiative Strike, a trap's at each creature.)
@@ -1614,13 +1616,13 @@ async function useClaimed(message, state, actor, monster, slug) {
         const posted = await postSkillCard({ skill: state.skill.slug, shift: state.skill.shift ?? 0, item, sourceActor: actor, sourceToken: monster, tokens: [target.object ?? target], lock: true });
         if (!posted) throw new Error(`${state.ability.name}: its ${state.skill.slug} card couldn't be posted; the reaction isn't spent.`);
         result = `${state.ability.name}: its ${state.skill.slug.replace(/^\w/, (letter) => letter.toUpperCase())} card is posted.`;
-    } else if (state.kind === "card" && (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.builtin === "conjure") {
+    } else if (state.kind === "card" && builtKind === "conjure") {
         // (Batch 297: creatures it summons — its card, or the GM's choice first.)
         const item = await fromUuid(state.ability.uuid);
         await startConjure({ item, plan: compile(item), sourceToken: monster, context: state.context ?? {} });
         result = `${state.ability.name}: its creatures are summoned (or its card asks first).`;
         if (state.free) return settle(message, state, "used", result);
-    } else if (state.kind === "card" && !["zone", "conjure", undefined].includes((await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.builtin)) {
+    } else if (state.kind === "card" && !["zone", "conjure", undefined].includes(builtKind)) {
         // (Batch 300: a reaction whose plan is one of the module's own kinds — a spell cast, a choice of ways, an effect on itself — played as from
         // its sheet, at the creature that set it off.)
         const item = await fromUuid(state.ability.uuid);
@@ -1640,7 +1642,7 @@ async function useClaimed(message, state, actor, monster, slug) {
         result = `${state.ability.name}: played${target ? ` at ${target.name}` : ""}.`;
         if (state.free) return settle(message, state, "used", result);
         }
-    } else if (state.kind === "card" && (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.builtin === "zone") {
+    } else if (state.kind === "card" && builtKind === "zone") {
         // (Batch 256: an area that lasts, Cloud of Allergens' as it rolls initiative — its Region and card.)
         const item = await fromUuid(state.ability.uuid);
         await startZone({ item, plan: compile(item), sourceToken: monster });

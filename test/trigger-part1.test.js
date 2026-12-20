@@ -70,4 +70,5 @@ test("Raptor Jaw Disarm: on a melee miss; two ways — the limb (6d6 bludgeoning
     assert.equal(p.modes[1].plan, null);
     assert.match(p.modes[1].notes[0], /weapon takes 6d6 bludgeoning/);
     assert.deepEqual([p.modes[0].plan.lockTargets, p.modes[0].plan.recipient, p.trigger.strike, p.notes], [true, { count: 1, within: null }, true, ["Once per round (the GM's)."]]);
+    assert.deepEqual(p.recipient, { count: 1, within: null });
 });

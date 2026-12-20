@@ -3782,6 +3782,8 @@ function jawDisarm(item) {
         builtin: "modes",
         actions: 1,
         trigger,
+        // (Recheck 59: one creature from the sheet too, before the picker posts.)
+        recipient: { count: 1, within: null },
         showNotes: true,
         notes: [`${String(/\bFrequency ([^.]+?)(?= Trigger)/.exec(plain)?.[1] ?? "").replace(/^\w/, (letter) => letter.toUpperCase())}`].filter((line) => line && line !== "undefined").map((line) => `${line} (the GM's).`),
         modes: [
@@ -11516,9 +11518,10 @@ export function readReactionTrigger(text) {
     // (Batch 246, Robe Tangle: "An adjacent creature misses the Iroran mummy with a melee Strike" — a miss on it: hit-by with missed.)
     const missing = new RegExp(String.raw`^An? (adjacent )?(?:creature|enemy|foe) (critically )?misses ${SELF} with an? (melee )?(?:Strike|attack)$`).exec(trigger);
     // (Trigger family, Raptor Jaw Disarm: "A creature makes a melee Strike against the worldwatcher but misses" — the same miss.)
-    const missedOn = new RegExp(String.raw`^An? (adjacent )?(?:creature|enemy|foe) makes an? (melee )?(?:Strike|attack) against ${SELF} but (critically )?misses$`).exec(trigger);
+    const missedOn = new RegExp(String.raw`^An? (adjacent )?(?:creature|enemy|foe) makes an? (melee )?(Strike|attack) against ${SELF} but (critically )?misses$`).exec(trigger);
     // (Recheck 58: a Strike — not a spell attack.)
-    if (missedOn) return { event: "hit-by", reaction: true, missed: true, strike: true, melee: Boolean(missedOn[1] || missedOn[2]), ...(missedOn[3] ? { critical: true } : {}), ...(missedOn[1] ? { within: 5 } : {}) };
+    // (Recheck 59: "Strike" only — "attack" may be a spell's.)
+    if (missedOn) return { event: "hit-by", reaction: true, missed: true, ...(missedOn[3] === "Strike" ? { strike: true } : {}), melee: Boolean(missedOn[1] || missedOn[2]), ...(missedOn[4] ? { critical: true } : {}), ...(missedOn[1] ? { within: 5 } : {}) };
     if (missing) return { event: "hit-by", reaction: true, missed: true, melee: Boolean(missing[1] || missing[3]), ...(missing[2] ? { critical: true } : {}), ...(missing[1] ? { within: 5 } : {}) };
     // A foe's mishap near it (batch 57, Jeer at Failure): "A foe within 90 feet becomes Prone or critically fails on a Strike".
     const mishap = /^An? (?:foe|enemy) within (\d+) feet becomes Prone or critically fails on a Strike$/i.exec(trigger);
