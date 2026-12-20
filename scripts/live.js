@@ -842,7 +842,11 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             dc: plan.dc ?? spellDC(item.actor),
             warning
         });
-        await ChatMessage.create({ content: cardHTML(state), speaker: ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flags: { [MODULE_ID]: { [FLAG]: state } } });
+        // (Recheck 25: a hidden caster's cast card — the GMs', unnamed, as any card's; PF2e's own spell post after Cast too, below.)
+        const hidden = hiddenTokenOf(sourceToken);
+        if (hidden) state.sourceHidden = true;
+        const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+        await ChatMessage.create({ content: cardHTML(state), speaker: hidden ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), ...(hidden ? { whisper: gms } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } });
         return;
     }
     // No card to apply: its recharge starts as it's used.
@@ -919,7 +923,9 @@ async function castFromCard(message, state, data) {
     if (actor.type === "hazard") return hazardCast(message, state, { rank, dc });
     const own = actor.itemTypes.spell.find((spell) => (spell.sourceId ?? spell._stats?.compendiumSource) === state.spell.uuid && !spell.flags?.[MODULE_ID]?.abilityCast
         && spell.spellcasting?.isOfType?.("spellcastingEntry") && Number(spell.spellcasting.statistic?.dc?.value) === dc && (state.attack == null || Number(spell.spellcasting.statistic?.check?.mod) === attack));
-    if (own) await own.spellcasting.cast(own, { rank, consume: false });
+    // (Recheck 25: a hidden caster's spell — PF2e's own post for the GMs only.)
+    const messageMode = state.sourceHidden ? "gm" : undefined;
+    if (own) await own.spellcasting.cast(own, { rank, consume: false, ...(messageMode ? { messageMode } : {}) });
     else {
         const key = state.ability.uuid ?? `${actor.uuid}:${state.ability.name}`;
         let entry = actor.itemTypes.spellcastingEntry.find((candidate) => candidate.flags?.[MODULE_ID]?.abilityCast === key);
@@ -941,7 +947,7 @@ async function castFromCard(message, state, data) {
         } else if (!cantrip && Number(spell.system.location?.heightenedLevel) !== rank) {
             await spell.update({ "system.location.heightenedLevel": rank });
         }
-        await entry.cast(actor.items.get(spell.id), { rank, consume: false });
+        await entry.cast(actor.items.get(spell.id), { rank, consume: false, ...(messageMode ? { messageMode } : {}) });
     }
     const lines = [`Cast ${state.spell.name} at rank ${rank} (DC ${dc}${state.attack != null ? `, +${attack}` : ""}).`];
     const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
@@ -963,6 +969,7 @@ async function hazardCast(message, state, { rank, dc }) {
     if (!tokens.length) throw new Error("Target the creatures first.");
     const next = createCard({ plan, ability: { name: `${state.ability.name} (${state.spell.name})`, uuid: state.ability.uuid }, source: state.source, targets: tokens.map((token) => targetEntry(token, cardCheck(plan))), warning: state.warning });
     next.castRank = rank;
+    if (state.sourceHidden) next.sourceHidden = true;
     return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
 }
 
@@ -1906,6 +1913,8 @@ async function chooseMode(message, state, index) {
         const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
         const spell = mode.plan.spell?.uuid ? await fromUuid(mode.plan.spell.uuid).catch(() => null) : null;
         const next = createCastCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, spell: spell ? { uuid: mode.plan.spell.uuid, name: spell.name } : null, rank: mode.plan.rank ?? (spell && item ? defaultRank(spell, item.actor) : null), dc: mode.plan.dc ?? (item ? spellDC(item.actor) : null), warning: state.warning });
+        // (Recheck 25: a way picked on a hidden source's card keeps it hidden through to the spell's own post.)
+        if (state.sourceHidden || state.gmOnly) next.sourceHidden = true;
         return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     }
     // (Recheck 13, Heat Beam outside an encounter: its creature checked again as the way is picked — where things stand now.)

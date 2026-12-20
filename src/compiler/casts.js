@@ -110,6 +110,9 @@ export function castSpell(item, actor = null) {
     if (RULE_ON_CASTING.test(item.system?.actionType?.value === "action" ? marked.replace(/^Once per (?:day|hour|minute|round|turn|\d+ (?:hours|minutes|rounds)),\s*/i, "") : marked)) return null;
     const cast = CASTS.map((pattern) => pattern.exec(marked)).find(Boolean);
     if (!cast || CONDITIONAL.test(marked.slice(0, cast.index))) return null;
+    // (Recheck 25, Foul Concoction: "functions as" with an area of its own, or a change — "except Aliver is immune" — isn't the spell as PF2e
+    // casts it (its own burst, at its own range, no caster exception): left manual.)
+    if (/^functions? as/i.test(cast[0]) && (/@Template\[/.test(effect) || CHANGES.test(marked.slice(cast.index)))) return null;
     // "can cast" is a casting only at will ("The vampire can cast Dominate at will"), not a permission ("can cast Dominate through
     // this sensory link").
     if (/\bcan\s+$/i.test(marked.slice(0, cast.index)) && !/\u0001[^.]*\bat will\b/i.test(marked)) return null;
