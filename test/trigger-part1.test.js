@@ -59,5 +59,5 @@ test("Blood Accusation: its Demoralize at a creature within 30 feet taking persi
 test("Scorching Gaze: a weapon attack on it or an ally within 30 feet; 4d8 fire on the attacker unless it lets go, the GM asks", () => {
     const p = make("Scorching Gaze", "<p><strong>Trigger</strong> A creature within 30 feet targets the sanzuwu or one of their allies with a weapon attack</p>\n<hr />\n<p><strong>Effect</strong> The sanzuwu focuses their gaze on the triggering creature&#39;s weapon, heating it to a burning temperature for an instant. The creature takes @Damage[4d8[fire]] damage unless the creature Releases the weapon as a free action.</p>");
     assert.deepEqual([p.trigger.event, p.trigger.allies, p.trigger.weapon, p.trigger.within, p.targeting.target, p.resolution.outcomes.success.damage.formulas[0].formula], ["attacked", true, true, 30, "the triggering creature", "4d8[fire]"]);
-    assert.match(p.trigger.confirm, /Release/);
+    assert.equal(p.trigger.release, true);
 });

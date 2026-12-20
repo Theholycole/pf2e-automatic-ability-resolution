@@ -692,9 +692,11 @@ async function defend(message, context, scene, combat, attacker) {
     const attackOptions = context.options ?? [];
     if (!attackOptions.includes("item:category:unarmed") && !attackOptions.includes("item:trait:unarmed") && context.type !== "spell-attack-roll" && !attackOptions.includes("item:type:spell")) {
         for (const guard of reactors(scene, combat)) {
-            if (guard.token.id === targetToken.id || !isFoe(guard.token, attacker) || isFoe(guard.token, targetToken)) continue;
+            // (Recheck 53: an ally of the target by its disposition — not merely not a foe; a secret or hidden target isn't one.)
+            const allied = guard.token.disposition === targetToken.disposition && targetToken.disposition !== (globalThis.CONST?.TOKEN_DISPOSITIONS?.SECRET ?? -2) && !targetToken.hidden;
+            if (guard.token.id === targetToken.id || !isFoe(guard.token, attacker) || !allied) continue;
             const entry = guard.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "attacked" && plan.trigger.allies && !(plan.trigger.within && feetBetween(guard.token, attacker, gridOf(scene)) > plan.trigger.within));
-            if (entry) await offer({ kind: "card", item: entry.item, monster: guard.token, actor: guard.actor, target: attacker, trigger: `attacked ${targetToken.name}`, ...(entry.plan.trigger.confirm ? { confirm: entry.plan.trigger.confirm } : {}), note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
+            if (entry) await offer({ kind: "card", item: entry.item, monster: guard.token, actor: guard.actor, target: attacker, trigger: `attacked ${targetToken.name}`, ...(entry.plan.trigger.confirm ? { confirm: entry.plan.trigger.confirm } : {}), ...(entry.plan.trigger.release ? { release: true } : {}), note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
         }
     }
     if (!mine || !isFoe(mine.token, attacker)) return;
@@ -724,6 +726,7 @@ async function defend(message, context, scene, combat, attacker) {
                 if (!dealt.length) confirm = `Is ${attacker.name}'s weapon a ${trigger.damageTypes.join(" or ")} one?`;
             }
             if (trigger.confirm) confirm = [confirm, trigger.confirm].filter(Boolean).join(" ");
+            if (trigger.release) { await offer({ ...(confirm ? { confirm } : {}), release: true, kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: "attacked it", free: !!trigger.free, note: "It comes before the attack roll: if its result stops the attack, set the roll aside." }); return; }
             return offer({ ...(confirm ? { confirm } : {}), kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: "attacked it", free: !!trigger.free, note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
         }
         // Shrapnel Splash, Reactive Thrash: its card on Use.
@@ -1135,7 +1138,9 @@ function lastDamageTypes(token = null, taken = null) {
     if (sure) matchedRolls.add(pick.id ?? pick);
     const list = pick ? listOf(pick) : null;
     const candidates = [...new Set((pick ? [pick] : exact.length ? exact : aimed).map((entry) => entry.speaker?.token).filter(Boolean))];
-    return { list, sure: sure && !!list, source: pick?.speaker?.token ?? null, candidates };
+    // (Recheck 53: each candidate's damage types, for a reaction that needs one once the GM picks the roller.)
+    const typesBy = Object.fromEntries((exact.length ? exact : aimed).filter((entry) => entry.speaker?.token).map((entry) => [entry.speaker.token, (listOf(entry) ?? []).map(({ type }) => type)]));
+    return { list, sure: sure && !!list, source: pick?.speaker?.token ?? null, candidates, typesBy };
 }
 
 async function onDamaged(actor, amount, { tempHit = false } = {}) {
@@ -1146,11 +1151,15 @@ async function onDamaged(actor, amount, { tempHit = false } = {}) {
         const attacker = combat.combatant?.token;
         // (Trigger family, Blood Accusation: this damage from its own persistent bleed — PF2e's roll for it, spoken by this creature within the
         // last 15 seconds — offers a monster within its distance (a foe of it) its Demoralize at it; the crit's damage, the GM's.)
-        const bled = game.messages.contents.slice(-10).some((entry) => Date.now() - (entry.timestamp ?? 0) < 15000 && (entry.speaker?.token === token.id || (!entry.speaker?.token && entry.speaker?.actor === actor.id)) && (entry.rolls?.[0]?.instances ?? []).some((instance) => instance.persistent && instance.type === "bleed"));
+        // (Recheck 53: that roll's bleed is the damage taken — otherwise (resisted, or another hit) the GM confirms it was the bleed.)
+        const bleedRoll = game.messages.contents.slice(-10).reverse().find((entry) => Date.now() - (entry.timestamp ?? 0) < 15000 && (entry.speaker?.token === token.id || (!entry.speaker?.token && entry.speaker?.actor === actor.id)) && (entry.rolls?.[0]?.instances ?? []).some((instance) => instance.persistent && instance.type === "bleed"));
+        const bleedTotal = (bleedRoll?.rolls?.[0]?.instances ?? []).filter((instance) => instance.persistent && instance.type === "bleed").reduce((sum, instance) => sum + (Number(instance.total) || 0), 0);
+        const bled = !!bleedRoll;
+        const bleedAsk = bled && bleedTotal !== amount ? `Was this ${amount} damage ${token.name}'s persistent bleed (its bleed roll was ${bleedTotal})?` : null;
         if (bled) for (const near of reactors(scene, combat)) {
             if (near.token.id === token.id || !isFoe(near.token, token)) continue;
             const accuse = near.reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.skill && plan.triggers?.includes("bleeding") && feetBetween(near.token, token, gridOf(scene)) <= (Number(plan.within) || 30));
-            if (accuse) await offer({ kind: "skill", item: accuse.item, monster: near.token, actor: near.actor, target: token, trigger: `took persistent bleed damage`, skill: { slug: accuse.plan.skill, shift: (accuse.plan.bonus ?? 0) - (accuse.plan.penalty ?? 0) }, note: accuse.plan.note ?? null });
+            if (accuse) await offer({ kind: "skill", item: accuse.item, monster: near.token, actor: near.actor, target: token, trigger: `took persistent bleed damage`, ...(bleedAsk ? { confirm: bleedAsk } : {}), skill: { slug: accuse.plan.skill, shift: (accuse.plan.bonus ?? 0) - (accuse.plan.penalty ?? 0) }, note: accuse.plan.note ?? null });
         }
         // Its own reaction to damage on it (Solar Flare, Caustic Blood): the creature whose turn it is taken as the attacker.
         const mine = reactors(scene, combat).find((entry) => entry.token.id === token.id);
@@ -1182,7 +1191,7 @@ async function onDamaged(actor, amount, { tempHit = false } = {}) {
             // (Recheck 52: not sure of the roll — who dealt it, and the kind of damage it needs, asked of the GM before anything's spent.)
             const wantTypes = own.plan.trigger.damageTypes?.length && !aimed.sure ? ` Was it ${own.plan.trigger.damageTypes.join(" or ")} damage?` : "";
             const askWho = near && !aimed.sure ? `Did ${near.name} deal this damage to ${token.name}?${wantTypes}` : null;
-            const chooseFrom = rollers.length > 1 ? rollers.filter((entry) => isFoe(token, entry) && !(Number(own.plan.trigger.within) > 0 && feetBetween(token, entry, gridOf(scene)) > Number(own.plan.trigger.within))).map((entry) => ({ tokenUuid: entry.uuid, name: entry.name })) : null;
+            const chooseFrom = rollers.length > 1 ? rollers.filter((entry) => isFoe(token, entry) && !(Number(own.plan.trigger.within) > 0 && feetBetween(token, entry, gridOf(scene)) > Number(own.plan.trigger.within))).map((entry) => ({ tokenUuid: entry.uuid, name: entry.name, types: aimed.typesBy?.[entry.id] ?? null })) : null;
             await offer({ kind: "card", item: own.item, monster: token, actor, target: near, trigger: foe ? `hurt it (${amount} damage, ${aimed.sure ? `${foe.name}'s roll` : `on ${foe.name}'s turn`})` : `It took ${amount} damage`, note: [damageNote(own.plan.trigger), chooseFrom?.length ? `Rolls at it came from ${chooseFrom.map((entry) => entry.name).join(" and ")}: the GM picks which dealt this.` : null, beside && !near ? "At a creature beside it: target it first." : null].filter(Boolean).join(" ") || null, free: !!own.plan.trigger.free, ...(own.plan.trigger.confirm || askWho ? { confirm: [askWho, own.plan.trigger.confirm].filter(Boolean).join(" ") } : {}), ...(echo ? { context: { damage: amount, rolled: aimed.list ? [...aimed.list] : null }, triggerTarget: Boolean(near) } : {}), ...(chooseFrom?.length ? { chooseFrom } : {}) });
         }
         // (Batch 143: its own champion reaction to a foe within 15 feet hurting it — Selfish Shield's resistance as HP back; Iron Command's choice
@@ -1331,7 +1340,7 @@ export async function trapStrikes({ item, plan, sourceToken }) {
 }
 
 // The whispered offer, unless one for the same monster and creature is still open.
-async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, ownTurn = false, chooseFrom = null, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
+async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, ownTurn = false, chooseFrom = null, release = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
     // (Its trigger window: an open offer from an earlier round of the running encounter doesn't hold this one back.)
     const combat = game.combat?.started ? game.combat : null;
     // (Recheck 48: one offered as its own turn begins — that turn only, the combatant's own.)
@@ -1372,6 +1381,7 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         ...(triggerTarget ? { triggerTarget: true } : {}),
         ...(confirm ? { confirm } : {}),
         ...(chooseFrom ? { chooseFrom } : {}),
+        ...(release ? { release: true } : {}),
         ...(window ? { window } : {}),
         status: "open",
         result: null
@@ -1434,9 +1444,27 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
         const picked = DialogV2?.wait ? await DialogV2.wait({ window: { title: state.ability.name }, content: `<p>Which creature dealt this damage to ${escape(state.monster.name)}?</p>`, buttons: [...state.chooseFrom.map((entry, index) => ({ action: String(index), label: escape(entry.name) })), { action: "none", label: "None of them" }], rejectClose: false }).catch(() => null) : null;
         const chosen = /^\d+$/.test(String(picked ?? "")) ? state.chooseFrom[Number(picked)] : null;
         if (!chosen) return settle(message, state, "declined", DialogV2?.wait ? "The GM picked none of them." : "Who dealt it couldn't be asked; use it by hand if it happened.");
+        // (Recheck 53: the picked roll must be damage of a type the reaction needs, where it names some.)
+        const wanted = (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.trigger?.damageTypes ?? [];
+        const physical = ["bludgeoning", "piercing", "slashing"];
+        if (wanted.length && chosen.types?.length && !chosen.types.some((type) => wanted.includes(type) || (wanted.includes("physical") && physical.includes(type)))) return settle(message, state, "declined", `${chosen.name}'s roll wasn't ${wanted.join(" or ")} damage; nothing is spent.`);
         state.target = { tokenUuid: chosen.tokenUuid, name: chosen.name };
         state.triggerTarget = true;
         delete state.chooseFrom;
+    }
+    // (Recheck 53, Scorching Gaze: the attacker may let go of its weapon — then the reaction is spent with no damage; the GM's cancel spends nothing.)
+    if (state.release && action !== "decline") {
+        const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+        const name = String(state.target?.name ?? "The attacker").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+        const answer = DialogV2?.wait ? await DialogV2.wait({ window: { title: state.ability.name }, content: `<p>Does ${name} keep hold of its weapon, or Release it (a free action) to take no damage?</p>`, buttons: [{ action: "keep", label: "Keeps hold" }, { action: "release", label: "Releases it" }, { action: "cancel", label: "Cancel" }], rejectClose: false }).catch(() => null) : null;
+        if (answer === "release") {
+            await markUsed(actor, monster, state.ability?.name ?? null);
+            return settle(message, state, "used", `${state.ability.name}: ${state.target?.name ?? "the attacker"} let go of its weapon — no damage.`);
+        }
+        if (answer !== "keep") {
+            if (!DialogV2?.wait) return settle(message, state, "declined", "It couldn't be asked; use it by hand if it happened.");
+            return;
+        }
     }
     // (Recheck 9: a trigger the module can't see whole — the damage dealt — asked of the GM before anything's spent.)
     if (state.confirm && action !== "decline") {
@@ -1559,7 +1587,9 @@ async function useClaimed(message, state, actor, monster, slug) {
         const item = await fromUuid(state.ability.uuid);
         const target = state.target ? await fromUuid(state.target.tokenUuid) : null;
         if (!item || !target) throw new Error("The creature or the ability is gone.");
-        await postSkillCard({ skill: state.skill.slug, shift: state.skill.shift ?? 0, item, sourceActor: actor, sourceToken: monster, tokens: [target.object ?? target] });
+        // (Recheck 53: on the creature that set it off, fixed; no card posted, nothing spent.)
+        const posted = await postSkillCard({ skill: state.skill.slug, shift: state.skill.shift ?? 0, item, sourceActor: actor, sourceToken: monster, tokens: [target.object ?? target], lock: true });
+        if (!posted) throw new Error(`${state.ability.name}: its ${state.skill.slug} card couldn't be posted; the reaction isn't spent.`);
         result = `${state.ability.name}: its ${state.skill.slug.replace(/^\w/, (letter) => letter.toUpperCase())} card is posted.`;
     } else if (state.kind === "card" && (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.builtin === "conjure") {
         // (Batch 297: creatures it summons — its card, or the GM's choice first.)

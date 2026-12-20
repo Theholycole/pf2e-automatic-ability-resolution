@@ -3771,7 +3771,7 @@ function gazeBurn(item) {
     if (!/^The creature takes @D damage unless the creature Releases the weapon as a free action\.$/i.test(said.at(-1) ?? "") || !said.slice(0, -1).every((sentence) => !/\d|@|\b(?:damage|Strikes?|checks?|saves?|penalty|bonus)\b/i.test(sentence))) return null;
     const formula = readDamage(tags[0]);
     const row = { damage: { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" }, effects: [] };
-    return { ...base(item), targeting: { target: "the triggering creature", range: null, area: null }, trigger: { ...trigger, confirm: "Does the attacker keep hold of its weapon (it can Release it as a free action to take no damage)?" }, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: row, failure: none(), criticalFailure: none() } }, notes: ["Unless it Releases the weapon (a free action): then no damage."] };
+    return { ...base(item), targeting: { target: "the triggering creature", range: null, area: null }, trigger: { ...trigger, release: true }, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: row, failure: none(), criticalFailure: none() } }, notes: ["Unless it Releases the weapon (a free action): then no damage."] };
 }
 
 function escapeBite(item, actor) {
