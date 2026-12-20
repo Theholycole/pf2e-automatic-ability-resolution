@@ -85,6 +85,14 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
     const endsAt = combatant ? zoneEndsAt(zone.lasts, { round: combat.round, combatantId: combatant.id, rolled, acted }) : null;
     const flags = { zone, itemUuid: item.uuid, itemName: item.name, sourceActorUuid: item.actor.uuid, sourceTokenUuid: token?.uuid ?? null, endsAt, combatId: endsAt ? combat.id : null, createdAt: Date.now() };
     const made = [];
+    // (2026-12-20, Astra's batch-3 review: an area to place, with the GM on another scene, was made at its starting spot unasked. Not made: the
+    // caller is told which scene to view. Zones that are made where they are — round a creature, at a snare — still are.)
+    const probe = zoneRegion({ name: item.name, zone, token: place, grid: { size: scene.grid.size, distance: scene.grid.distance }, moduleId: MODULE_ID, flags, visibility: CONST.REGION_VISIBILITY?.ALWAYS ?? 2 });
+    if (probe?.place && (canvas.scene?.id !== scene.id || !canvas.regions?.placeRegion)) {
+        const where = scene.name ?? scene.id;
+        ui.notifications?.warn?.(`${item.name}: view ${where} to place its area.`);
+        return { regions: [], message: null, offScene: where };
+    }
     for (let count = 0; count < Math.max(1, Number(plan.times) || 1); count++) {
         const built = zoneRegion({ name: item.name, zone, token: place, grid: { size: scene.grid.size, distance: scene.grid.distance }, moduleId: MODULE_ID, flags: { ...flags, createdAt: Date.now() }, visibility: CONST.REGION_VISIBILITY?.ALWAYS ?? 2 });
         if (!built) break;

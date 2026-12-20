@@ -4,7 +4,17 @@
 const QUEUES = new Map();
 export function serially(key, task) {
     const id = key?.id ?? key;
-    const run = (QUEUES.get(id) ?? Promise.resolve()).then(task);
+    // (Nothing waiting: it starts at once, as it did before there was a queue.)
+    const before = QUEUES.get(id);
+    let run;
+    if (before) run = before.then(task);
+    else {
+        try {
+            run = Promise.resolve(task());
+        } catch (error) {
+            run = Promise.reject(error);
+        }
+    }
     const tail = run.catch(() => {});
     QUEUES.set(id, tail);
     tail.then(() => {
