@@ -58,6 +58,7 @@ test("Slime Squirt: hit by a slashing or piercing melee Strike, the attacker tak
 
 test("Internal Furnace: an adjacent hit, 5d8 persistent fire, DC 37 Reflex negates", () => {
     const p = reaction(100);
+    assert.deepEqual([p.trigger.melee, p.trigger.damageTypes], [undefined, ["physical"]]);
     assert.deepEqual([p.trigger.event, p.trigger.within, p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.sharedDamage.components[0].formula], ["hit-by", 5, "reflex", 37, "5d8[persistent,fire]"]);
     assert.deepEqual([p.resolution.outcomes.success.damage.multiplier, p.resolution.outcomes.failure.damage.multiplier], [0, 1]);
 });

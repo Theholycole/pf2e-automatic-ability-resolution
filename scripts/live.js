@@ -540,6 +540,8 @@ async function rollsToChat(item, sourceToken, rolls, lines) {
 export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Recheck 8: Foundry's UserTargets is a Set — one array for every check below.)
     const chosenTargets = [...(targets ?? game.user.targets ?? [])];
+    // (Recheck 9: any other ability it uses comes between — a "last action was a Strike that hit" no longer holds.)
+    if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
     // (2026-10-27: a card turned back, plan.reflect — reflectCard, at the user's own targets.)
     if (plan?.reflect) {
         await reflectCard({ plan, item, userToken: sourceToken, targets: [...(chosenTargets ?? [])] });
@@ -639,27 +641,7 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // It heals itself (Abyssal Healing, Vine Splint; batch 24): PF2e's own healing roll, with its buttons to apply it; its
     // requirements and its other words in the roll's heading, for the GM.
     if (plan?.resolution?.kind === "healing" && plan.targeting?.target === "self") {
-        const formula = plan.resolution.native?.healing?.components?.[0]?.formula;
-        // (Saves audit pilot, Rebuild: "only if it is near suitable rock or rubble" — the GM confirms first; no, and nothing is rolled.)
-        if (formula && plan.confirmRequires && plan.requires) {
-            const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
-            // (Recheck 7: no dialog to ask — the GM's by hand, not assumed.)
-            if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: only if ${String(plan.requires).replace(/[&<>"']/g, "")} — roll its healing by hand if so.`]); return; }
-            const yes = await DialogV2.confirm({ window: { title: item.name }, content: `<p>Only if ${String(plan.requires).replace(/[&<>"']/g, "")}. Is it?</p>` }).catch(() => false);
-            if (!yes) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: not used — the GM said it isn't ${String(plan.requires).replace(/^it is /, "").replace(/[&<>"']/g, "")}.`]); return; }
-        }
-        if (formula) {
-            const DamageRoll = damageRollClass();
-            const roll = await new DamageRoll(`(${formula})[healing]`).evaluate();
-            const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-            const lines = [plan.requires ? `Only if: ${plan.requires}.` : null, ...(plan.notes ?? [])].filter(Boolean).map(escape);
-            // (Recheck 7: a hidden creature's healing is the GMs' roll, the speaker unnamed.)
-            const secret = hiddenTokenOf(sourceToken);
-            const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
-            await roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}`, ...(secret ? { whisper: gmIds, blind: true } : {}) }, secret ? { rollMode: "blindroll" } : {});
-        }
-        const recharge = rechargeFormula(item, plan);
-        if (recharge) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
+        await healSelf(item, plan, sourceToken, warning);
         return;
     }
     // More damage on its own Strikes for a while (batch 37, Vocal Warm-Up): an effect on the monster with that damage, for its time;
@@ -1310,6 +1292,47 @@ export const sameLevel = (a, b) => {
     const level = (token) => token?.level?.id ?? token?.level ?? token?._source?.level ?? null;
     return !level(a) || !level(b) || level(a) === level(b);
 };
+// (Recheck 9: its healing of itself, shared by the sheet and its reactions — the posted roll, or null when nothing was rolled or written.)
+export async function healSelf(item, plan, sourceToken, warning = null) {
+    const formula = plan.resolution.native?.healing?.components?.[0]?.formula;
+    // (Saves audit pilot, Rebuild: "only if it is near suitable rock or rubble" — the GM confirms first; no, and nothing is rolled.)
+    if (formula && plan.confirmRequires && plan.requires) {
+        const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+        // (Recheck 7: no dialog to ask — the GM's by hand, not assumed.)
+        if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: only if ${String(plan.requires).replace(/[&<>"']/g, "")} — roll its healing by hand if so.`]); return null; }
+        const yes = await DialogV2.confirm({ window: { title: item.name }, content: `<p>Only if ${String(plan.requires).replace(/[&<>"']/g, "")}. Is it?</p>` }).catch(() => false);
+        if (!yes) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: not used — the GM said it isn't ${String(plan.requires).replace(/^it is /, "").replace(/[&<>"']/g, "")}.`]); return null; }
+    }
+    let posted = null;
+    if (formula) {
+        const DamageRoll = damageRollClass();
+        const roll = await new DamageRoll(`(${formula})[healing]`).evaluate();
+        const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+        const lines = [plan.requires ? `Only if: ${plan.requires}.` : null, ...(plan.notes ?? [])].filter(Boolean).map(escape);
+        // (Recheck 7: a hidden creature's healing is the GMs' roll, the speaker unnamed.)
+        const secret = hiddenTokenOf(sourceToken);
+        const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+        // (Recheck 9, Bolster the Wounded: "can't increase … beyond the maximum of its current Hit Point threshold" — a troop's segment top,
+        // the healing applied by the module, capped and read back; thresholds unknown, the GM caps it by hand.)
+        const capped = (plan.notes ?? []).some((note) => /current Hit Point threshold/i.test(note));
+        const hp = item.actor.system?.attributes?.hp ?? {};
+        const tops = (hp.thresholds ?? []).map((entry) => Number(entry?.hp)).filter(Number.isFinite).sort((a, b) => a - b);
+        const top = capped ? tops.find((value) => value >= Number(hp.value)) ?? null : null;
+        if (capped && top !== null) {
+            const before = Number(hp.value) || 0;
+            const gain = Math.max(0, Math.min(roll.total, top - before));
+            if (gain > 0) await item.actor.update({ "system.attributes.hp.value": before + gain });
+            const after = Number(item.actor.system?.attributes?.hp?.value) || 0;
+            if (after !== before + gain) { await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: rolled ${roll.total}, but the healing couldn't be written — the GM heals it by hand (at most to ${top}).`]); return null; }
+            lines.push(`Applied: ${gain} (its threshold's maximum is ${top}).`);
+        }
+        posted = await roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}`, ...(secret ? { whisper: gmIds, blind: true } : {}) }, secret ? { rollMode: "blindroll" } : {});
+    }
+    const recharge = rechargeFormula(item, plan);
+    if (recharge) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
+    return posted;
+}
+
 // A creature's senses' slugs, as PF2e keeps them ("greater-darkvision"); null when the sheet doesn't say.
 const sensesOf = (actor) => [...(actor?.system?.perception?.senses ?? actor?.perception?.senses ?? [])].map((sense) => sense?.type ?? sense?.slug ?? sense).filter((type) => typeof type === "string");
 
@@ -1595,6 +1618,9 @@ async function press(message, action, targetId, data = {}) {
         const presser = (data.fromUser ? game.users.get(data.fromUser) : null) ?? game.user;
         // (Recheck 8: a fixed area's card refreshes from its source — the GM's targets don't replace who's in it.)
         const fromSource = state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? await fromUuid(state.source.tokenUuid ?? "").catch(() => null) : null;
+        if ((state.plan?.targeting?.around || state.plan?.targeting?.inSpace) && !fromSource) throw new Error(`${state.source.name} isn't on the scene any more, so its area can't be refreshed.`);
+        // (Recheck 9, Umbral Veil: the creature its Strike hit, and no other.)
+        if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
         let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
         if (state.plan?.exceptTrait) tokens = tokens.filter((token) => !(token?.actor?.system?.traits?.value ?? []).includes(state.plan.exceptTrait));

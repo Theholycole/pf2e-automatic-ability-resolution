@@ -111,3 +111,14 @@ test("Umbral Veil: with no melee hit just before, nothing is posted", async () =
     await play(534, [far]);
     assert.equal(posted.length, count);
 });
+
+test("a fixed area whose source has gone: Refresh area refuses rather than taking the GM's targets", async () => {
+    reset(); const count = posted.length;
+    await play(530, []);
+    const card = posted[count];
+    assert.match(card.content, /Refresh area/);
+    const at = scene.tokens.indexOf(src); scene.tokens.splice(at, 1);
+    try { await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Far"] }), /isn't on the scene any more/); }
+    finally { scene.tokens.splice(at, 0, src); }
+    assert.deepEqual(card.flags[ID].card.targets.map((t) => t.name), ["Ally", "Bog"]);
+});

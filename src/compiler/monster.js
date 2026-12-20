@@ -10934,7 +10934,7 @@ export function readReactionTrigger(text) {
     // types; Internal Furnace: "A creature adjacent to the Xotanispawn touches it or hits it with a physical attack" — an adjacent hit (a touch the GM's).)
     const inflicts = new RegExp(String.raw`^An? (?:creature|foe|enemy) (?:inflicts|deals) ((?:bludgeoning|piercing|slashing)(?: or (?:bludgeoning|piercing|slashing))?) damage (?:on|to) ${SELF} with an? (melee )?(?:Strike|attack)$`).exec(trigger);
     if (inflicts) return { event: "hit-by", reaction: true, melee: Boolean(inflicts[2]), damageTypes: types(inflicts[1]) };
-    if (new RegExp(String.raw`^An? (?:creature|foe|enemy) adjacent to ${SELF} touches (?:it|them|him|her) or hits (?:it|them|him|her) with a (?:physical|melee) attack$`).test(trigger)) return { event: "hit-by", reaction: true, melee: true, within: 5, touchToo: true };
+    if (new RegExp(String.raw`^An? (?:creature|foe|enemy) adjacent to ${SELF} touches (?:it|them|him|her) or hits (?:it|them|him|her) with a (?:physical|melee) attack$`).test(trigger)) return { event: "hit-by", reaction: true, within: 5, damageTypes: ["physical"], touchToo: true };
     if (new RegExp(String.raw`^${SELF} (?:is reduced to 0 (?:Hit Points|HP)|dies|is (?:killed|destroyed|slain))$`).test(trigger)) return { event: "death", reaction: true };
     // Downing a creature itself (batch 52, You're Next): "The prisoner reduces a creature to 0 hit points".
     if (new RegExp(String.raw`^${SELF} reduces (?:a creature|an enemy|a foe) to 0 (?:HP|[Hh]it [Pp]oints)$`).test(trigger)) return { event: "downs", reaction: true };

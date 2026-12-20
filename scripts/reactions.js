@@ -36,7 +36,7 @@ import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
 import { serially as queued } from "./serial.js";
-import { aimedAt, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { aimedAt, healSelf, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -686,7 +686,13 @@ async function defend(message, context, scene, combat, attacker) {
         }
         // Shrapnel Splash, Reactive Thrash: its card on Use.
         if (hitSetsOff(plan.trigger, { outcome: context.outcome, ranged, unarmed, distance })) {
-            return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(context.outcome)} against it`, note: damageNote(plan.trigger), free: !!plan.trigger.free });
+            // (Recheck 9, Slime Squirt, Internal Furnace: damage of those types — a Strike known to deal none of them doesn't set it off; otherwise
+            // the GM confirms the damage before the reaction is spent.)
+            const wanted = (plan.trigger.damageTypes ?? []).flatMap((type) => (type === "physical" ? ["bludgeoning", "piercing", "slashing"] : [type]));
+            const dealt = options.map((option) => /^item:damage:type:(\w+)$/.exec(option)?.[1]).filter(Boolean);
+            if (wanted.length && dealt.length && !dealt.some((type) => wanted.includes(type))) continue;
+            const confirm = wanted.length ? `Did ${attacker.name}'s attack deal ${wanted.length > 1 ? `${wanted.slice(0, -1).join(", ")} or ${wanted.at(-1)}` : wanted[0]} damage to ${mine.token.name}?` : null;
+            return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(context.outcome)} against it`, note: damageNote(plan.trigger), free: !!plan.trigger.free, confirm });
         }
         // Only a hit it could undo (turning a miss into a critical miss rarely matters).
         // (Only melee or only ranged attacks when the trigger says so; what else it does, a note: "then Strides up to half its Speed".)
@@ -1232,7 +1238,7 @@ export async function trapStrikes({ item, plan, sourceToken }) {
 }
 
 // The whispered offer, unless one for the same monster and creature is still open.
-async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, attack = null, retribution = null, negate = null, survive = null, free = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
+async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
     // (Its trigger window: an open offer from an earlier round of the running encounter doesn't hold this one back.)
     const combat = game.combat?.started ? game.combat : null;
     const window = combat ? { combatId: combat.id, round: combat.round } : null;
@@ -1266,6 +1272,7 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         ...(noGrab ? { noGrab: true } : {}),
         ...(context ? { context } : {}),
         ...(triggerTarget ? { triggerTarget: true } : {}),
+        ...(confirm ? { confirm } : {}),
         ...(window ? { window } : {}),
         status: "open",
         result: null
@@ -1321,6 +1328,12 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
     if (state.kind === "strike" && !state.target) state.chosenTargets = fromUser && fromUser !== game.user.id ? (targetUuids ?? []) : null;
     if (!state.attack?.free && !state.free && reactionUsed(actor, state.ability?.name ?? null)) return settle(message, state, "declined", `${state.monster.name} has already used its reaction this round.`);
     if (["stunned", "paralyzed", "unconscious", "dead"].some((slug) => actor.hasCondition?.(slug)) || actor.isDead) return settle(message, state, "declined", `${state.monster.name} can't react now.`);
+    // (Recheck 9: a trigger the module can't see whole — the damage dealt — asked of the GM before anything's spent.)
+    if (state.confirm && action !== "decline") {
+        const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+        const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>${String(state.confirm).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character])}</p>` }).catch(() => false) : false;
+        if (!yes) return settle(message, state, "declined", DialogV2?.confirm ? "The GM said its trigger didn't happen." : "Its trigger couldn't be confirmed; use it by hand if it happened.");
+    }
     if (state.kind === "strike" && state.target && !(await fromUuid(state.target.tokenUuid).catch(() => null))) throw new Error(`${state.target.name} isn't there any more; nothing was rolled and the reaction isn't spent.`);
     await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "using" } });
     if ((game.messages?.get?.(message.id) ?? message).flags?.[MODULE_ID]?.[FLAG]?.status !== "using") throw new Error("This offer couldn't be marked in use; nothing was rolled.");
@@ -1456,6 +1469,17 @@ async function useClaimed(message, state, actor, monster, slug) {
         const item = await fromUuid(state.ability.uuid);
         const plan = item ? compile(item) : null;
         if (!plan?.resolution) throw new Error("Its results aren't readable any more.");
+        // (Recheck 9, Bolster the Wounded: its healing of itself — still hurt as it's used, the roll posted (and, capped, written) before it counts.)
+        if (plan.resolution.kind === "healing" && plan.targeting?.target === "self") {
+            const hp = actor.system?.attributes?.hp ?? {};
+            if (plan.trigger?.wounded && !(Number(hp.value) < Number(hp.max))) throw new Error(`${state.monster.name} is at maximum HP; the reaction isn't spent.`);
+            const posted = await healSelf(item, plan, monster, null);
+            if (!posted) throw new Error(`${state.ability.name}: nothing was healed; the reaction isn't spent.`);
+            result = `${state.ability.name}: its healing is rolled.`;
+            if (state.free) return settle(message, state, "used", result);
+            await markUsed(actor, monster, state.ability?.name ?? null);
+            return settle(message, state, "used", result);
+        }
         const target = state.target ? await fromUuid(state.target.tokenUuid) : null;
         const area = plan.targeting?.area;
         // (Its own Strike's: the creature it hit, or around it: "a 10-foot burst centered on the target".)
