@@ -954,10 +954,14 @@ function holdState(holder, other) {
 // (Recheck 38) What a held card's creature is held by when it's posted: its Grabbed/Restrained condition ids, and the holder its grab Effect names.
 function holdBinding(target, hold, holderUuid = null) {
     const actor = (target?.document ?? target)?.actor ?? target?.actor;
-    const conditions = (actor?.itemTypes?.condition ?? []).filter((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.active !== false).map((entry) => entry.id ?? null).filter(Boolean);
     // (Recheck 39: this holder's grab Effects only — another's surviving one isn't this hold.)
     const effects = (actor?.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug) && (!holderUuid || effect.flags[MODULE_ID].timedCondition.sourceActorUuid === holderUuid)).map((effect) => effect.id ?? null).filter(Boolean);
-    return { hold, conditions, effects, holder: holderUuid };
+    // (Recheck 40: every Grabbed or Restrained, a suppressed duplicate too — PF2e shows one of several; where this holder's Effect granted its own,
+    // that one only.)
+    const all = (actor?.itemTypes?.condition ?? []).filter((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.id);
+    const granted = all.filter((entry) => effects.includes(entry.flags?.pf2e?.grantedBy?.id));
+    const conditions = (granted.length ? granted : all).map((entry) => entry.id);
+    return { hold, conditions, all: all.map((entry) => entry.id), effects, holder: holderUuid };
 }
 function heldStill(holder, target, binding) {
     const now = holdState(holder, target);
@@ -965,7 +969,7 @@ function heldStill(holder, target, binding) {
     if (!binding) return true;
     const current = holdBinding(target, now, binding.holder ?? holder.actor?.uuid ?? null);
     // (The same Grabbed or Restrained it had — not a new one in its place; a known holder's grab Effect still there; an unknown hold still unknown.)
-    if (binding.conditions.length && !binding.conditions.some((id) => current.conditions.includes(id))) return false;
+    if (binding.conditions.length && !binding.conditions.some((id) => current.all.includes(id))) return false;
     if (binding.hold === "known" && (now !== "known" || (binding.effects.length && !binding.effects.some((id) => current.effects.includes(id))))) return false;
     if (binding.hold === "unknown" && now !== "unknown") return false;
     return true;

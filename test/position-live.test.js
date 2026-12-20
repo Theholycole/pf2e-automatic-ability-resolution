@@ -135,3 +135,34 @@ test("held: replaced during the question refused; another holder's Effect doesn'
     both.actor.itemTypes.effect.splice(0, 2, { id: "eC", flags: { [ID]: { timedCondition: { slug: "grabbed", sourceActorUuid: "Actor.Bergworm" } } } });
     await assert.rejects(live.asGM(card, "apply", null, {}), /as it was/);
 });
+
+// (Recheck 40) Two holders, A (this one) and B: B stays while A is replaced → refused; B leaves with A unchanged (its suppressed Grabbed now
+// shown) → applies.
+test("held: two holders — B stays A replaced refused; B leaves A unchanged applies", async () => {
+    const setup = (name) => {
+        const t = token(name, { held: true, by: "Actor.Bergworm" });
+        t.actor.itemTypes.condition.splice(0, 1, { slug: "grabbed", active: false, id: "cA", flags: { pf2e: { grantedBy: { id: "eA" } } } }, { slug: "grabbed", active: true, id: "cB", flags: { pf2e: { grantedBy: { id: "eB" } } } });
+        t.actor.itemTypes.effect.splice(0, 1, { id: "eA", flags: { [ID]: { timedCondition: { slug: "grabbed", sourceActorUuid: "Actor.Bergworm" } } } }, { id: "eB", flags: { [ID]: { timedCondition: { slug: "grabbed", sourceActorUuid: "Actor.Other" } } } });
+        let applied = 0;
+        t.actor.applyDamage = async () => { applied++; };
+        tokens.set(t.uuid, t);
+        return { t, applied: () => applied };
+    };
+    posted.length = 0;
+    const one = setup("Pair1");
+    await live.playAbility(gnaw, plan, worm, [one.t]);
+    const first = posted.find((m) => m.flags?.[ID]?.card);
+    assert.deepEqual([first.flags[ID].card.plan.heldBinding.effects, first.flags[ID].card.plan.heldBinding.conditions], [["eA"], ["cA"]]);
+    one.t.actor.itemTypes.condition.splice(0, 1, { slug: "grabbed", active: false, id: "cA2", flags: { pf2e: { grantedBy: { id: "eA2" } } } });
+    one.t.actor.itemTypes.effect.splice(0, 1, { id: "eA2", flags: { [ID]: { timedCondition: { slug: "grabbed", sourceActorUuid: "Actor.Bergworm" } } } });
+    await assert.rejects(live.asGM(first, "apply", null, {}), /as it was/);
+    posted.length = 0;
+    const two = setup("Pair2");
+    await live.playAbility(gnaw, plan, worm, [two.t]);
+    const second = posted.find((m) => m.flags?.[ID]?.card);
+    two.t.actor.itemTypes.condition.splice(1, 1);
+    two.t.actor.itemTypes.condition[0].active = true;
+    two.t.actor.itemTypes.effect.splice(1, 1);
+    // (Past the hold check: the next thing it needs, here a double without the core, is what stops it.)
+    await assert.rejects(live.asGM(second, "apply", null, {}), /resolution core/);
+});
