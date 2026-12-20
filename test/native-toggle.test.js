@@ -29,7 +29,7 @@ test("stance, a minute, the end of its turn, the start of its next: PF2e's switc
     assert.deepEqual([stance.builtin, stance.model.rounds, stance.stance, stance.model.toggle, stance.confirmRequires], ["self-effect", null, true, ["red-ruin-stance"], undefined]);
     const minute = nativeToggle(action("Sticky Poison", "<p><strong>Requirements</strong> Qormintur has a free hand</p><p><strong>Effect</strong> The weapon deals an additional @Damage[2d10[poison]] damage for 1 minute.</p>", [toggle("sticky-poison"), { key: "DamageDice", predicate: ["sticky-poison"] }]));
     assert.deepEqual([minute.model.rounds, minute.confirmRequires], [10, true]);
-    assert.equal(nativeToggle(action("Fiendish Infusion", "<p>Until the end of Ashrin's turn, the bomb deals an extra 3d8 void damage.</p>", [{ key: "DamageDice", predicate: ["item:trait:bomb", "fiendish-infusion"] }, toggle("fiendish-infusion")])).model.rounds, 0);
+    assert.equal(nativeToggle(action("Divine Weapon", "<p>Until the end of Alceo's turn, his morningstar Strikes deal an extra 2d4 spirit damage.</p>", [{ key: "DamageDice", selector: "morningstar-damage", predicate: ["divine-weapon"] }, toggle("divine-weapon")])).model.rounds, 0);
     assert.equal(nativeToggle(action("Ancestral Guardian", "<p>Its AC increases to 34 until the start of its next turn.</p>", [toggle("ancestral-guardian"), { key: "FlatModifier", predicate: ["ancestral-guardian"] }])).model.rounds, 1);
 });
 
@@ -67,4 +67,52 @@ test("played: an effect with only the named switch on, for the stance's time; a 
     answer = true;
     await live.playAbility(poison, nativeToggle(poison), { uuid: "Token.m", name: "Murschen", actor, document: { uuid: "Token.m" } }, []);
     assert.deepEqual([created.at(-1)?.system.duration.value, created.at(-1)?.system.duration.unit], [1, "minutes"]);
+});
+
+// (Recheck 30) One weapon printed with a switch for every Strike, a per-Strike choice, endings PF2e can't see: manual. Nested damage labels kept.
+test("the weapon or bomb with a broad switch, 'can choose', knockout endings: manual; a splash tag's label read whole", () => {
+    const broad = (option, selector = "strike-damage") => [toggle(option), { key: "DamageDice", selector, predicate: [option] }];
+    assert.equal(nativeToggle(action("Sticky Poison", "<p>The weapon deals an additional 2d10 poison damage for 1 minute.</p>", broad("sticky"))), null);
+    assert.equal(nativeToggle(action("Infusion", "<p>Until the end of Ashrin's turn, the bomb deals an extra 3d8 void damage.</p>", [toggle("inf"), { key: "DamageDice", selector: "damage", predicate: ["item:trait:bomb", "inf"] }])), null);
+    assert.equal(nativeToggle(action("Wind Touch", "<p>He imbues a weapon he's holding until the start of his next turn.</p>", broad("wind"))), null);
+    assert.ok(nativeToggle(action("Divine Weapon", "<p>Until the end of his turn, his morningstar Strikes deal an additional 2d4 spirit damage.</p>", broad("dw", "morningstar-damage"))));
+    assert.ok(nativeToggle(action("Channel", "<p>She Interacts to draw a weapon. While she is in this stance, her melee Strikes deal 2d8 fire.</p>", broad("ch"), { traits: ["stance"] })));
+    assert.equal(nativeToggle(action("Break Bottle", "<p>For the next 1 minute when he makes a fist Strike, he can choose for the Strike to lose the unarmed trait.</p>", broad("bb", "fist-damage"))), null);
+    assert.equal(nativeToggle(action("Wolf Stance", "<p>He remains in the stance until he is knocked out or is no longer in combat.</p>", [toggle("wolf"), { key: "Strike", predicate: ["wolf"] }], { traits: ["stance"] })), null);
+    const cascade = nativeToggle(action("Arcane Cascade", "<p>Its melee Strikes deal @Damage[(4[splash])[fire]]{4 splash fire} damage to foes adjacent to its target.</p>", [toggle("ac"), { key: "FlatModifier", selector: "melee-strike-damage", predicate: ["ac"] }], { traits: ["stance"] }));
+    assert.match(cascade.gmText, /deal 4 splash fire damage to foes/);
+    assert.doesNotMatch(cascade.gmText, /[\]}]/);
+});
+
+test("an 'until the end of its turn' effect: linked and described, marked with its turn, retired as that turn ends; a manual switch stays", async () => {
+    created.length = 0;
+    notes.length = 0;
+    const effects = [];
+    const actor = { uuid: "Actor.y", name: "Yobnobby", itemTypes: { melee: [], effect: effects }, async createEmbeddedDocuments(_type, data) { for (const entry of data) { const effect = { id: `e${effects.length + 1}`, ...entry }; effects.push(effect); created.push(entry); } return data; }, async deleteEmbeddedDocuments(_type, ids) { for (const id of ids) effects.splice(effects.findIndex((effect) => effect.id === id), 1); } };
+    const combatant = { id: "c1", actor, token: { id: "Token.y" } };
+    const combat = { id: "fight", started: true, round: 1, turn: 0, combatant, combatants: [combatant] };
+    game.combat = combat;
+    const claws = { ...action("Extend Claws", "<p>Granting her reach 10 feet until the end of her turn.</p>", [toggle("extend-claws"), { key: "ItemAlteration", predicate: ["extend-claws"] }]), uuid: "Item.claws", img: null, actor };
+    await live.playAbility(claws, nativeToggle(claws), { uuid: "Token.y", id: "Token.y", name: "Yobnobby", actor, document: { uuid: "Token.y", id: "Token.y" } }, []);
+    const effect = effects.at(-1);
+    assert.deepEqual(effect.flags["pf2e-automatic-ability-resolution"].turnEnd, { combatId: "fight", combatantId: "c1", round: 1, turn: 0 });
+    assert.match(effect.system.description.value, /@UUID\[Item\.claws\]\{Extend Claws\}/);
+    assert.match(notes.at(-1).content, /Anything else printed is yours/);
+    assert.deepEqual(notes.at(-1).whisper, ["gm"]);
+    effects.push({ id: "manual", name: "Something else", flags: {} });
+    await live.retireTurnEffects(combat);
+    assert.equal(effects.length, 2, "still its turn: kept");
+    combat.turn = 1;
+    await live.retireTurnEffects(combat);
+    assert.deepEqual(effects.map((entry) => entry.id), ["manual"]);
+    // (A stance or a next-turn buff isn't marked.)
+    const guard = { ...action("Ancestral Guardian", "<p>Its AC increases to 34 until the start of its next turn.</p>", [toggle("ag"), { key: "FlatModifier", predicate: ["ag"] }]), uuid: "Item.ag", img: null, actor };
+    await live.playAbility(guard, nativeToggle(guard), { uuid: "Token.y", id: "Token.y", name: "Yobnobby", actor, document: { uuid: "Token.y", id: "Token.y" } }, []);
+    assert.equal(effects.at(-1).flags["pf2e-automatic-ability-resolution"].turnEnd, undefined);
+    // (The encounter ending retires a marked one.)
+    combat.turn = 1;
+    await live.playAbility(claws, nativeToggle(claws), { uuid: "Token.y", id: "Token.y", name: "Yobnobby", actor, document: { uuid: "Token.y", id: "Token.y" } }, []);
+    await live.retireTurnEffects(combat, true);
+    assert.equal(effects.some((entry) => entry.flags?.["pf2e-automatic-ability-resolution"]?.turnEnd), false);
+    game.combat = null;
 });

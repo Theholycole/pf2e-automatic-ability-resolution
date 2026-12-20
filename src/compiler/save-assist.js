@@ -2,7 +2,8 @@
 // DC 24 Will save to resist the invitation. On a failed save, roll 1d6 …" — offered as that save at its use: each creature rolls on the card,
 // its degree shown with the printed results for that degree; what follows (a table, a choice, an effect that lasts) the GM applies by hand.
 // Only one save (the same statistic and DC however often it's named), no damage of its own.
-const plain = (html) => String(html ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, stat, dc, label) => label ?? `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`).replace(/\[\[\/gmr ([^\]#]+?)\s*(?:#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Damage\[\(?([^\[\]]+?)\)?\[([^\]]*)\][^\]]*\](?:\{([^}]*)\})?/g, (_, formula, type, label) => label ?? (/^(?:healing|untyped)?$/i.test(type) ? formula : `${formula} ${type.replace(/,/g, " ")}`)).replace(/@Template\[(?:type:)?(\w+)\|distance:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, type, distance, label) => label ?? `${distance}-foot ${type}`).replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+// (Recheck 30: a damage tag's own label first — "(4[splash])[fire]" nests brackets the general pattern can't hold.)
+const plain = (html) => String(html ?? "").replace(/@Damage\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]\{([^}]*)\}/g, "$1").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, stat, dc, label) => label ?? `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`).replace(/\[\[\/gmr ([^\]#]+?)\s*(?:#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Damage\[\(?([^\[\]]+?)\)?\[([^\]]*)\][^\]]*\](?:\{([^}]*)\})?/g, (_, formula, type, label) => label ?? (/^(?:healing|untyped)?$/i.test(type) ? formula : `${formula} ${type.replace(/,/g, " ")}`)).replace(/@Template\[(?:type:)?(\w+)\|distance:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, type, distance, label) => label ?? `${distance}-foot ${type}`).replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const DEGREES = ["criticalSuccess", "success", "failure", "criticalFailure"];
 // (Only these, by name, applied by the card: "must succeed at a DC 21 Will save or become Sickened 1 (Sickened 2 on a critical failure)".)
 const CONDITIONS = new Set(["blinded", "clumsy", "confused", "dazzled", "deafened", "doomed", "drained", "enfeebled", "fascinated", "fatigued", "frightened", "off-guard", "sickened", "slowed", "stunned", "stupefied"]);
@@ -223,6 +224,11 @@ export function nativeToggle(item) {
     // (Not one aimed at a creature or a zone — Smite's chosen foe, Single Out, Warded Ground: PF2e's switch would apply it against everyone —
     // nor an activity with a check or Strikes of its own, Sacrificial Takedown, Chopping Frenzy.)
     if (/\b(?:designates?|chooses?|selects?) (?:one|a|an|up to|\d+)\b|\battempts?\b/i.test(text)) return null;
+    // (Recheck 30: one weapon or bomb printed — "the weapon", "that bomb" — with a switch for every Strike or every bomb: manual; a choice per
+    // Strike (Break Bottle's "can choose"), or endings PF2e can't see (Wolf Stance's knockout, leaving combat): manual.)
+    const broad = rules.some((rule) => waits(rule) && (["strike-damage", "damage", "melee-strike-damage", "ranged-strike-damage"].some((selector) => [].concat(rule.selector ?? []).includes(selector)) || JSON.stringify(rule.predicate ?? []).includes("item:trait:bomb")));
+    if (broad && /\b(?:the|that|this) (?:weapon|bomb)\b|\ba (?:weapon|bomb) (?:he|she|it|they)(?:['’]s| is| are)? (?:holding|wielding)\b/i.test(text)) return null;
+    if (/\bcan choose\b|\bknocked out\b|\bno longer in combat\b|\bremains? in the stance until\b/i.test(text)) return null;
     if (/\buntil (?:it|they|he|she) moves?\b|\bends? when\b|\bnext (?:successful )?(?:[\w-]+ )?Strikes?\b|\bgoes out\b|\bdischarged\b|\bduring this (?:Stride|movement)\b/i.test(text)) return null;
     const subject = String.raw`(?:its|his|her|their|[A-Z][\w'-]+['’]s?)`;
     const stance = traits.includes("stance");

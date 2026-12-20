@@ -182,6 +182,9 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     Hooks.on("deleteItem", (item) => remember(item));
     Hooks.on("updateCombat", (combat, changed) => { if ("turn" in changed || "round" in changed) nextHitTurn(combat); });
     Hooks.on("deleteCombat", (combat) => { for (const [uuid, armed] of pendingNextHit) if (armed.combat?.id === combat.id) pendingNextHit.delete(uuid); });
+    // (Recheck 30: the module's "until the end of its turn" effects, retired as that turn ends or the encounter does.)
+    Hooks.on("updateCombat", (combat, changed) => { if (("turn" in changed || "round" in changed) && isActiveGM()) retireTurnEffects(combat).catch((error) => console.warn(`${MODULE_ID} | turn-end effects`, error)); });
+    Hooks.on("deleteCombat", (combat) => { if (isActiveGM()) retireTurnEffects(combat, true).catch((error) => console.warn(`${MODULE_ID} | turn-end effects`, error)); });
     Hooks.on("createChatMessage", (message) => {
         if (!isActiveGM()) return;
         recordResult(message).catch((error) => console.error(`${MODULE_ID} | recording a roll`, error));
@@ -692,6 +695,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         // (State family: a requirement, trigger, frequency or cost the module can't see — the GM confirms on the printed words first.)
         if (plan.nativeToggle && plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
         await strikeBuff(item, plan, sourceToken);
+        // (Recheck 30: what PF2e's switch doesn't do — a Speed penalty, no spells, a Frightened rule — the GM's, from the printed words, whispered.)
+        if (plan.nativeToggle) await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item.name)}</strong> is on: PF2e's own switch, in an effect on it. Anything else printed is yours — as printed:</p><p>${htmlEscape(plan.gmText ?? "")}</p>`, speaker: { alias: "GM" }, whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) })).catch(() => null);
         if (Number(plan.heal) > 0) {
             const actor = sourceToken?.actor ?? item.actor;
             const hp = actor.system?.attributes?.hp;
@@ -861,6 +866,19 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     if (formula) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null })].filter(Boolean));
 }
 
+// (Recheck 30) Each combatant's module effects marked for the end of the turn they were used on: deleted once that turn is over (or the
+// encounter is gone); a manual switch, a later use, anything else untouched.
+export async function retireTurnEffects(combat, ended = false) {
+    for (const combatant of combat?.combatants ?? []) {
+        const actor = combatant.actor;
+        const done = (actor?.itemTypes?.effect ?? []).filter((effect) => {
+            const mark = effect.flags?.[MODULE_ID]?.turnEnd;
+            return mark && mark.combatId === combat.id && mark.combatantId === combatant.id && (ended || mark.round !== combat.round || mark.turn !== combat.turn);
+        }).map((effect) => effect.id);
+        if (done.length) await actor.deleteEmbeddedDocuments("Item", done);
+    }
+}
+
 // (State family) The printed words to the GM, "Can it do this now?": true to go on; no dialog or a no, a GM note and false.
 async function confirmPrinted(item, sourceToken, plan) {
     const DialogV2 = foundry?.applications?.api?.DialogV2;
@@ -883,6 +901,22 @@ async function strikeBuff(item, plan, sourceToken) {
     if (!data) return noteToGM(item.actor, sourceToken, [`${item.name}: add its extra damage to ${plan.strike ? `the ${plan.strike} Strikes` : "the Strikes"} by hand.`]);
     const combat = game.combat;
     data.system.start = { value: game.time.worldTime, initiative: combat?.started ? combat.combatant?.initiative ?? null : null };
+    if (plan.nativeToggle) {
+        // (Recheck 30: the effect says where it came from and what's printed, for the GM — PF2e's switch is on; the rest is theirs.)
+        // (Recheck 30, Arcane Cascade: "when she enters this stance … gains 6 temporary Hit Points" — PF2e's TempHP on the ability waits for the
+        // switch but grants only at a turn's start; the entry's on the effect's creation, once.)
+        const entry = (item.system?.rules ?? []).find((rule) => rule?.key === "TempHP" && Number.isFinite(Number(rule.value)) && named && JSON.stringify(rule.predicate ?? []).match(/"([^"]+)"/g)?.some((word) => named.has(word.slice(1, -1))));
+        if (entry) data.system.rules.push({ key: "TempHP", value: Number(entry.value), events: { onCreate: true, onTurnStart: false } });
+        data.system.description = { value: `<p>@UUID[${item.uuid}]{${htmlEscape(item.name)}}</p><p>${htmlEscape(plan.gmText ?? "")}</p>` };
+        // (Recheck 30: "until the end of its turn" — PF2e keeps a 0-round effect into the next turns; the module retires this one as the turn it
+        // was used on ends, the round seam and the encounter's end included.)
+        // (The encounter whose turn it is now — any started one, not just the viewed scene's game.combat.)
+        const tokenId = (sourceToken?.document ?? sourceToken)?.id ?? null;
+        const isMine = (combatant) => Boolean(combatant) && (combatant.actor === actor || (tokenId && combatant.token?.id === tokenId) || (tokenId && combatant.tokenId === tokenId));
+        const fight = [...(game.combats?.contents ?? game.combats ?? []), ...(combat ? [combat] : [])].find((entry) => entry?.started && isMine(entry.combatant));
+        if (fight) data.system.start = { value: game.time.worldTime, initiative: fight.combatant.initiative ?? null };
+        if (plan.model?.rounds === 0 && fight) data.flags[MODULE_ID].turnEnd = { combatId: fight.id, combatantId: fight.combatant.id, round: fight.round, turn: fight.turn };
+    }
     // (Earlier copies of it end.)
     const old = actor.itemTypes.effect.filter((effect) => effect.flags?.[MODULE_ID]?.strikeBuff && effect.slug === data.system.slug).map((effect) => effect.id);
     if (old.length) await actor.deleteEmbeddedDocuments("Item", old);
