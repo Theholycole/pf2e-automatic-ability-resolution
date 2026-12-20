@@ -28,3 +28,12 @@ test("Vomit Flotsam: its Fortitude DC; Pick a Card: the die picks the suit's res
     assert.deepEqual(card.modes[0].plan.resolution.outcomes.success.effects.map((e) => [e.slug, e.value, e.duration.value, e.duration.unit]), [["enfeebled", 1, 24, "hours"]]);
     assert.equal(card.modes[1].plan.resolution.native.healing.components[0].formula, "20");
 });
+
+test("Blood Offering: its own Hit Points; Blood Storm: splash on every adjacent creature when cut", () => {
+    const actor = { name: "M", items: [] };
+    const make = (name, type, html) => compileAbility({ type: "action", name, system: { slug: null, actionType: { value: type }, actions: { value: type === "reaction" ? null : 1 }, traits: { value: [] }, rules: [], description: { value: html } }, actor }, { actor, pack: "pfs-season-4-bestiary" });
+    const o = make("Blood Offering", "free", "<p><strong>Frequency</strong> once per round</p>\n<hr />\n<p><strong>Effect</strong> The blood mage cuts themself and takes @Damage[8[slashing]] damage. If the blood mage's next action is to Cast a Spell, the action can't be disrupted, and if the spell has a range, the blood mage can increase that spell's range by 30 feet.</p>");
+    assert.deepEqual([o.targeting.target, o.resolution.outcomes.success.damage.formulas], ["self", [{ formula: "8[slashing]" }]]);
+    const b = make("Blood Storm", "reaction", "<p><strong>Frequency</strong> once per day</p>\n<p><strong>Trigger</strong> Akki takes piercing or slashing damage</p><hr /><p><strong>Effect</strong> Akki's blood sprays from the wound, forming a crimson cloud laced with tiny lightning bolts. Adjacent creatures take @Damage[(1[splash])[electricity]]{1 electricity splash} damage, and Akki is @UUID[Compendium.pf2e.conditionitems.Item.DmAIPqOBomZ7H95W]{Concealed} until the end of her next turn.</p>");
+    assert.deepEqual([b.trigger.event, b.trigger.damageTypes, b.targeting.area, b.targeting.around], ["damaged", ["piercing", "slashing"], { type: "emanation", value: 5 }, true]);
+});
