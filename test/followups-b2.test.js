@@ -144,3 +144,65 @@ test("Undead, Attack!: a +15 attack against each target's AC, 2d12 bludgeoning o
         assert.match(plan.notes[1], /Stride up to 20 feet/);
     }
 });
+
+// (Follow-up audit B2, finished 2026-12-20: Astra's resume — runtime checks for the two Undead, Attack! ways and Blade Barrage's Daitengu Form.)
+const { damageExtras } = await import("../src/live/card.js");
+const message = (data) => ({ id: data.id, ...data, flags: structuredClone(data.flags ?? {}), getFlag(scope, key) { return this.flags[scope]?.[key]; },
+    async update(changes) { for (const [path, value] of Object.entries(changes)) { const keys = path.split("."); let at = this; for (const key of keys.slice(0, -1)) at = (at[key] ??= {}); at[keys.at(-1)] = value; } return this; } });
+
+test("Undead, Attack! at the table: the GM picks bodies or spirits; each target's own +15 check against its AC (no multiple attack penalty), its damage type, magical", async () => {
+    users[0].isSelf = true;
+    const rolls = [];
+    globalThis.game.pf2e = { Modifier: class { constructor(data) { Object.assign(this, data); } }, CheckModifier: class { constructor(label, _statistic, modifiers) { this.label = label; this.modifiers = modifiers; } },
+        Check: { roll: async (check, context) => { rolls.push({ modifiers: check.modifiers.map((each) => each.modifier), type: context.type, dc: context.dc.value, actor: context.actor?.name }); return { total: 30 }; } } };
+    try {
+        for (const key of ["Undead, Attack! | Necromancer", "Undead, Attack! | Vye"]) {
+            for (const [index, way, type] of [[0, "bodies: bludgeoning", "bludgeoning"], [1, "spirits: spirit", "spirit"]]) {
+                fresh(); rolls.length = 0;
+                const c = creature(key);
+                const [a, b] = foes(`UA${index}`, `UB${index}`);
+                for (const [foe, ac] of [[a, 25], [b, 31]]) foe.actor.getStatistic = (slug) => (slug === "ac" ? { dc: { value: ac } } : null);
+                await live.playAbility(c.item, c.plan, c.t, [a, b]);
+                assert.equal(posted.length, 1, key);
+                const picker = message(posted[0]);
+                assert.deepEqual([picker.flags[ID].card.kind, picker.flags[ID].card.status, picker.flags[ID].card.modes.map((mode) => mode.name)], ["modes", "choose", ["bodies: bludgeoning", "spirits: spirit"]]);
+                assert.match(picker.flags[ID].card.warning, /Stride up to 20 feet/);
+                await live.asGM(picker, "mode", null, { mode: index });
+                const state = picker.flags[ID].card;
+                assert.deepEqual([state.kind, state.ability.name, state.check.modifier, state.check.against, state.targets.map((target) => [target.name, target.dc])],
+                    ["resolve", `${c.item.name} (${way})`, 15, "ac", [[`UA${index}`, 25], [`UB${index}`, 31]]]);
+                assert.deepEqual(state.plan.resolution.outcomes.success.damage.formulas.map((each) => each.formula), [`2d12[${type}]`]);
+                assert.deepEqual(state.plan.resolution.outcomes.criticalSuccess.damage.formulas.map((each) => each.formula), [`2*(2d12)[${type}]`]);
+                assert.deepEqual(damageExtras(state.plan).rollOptions, ["item:magical"]);
+                for (const target of state.targets) await live.asGM(picker, "roll", target.id, {});
+                // (PF2e's check at a set +15, a skill check — no attack, so no multiple attack penalty —, against each creature's own AC.)
+                assert.deepEqual(rolls, [{ modifiers: [15], type: "skill-check", dc: 25, actor: c.t.actor.name }, { modifiers: [15], type: "skill-check", dc: 31, actor: c.t.actor.name }]);
+            }
+        }
+    } finally { delete globalThis.game.pf2e; users[0].isSelf = undefined; }
+});
+
+test("Blade Barrage (Daitengu Form): five Strikes, the Effect's counter, a creature hit twice stunned 1 and off-guard with 2d6 bleed", async () => {
+    fresh();
+    const c = creature("Blade Barrage | Takatorra (Daitengu Form)");
+    assert.deepEqual([c.plan.series.count, c.plan.series.hitCounter], [5, FIX._effect.uuid]);
+    const [a, b] = foes("DA", "DB");
+    const w = c.weapon(c.t.actor.items[0].name);
+    const badge = () => c.t.actor.itemTypes.effect.map((each) => each.system.badge.value);
+    await live.playAbility(c.item, c.plan, c.t, []);
+    await attack(c.t, a, w, "failure");
+    await attack(c.t, b, w, "success");
+    assert.deepEqual([badge(), cards()], [[], []]);
+    await attack(c.t, a, w, "success");
+    assert.deepEqual([badge(), cards()], [[1], []]);
+    await attack(c.t, b, w, "criticalSuccess");
+    assert.deepEqual([badge(), cards()], [[2], []]);
+    // (Its cards when the fifth Strike is made: each creature hit at least twice.)
+    await attack(c.t, a, w, "success");
+    assert.deepEqual(badge(), [3]);
+    assert.deepEqual(cards().map((each) => each.targets[0].name).sort(), ["DA", "DB"]);
+    for (const each of cards()) {
+        assert.deepEqual(formulas(each), ["2d6[persistent,bleed]"]);
+        assert.deepEqual(slugs(each), ["stunned 1", "off-guard"]);
+    }
+});

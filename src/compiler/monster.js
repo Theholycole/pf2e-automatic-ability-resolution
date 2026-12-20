@@ -2905,14 +2905,15 @@ function strikeException(item, actor) {
         });
     }
     // Undead, Attack!: each active undead entity of the necromancer may Stride 20 feet and Strike at +15 (magical, no multiple attack penalty) —
-    // one target per entity, its damage bludgeoning, or spirit for a spirit entity.
+    // one target per entity, its damage bludgeoning, or spirit for a spirit entity. (B2: "The Strike has the magical trait" — item:magical on its damage,
+    // PF2e's test for resistances "except magical".)
     const plainRolls = words.replace(/\[\[\/(?:r|gmr|br) [^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[\/(?:r|gmr|br) \{?1d20 ?\+ ?(\d+)[^\]]*\]\]/g, "+$1");
     if ((match = /^Requirements The necromancer has at least one undead entity active Effect The necromancer commands all their undead entities to attack\. Each entity can Stride up to (\d+) feet into an empty square and make a Strike\. The Strike has a \+(\d+) attack modifier and deals DMG damage \(or DMG damage if the entity is a spirit\)\. The Strike has the magical trait, and no multiple attack penalty applies to it\.$/i.exec(plainRolls)) && damages.length === 2) {
         const check = { roll: "skill", statistic: "undead-entity", against: { dc: "target", statistic: "ac" }, modifier: Number(match[2]) };
         const way = (formula, label) => {
             const typed = /^(.*)\[([\w,]+)\]$/.exec(formula);
             const hit = (double) => ({ damage: { mode: "formulas", formulas: [{ formula: double && typed ? `2*(${typed[1]})[${typed[2]}]` : double ? `2*${formula}` : formula }], rollScope: "target" }, effects: [] });
-            return { name: label, plan: { ...base(item), targeting: { target: "1 creature per undead entity", range: null, area: null }, recipient: { count: null, within: null }, trigger: { event: "use" }, resolution: { kind: "check", check, sharedDamage: null, outcomes: { criticalSuccess: hit(true), success: hit(false), failure: none(), criticalFailure: none() } }, traits: [...new Set([...(base(item).traits ?? []), "magical"])], source: { ...base(item).source, name: `${item.name} (${label})` } } };
+            return { name: label, plan: { ...base(item), targeting: { target: "1 creature per undead entity", range: null, area: null }, recipient: { count: null, within: null }, trigger: { event: "use" }, damageOptions: ["item:magical"], resolution: { kind: "check", check, sharedDamage: null, outcomes: { criticalSuccess: hit(true), success: hit(false), failure: none(), criticalFailure: none() } }, traits: [...new Set([...(base(item).traits ?? []), "magical"])], source: { ...base(item).source, name: `${item.name} (${label})` } } };
         };
         return {
             builtin: "modes",
