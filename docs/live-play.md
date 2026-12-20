@@ -3514,7 +3514,9 @@ Wheels Up".
 
 ## Trigger family
 
-- **Freezing Blood**: offered when an attacker's piercing or slashing melee hit hurts it; 1d4 cold and Slowed 1 for 1 round on the attacker (only an adjacent one; the Slowed only if it took cold damage — the GM's).
-- **Vitrumantic Stoneskin**: offered when a melee hit hurts it; 3d10 piercing on the attacker; its requirement (Mountain Resilience active) a note.
-- **Stir the Spores**: offered when bludgeoning, piercing or slashing damage hurts it; a DC 18 Fortitude save for every creature within 5 feet (hidden ones too, the card then the GMs'), Sickened 1 on a failure; 1d4 rounds before it's offered again.
+- **Freezing Blood**: offered when piercing or slashing damage hurts it on the turn of a creature beside it (any attack, or none); its printed cold damage on that creature, fixed on the card (a gone creature: nothing spent), and Slowed 1 for 1 round only if that creature lost Hit Points or temporary Hit Points to it.
+- **Vitrumantic Stoneskin**: offered when damage hurts it on the turn of a creature beside it; the GM confirms it was that creature's melee weapon or unarmed Strike and that Mountain Resilience is active (no: nothing spent); 3d10 piercing on that creature, fixed on the card.
+- **Stir the Spores**: offered when bludgeoning, piercing or slashing damage hurts it; a DC 18 Fortitude save for every creature within 5 feet (hidden ones too, the card then the GMs'), Sickened 1 on a failure; 1d4 rounds before it's offered again (an offer left open isn't usable while it recharges).
 - **Spore Cloud**: offered when a melee hit lands on it; 2d6 persistent poison on every adjacent living creature but fungi; their Clumsy 1 while it lasts, the GM's.
+- **Share Pain**: offered when a creature within 30 feet hurts it on its turn; half the damage it took as nonlethal mental on that creature (basic Will save; Sickened 1 on a critical failure), fixed on the card.
+- **Splatter**: offered when bludgeoning damage hurts it on the turn of a creature within 10 feet; acid equal to the bludgeoning part of that damage (as the damage roll shows it, no more than it took) on that creature (basic Reflex save).

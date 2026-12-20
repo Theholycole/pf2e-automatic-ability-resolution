@@ -4008,6 +4008,7 @@ function variableCosts(item, actor) {
 // - Spore Cloud: "Trigger … is hit by a melee attack Effect … any living nonfungus creature that is adjacent to them. The spores deal
 //   @Damage[2d6[persistent,poison]] damage, and as long as the damage persists, the creature is Clumsy 1 …" → on every adjacent living creature;
 //   the Clumsy while it persists, a note.
+const ECHO_TYPES = ["bludgeoning", "piercing", "slashing", "fire", "cold", "acid", "electricity", "sonic", "poison", "mental", "force", "vitality", "void", "spirit"];
 function triggerRetort(item, actor) {
     if (item.system?.actionType?.value !== "reaction") return null;
     const raw = String(item.system?.description?.value ?? "");
@@ -4028,9 +4029,14 @@ function triggerRetort(item, actor) {
         const named = splash[2] ? /^(Slowed|Clumsy|Enfeebled|Sickened|Stupefied|Drained|Frightened|Dazzled|Off-Guard|Fatigued)(?: (\d))?$/i.exec(splash[2].trim()) : null;
         const conditions = named ? [{ kind: "condition", slug: named[1].toLowerCase(), value: named[2] ? Number(named[2]) : null, duration: readDuration(`for ${splash[3]}`) }] : [];
         if (splash[2] && conditions.length !== 1) return null;
-        if (/^An adjacent creature\b/i.test(parts[2].trim())) notes.push("Only an adjacent attacker.");
-        if (splash[1]) notes.push(`${conditions[0].slug[0].toUpperCase()}${conditions[0].slug.slice(1)} only if it took ${splash[1]} damage (the GM removes it otherwise).`);
-        return { ...base(item), targeting: { target: "the attacker", range: null, area: null }, trigger, resolution: auto({ damage: hurt, effects: conditions }), ...(notes.length ? { notes } : {}) };
+        // (Recheck 49: "an adjacent creature deals piercing or slashing damage" — damage of those types from one beside it, by any attack or none;
+        // "an adjacent creature Strikes … with a melee weapon or unarmed attack and deals damage" — damage from one beside it, its Strike and the
+        // requirement the GM confirms before anything's spent.)
+        const adjacent = /^An adjacent creature\b/i.test(parts[2].trim());
+        const strikeWords = /\bStrikes [\w' -]+? with a melee weapon or unarmed attack and deals damage$/i.test(parts[2].trim());
+        const told = [parts[3] ? `requirement: ${parts[3].trim().replace(/\.$/, "")}` : null, strikeWords ? "it was that creature's melee weapon or unarmed Strike (not a spell)" : null].filter(Boolean);
+        const when = adjacent ? { event: "damaged", reaction: true, within: 5, ...(trigger.damageTypes ? { damageTypes: trigger.damageTypes } : {}), ...(told.length ? { confirm: `Confirm: ${told.join("; ")}.` } : {}) } : trigger;
+        return { ...base(item), targeting: { target: "the attacker", range: null, area: null }, trigger: when, resolution: auto({ damage: hurt, effects: conditions }), ...(splash[1] && conditions.length ? { conditionIfDamaged: [conditions[0].slug] } : {}), ...(notes.length ? { notes } : {}) };
     }
     // On every creature around it, with a save.
     const spores = !damages.length && checks.length === 1 && checks[0].save && checks[0].dc ? /^[^.]*? onto all creatures within (\d+) feet, making them (.+?) \(@C negates\)\.$/i.exec(effect) : null;
@@ -4039,6 +4045,15 @@ function triggerRetort(item, actor) {
         if (conditions.length !== 1) return null;
         const row = { damage: none().damage, effects: conditions };
         return withRecharge({ ...base(item), targeting: { target: null, range: null, area: { type: "emanation", value: Number(spores[1]) }, around: true }, trigger, resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: Number(checks[0].dc) } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: row, criticalFailure: row } }, notes: ["Every creature within it, allies too.", ...notes] });
+    }
+    // (Share Pain, Splatter) Damage as much as it took — half of it, or its part of one type — on the one that did it, with a basic save: the amount
+    // filled in when its reaction is used (fromTrigger), from the damage that set it off.
+    const echo = !damages.length && checks.length === 1 && checks[0].save && checks[0].dc && checks[0].basic && trigger.event === "damaged" ? /^[^.]*? (?:at|onto) the (?:triggering )?creature, dealing (?:an amount of )?(nonlethal )?(\w+) damage equal to (half )?the (?:(\w+) )?damage (?:(?:the )?[\w' -]+? took from the triggering attack|dealt to (?:the )?[\w' -]+?) \(@C(?: save)?\)\.(?: On a critical failure, the target is (Sickened|Clumsy|Enfeebled|Stupefied|Frightened|Dazzled|Slowed) (\d)\.)?$/i.exec(effect) : null;
+    if (echo && ECHO_TYPES.includes(echo[2].toLowerCase()) && (!echo[4] || ECHO_TYPES.includes(echo[4].toLowerCase()))) {
+        const plan = inlineSave(withDescription(item, `<p>The target takes @Damage[1[${echo[2].toLowerCase()}]] damage (@Check[${checks[0].statistic}|dc:${checks[0].dc}|basic] save).</p>`), actor);
+        if (!plan?.resolution?.outcomes) return null;
+        if (echo[5]) plan.resolution.outcomes.criticalFailure.effects = [...(plan.resolution.outcomes.criticalFailure.effects ?? []), { kind: "condition", slug: echo[5].toLowerCase(), value: Number(echo[6]), duration: null }];
+        return { ...plan, ...base(item), targeting: { target: "the triggering creature", range: null, area: null }, trigger, fromTrigger: { fraction: echo[3] ? 0.5 : 1, ...(echo[4] ? { of: echo[4].toLowerCase() } : {}), type: echo[2].toLowerCase(), ...(echo[1] ? { nonlethal: true } : {}) }, notes: [`${echo[3] ? "Half" : "All"} the ${echo[4] ? `${echo[4].toLowerCase()} ` : ""}damage it took, as ${echo[2].toLowerCase()}${echo[1] ? " (nonlethal)" : ""}.`, ...notes] };
     }
     // On every adjacent living creature, no save.
     const cloud = hurt && !checks.length ? /^[^.]*? any living nonfungus creature that is adjacent to (?:them|it)\. The spores deal @D damage, and as long as the damage persists, the creature is (\w+ \d)\b[^.]*\.$/i.exec(effect) : null;
@@ -11525,6 +11540,9 @@ export function readReactionTrigger(text) {
     if (match) return hit({ critical: true, how: match[1] ? " with a melee Strike" : "" });
     match = new RegExp(String.raw`^(?:An?|Any) (?:creature|foe|enemy) succeeds at an? (melee )?Strike against ${SELF}$`).exec(trigger);
     if (match) return hit({ critical: false, how: match[1] ? " with a melee Strike" : "" });
+    // (Trigger family, Share Pain: "A creature within 30 feet of the invidiak deals damage to the invidiak".)
+    match = new RegExp(String.raw`^An? (?:creature|foe|enemy) within (\d+) feet of ${SELF} deals damage to ${SELF}$`).exec(trigger);
+    if (match) return { event: "damaged", reaction: true, within: Number(match[1]) };
     // "A creature scores a critical hit on the firehoof minotaur" (batch 18).
     match = new RegExp(String.raw`^(?:An?|Any) (?:creature|foe|enemy) scores a critical hit (?:on|against) ${SELF}\b(.*)$`).exec(trigger);
     if (match) return hit({ critical: true, how: match[1] });
@@ -11536,6 +11554,9 @@ export function readReactionTrigger(text) {
         const rest = match[2].trim();
         if (/^from (?:a|an) (?:melee |physical )?(?:Strike|attack|weapon)/i.test(rest)) return hit({ critical: false, how: `${match[1] ?? ""} damage ${rest}` });
         if (/^by (?:a|an) (?:creature|foe|enemy) within (?:its|their|his|her) reach$/i.test(rest)) return hit({ critical: false, how: `${match[1] ?? ""} damage`, within: " within reach" });
+        // (Trigger family, Splatter: "takes bludgeoning damage from a creature it can sense within 10 feet" — the creature whose turn it is, that near.)
+        const sensed = /^from a creature (?:it|they|he|she) can (?:see|sense) within (\d+) feet$/i.exec(rest);
+        if (sensed) { const damageTypes = types(match[1]); return { event: "damaged", reaction: true, within: Number(sensed[1]), ...(damageTypes ? { damageTypes } : {}) }; }
         if (rest && !/^from any source$/i.test(rest)) return null;
         const damageTypes = types(match[1]);
         return { event: "damaged", reaction: true, ...(damageTypes ? { damageTypes } : {}) };

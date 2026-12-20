@@ -31,7 +31,7 @@ import { box, gridOf, inEncounter, runningCombat } from "./auras.js";
 import { startZone } from "./zones.js";
 import { startConjure } from "./conjure.js";
 import { zoneDamagePlan } from "../src/live/zones.js";
-import { endRecharge, noteToGM } from "./recharge.js";
+import { endRecharge, noteToGM, rechargeWarning } from "./recharge.js";
 import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
@@ -1125,12 +1125,14 @@ async function onDamaged(actor, amount) {
         const own = mine?.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "damaged" && typeFits(plan.trigger.damageTypes) && !(Number(plan.trigger.min) > amount));
         if (own?.plan.builtin === "conjure") {
             await offer({ kind: "card", item: own.item, monster: token, actor, target: null, trigger: `It took ${amount} damage`, note: [damageNote(own.plan.trigger), ...(own.plan.notes ?? [])].filter(Boolean).join(" ") || null, context: { damage: amount } });
-        } else if (own) {
+        } else if (own && !(Number(own.plan.trigger.within) > 0 && !(attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) && feetBetween(token, attacker, gridOf(scene)) <= Number(own.plan.trigger.within)))) {
+            // (Trigger family: "a creature within 30 feet … deals damage to it", "from a creature it can sense within 10 feet" — the creature whose turn it
+            // is, that near; otherwise nothing offered.)
             const foe = attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) ? attacker : null;
             // (Batch 132, Electric Reflexes: at a creature beside it — the attacker only when it's adjacent.)
             const beside = own.plan.targeting?.target === "an adjacent creature";
             const near = foe && (!beside || feetBetween(token, foe, gridOf(scene)) <= 5) ? foe : null;
-            await offer({ kind: "card", item: own.item, monster: token, actor, target: near, trigger: foe ? `hurt it (${amount} damage, on ${foe.name}'s turn)` : `It took ${amount} damage`, note: [damageNote(own.plan.trigger), beside && !near ? "At a creature beside it: target it first." : null].filter(Boolean).join(" ") || null, free: !!own.plan.trigger.free });
+            await offer({ kind: "card", item: own.item, monster: token, actor, target: near, trigger: foe ? `hurt it (${amount} damage, on ${foe.name}'s turn)` : `It took ${amount} damage`, note: [damageNote(own.plan.trigger), beside && !near ? "At a creature beside it: target it first." : null].filter(Boolean).join(" ") || null, free: !!own.plan.trigger.free, ...(own.plan.trigger.confirm ? { confirm: own.plan.trigger.confirm } : {}), ...(own.plan.fromTrigger ? { context: { damage: amount, rolled: rolledTypes ?? null }, triggerTarget: Boolean(near) } : {}) });
         }
         // (Batch 143: its own champion reaction to a foe within 15 feet hurting it — Selfish Shield's resistance as HP back; Iron Command's choice
         // and Destructive Vengeance's damage both ways for the GM.)
@@ -1280,6 +1282,8 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         return !window || !state.window || (state.window.combatId === window.combatId && state.window.round === window.round);
     });
     if (open) return;
+    // (Recheck 49, Stir the Spores: not while it recharges.)
+    if (kind === "card" && compile(item)?.trigger?.recharge && rechargeWarning(actor, item.name)) return;
     // (Batch 118: a reaction card's own notes — Furious Roar's Stride toward the source and its flat check — for the GM, on the offer.)
     if (kind === "card") {
         const extra = (compile(item)?.notes ?? []).filter((line) => !String(note ?? "").includes(line));
@@ -1499,7 +1503,18 @@ async function useClaimed(message, state, actor, monster, slug) {
     } else if (state.kind === "card") {
         // Its card: on the attacker, the creatures in its emanation, or the GM's targets.
         const item = await fromUuid(state.ability.uuid);
-        const plan = item ? compile(item) : null;
+        let plan = item ? compile(item) : null;
+        // (Recheck 49: still recharging as it's used — an offer left open from before — isn't spent.)
+        if (plan?.trigger?.recharge && rechargeWarning(actor, item.name)) throw new Error(`${state.ability.name} is still recharging; the reaction isn't spent.`);
+        // (Trigger family, Share Pain and Splatter: as much as it took — half of it, or its part of one type — filled in now; none, nothing spent.)
+        if (plan?.fromTrigger && plan.resolution?.sharedDamage?.components?.length) {
+            const took = Number(state.context?.damage) || 0;
+            const rolled = state.context?.rolled;
+            const part = plan.fromTrigger.of && rolled?.length ? Math.min(took, rolled.filter((entry) => entry.type === plan.fromTrigger.of).reduce((sum, entry) => sum + (Number(entry.total) || 0), 0)) : took;
+            const amount = Math.floor(part * (Number(plan.fromTrigger.fraction) || 1));
+            if (!(amount > 0)) throw new Error(`${state.ability.name}: none of that damage to send back; the reaction isn't spent.`);
+            plan = { ...plan, resolution: { ...plan.resolution, sharedDamage: { ...plan.resolution.sharedDamage, components: [{ ...plan.resolution.sharedDamage.components[0], formula: `${amount}[${plan.fromTrigger.type}${plan.fromTrigger.nonlethal ? ",nonlethal" : ""}]` }] } } };
+        }
         if (!plan?.resolution) throw new Error("Its results aren't readable any more.");
         // (Recheck 9, Bolster the Wounded: its healing of itself — still hurt as it's used, the roll posted (and, capped, written) before it counts.)
         if (plan.resolution.kind === "healing" && plan.targeting?.target === "self") {
@@ -1536,7 +1551,8 @@ async function useClaimed(message, state, actor, monster, slug) {
             : area?.type === "emanation" ? tokensAround(monster, Number(area.value) || 0, { foes: !!area.foes }) : [];
         // (Recheck 43: on the one creature that set it off — the token document where it isn't drawn (a GM on another scene); gone, nothing is
         // posted or spent; the card's creature fixed.)
-        const onTrigger = !area && !ownEffect && !allyEffect && (plan.targeting?.target === "the triggering creature" || (plan.targeting?.target === "the attacker" && ["escape-failed", "escaped"].includes(plan.trigger?.event)));
+        // (Recheck 49: "the attacker" of a hit or of damage on it too — that creature, fixed; gone, nothing spent.)
+        const onTrigger = !area && !ownEffect && !allyEffect && (plan.targeting?.target === "the triggering creature" || (plan.targeting?.target === "the attacker" && ["escape-failed", "escaped", "hit-by", "damaged"].includes(plan.trigger?.event)));
         if (onTrigger && !tokens.length) throw new Error(`${state.target?.name ?? "The triggering creature"} isn't on the scene any more; the reaction isn't spent.`);
         const cardPlan = onTrigger ? { ...plan, lockTargets: true } : plan;
         if (applications.length) await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens });

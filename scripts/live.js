@@ -2404,7 +2404,15 @@ async function applyCardNow(message) {
         if (instance) instance.amount += extra.times * value;
         else result.changes.push({ op: "damage", target: target.id, instances: [{ type: extra.type, category: null, amount: extra.times * value }] });
     }
+    // (Recheck 49, Freezing Blood: "a creature that takes cold damage in this way is Slowed" — its damage first; the condition only where Hit Points
+    // or temporary Hit Points were lost to it.)
+    const ifHurt = new Set(state.plan?.conditionIfDamaged ?? []);
+    if (ifHurt.size) result.changes.sort((a, b) => (a.op === "damage" ? 0 : 1) - (b.op === "damage" ? 0 : 1));
     for (const change of result.changes) {
+        if (ifHurt.size && change.op === "condition" && ifHurt.has(change.slug) && !(TAKEN.get(state)?.get(change.target) > 0)) {
+            lines.push(`${state.targets.find((target) => target.id === change.target)?.name ?? "It"} took none of its damage: not ${change.slug}.`);
+            continue;
+        }
         const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");
         const { actor: present } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);
         if (!present) {
