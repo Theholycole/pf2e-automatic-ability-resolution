@@ -296,7 +296,8 @@ async function onMessage(message) {
         // (Batch 300, Shielding Stone: an attack only, from at least that far away.)
         const apart = mine ? feetBetween(mine.token, event.attacker, gridOf(scene)) : 0;
         const entry = mine && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ plan }) => plan.trigger?.reaction && targetedSetsOff(plan.trigger, event) && !(plan.trigger.from && apart < plan.trigger.from)) : null;
-        if (entry) await offer({ kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: `aimed ${event.spell ? "a spell" : "an effect"} at it (${event.traits.filter((trait) => entry.plan.trigger.traits?.includes(trait)).join(", ") || "spell"})`, free: !!entry.plan.trigger.free });
+        // (Recheck 63: a verbal component the module can't see, asked before anything's spent.)
+        if (entry) await offer({ ...(entry.plan.trigger.verbal ? { confirm: "Did it have a verbal component?" } : {}), kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: `aimed ${event.spell ? "a spell" : "an effect"} at it (${event.traits.filter((trait) => entry.plan.trigger.traits?.includes(trait)).join(", ") || "spell"})`, free: !!entry.plan.trigger.free });
         // (Batch 193, Divert Essence: a spell aimed at it — resistance to spells equal to the spell's rank, until the start of its next turn.)
         const divert = mine && event.spell && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ plan }) => plan.builtin === "resist-damage" && plan.spell) : null;
         if (divert) {
@@ -349,7 +350,8 @@ async function onMessage(message) {
     // (Batch 104, Spell Interception: any spell cast in its reach, its Strike; a hit disrupts the spell.)
     if (castTraits) await castInterception(scene, combat, token);
     // (Batch 265, Elegy of the Faithless: any spell cast near it, of its tradition when it names one.)
-    if (castTraits) await provokeTrigger(scene, combat, token, "cast", "cast a spell", { tradition: message.item?.spellcasting?.tradition ?? null });
+    // (Recheck 63: the tradition PF2e recorded on the cast first, then its spellcasting entry's; otherwise asked.)
+    if (castTraits) await provokeTrigger(scene, combat, token, "cast", "cast a spell", { tradition: message.flags?.pf2e?.casting?.tradition ?? message.item?.spellcasting?.tradition ?? null });
     // (Batch 195, Siphon Life: a healing spell cast near it.)
     if (castTraits?.includes("healing")) await healSiphonAnswers(scene, combat, token);
     if (castTraits?.includes("manipulate")) {
@@ -1728,8 +1730,9 @@ async function useClaimed(message, state, actor, monster, slug) {
         const onTrigger = !area && !ownEffect && !allyEffect && (plan.targeting?.target === "the triggering creature" || (plan.targeting?.target === "the attacker" && ["escape-failed", "escaped", "hit-by", "damaged"].includes(plan.trigger?.event)));
         if (onTrigger && !tokens.length) throw new Error(`${state.target?.name ?? "The triggering creature"} isn't on the scene any more; the reaction isn't spent.`);
         const cardPlan = onTrigger ? { ...plan, lockTargets: true } : plan;
-        if (applications.length) await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens });
-        else await postCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
+        // (Recheck 63: no card posted — nothing spent, the offer open to try again.)
+        const posted = applications.length ? await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens }) : await postCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
+        if (!posted) throw new Error(`${state.ability.name}: its card couldn't be posted; the reaction isn't spent.`);
         result = applications.length ? `${state.ability.name}: its effect card is posted${ownEffect || tokens.length ? "; Apply gives the effect" : "; target the creatures it affects, then Use my targets"}.` : tokens.length ? `${state.ability.name}: its card is posted.` : `${state.ability.name}: its card is posted; target the creatures it affects, then Use my targets.`;
         // (A free action doesn't use the reaction.)
         if (state.free) return settle(message, state, "used", result);

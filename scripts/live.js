@@ -638,7 +638,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         await followUpCard(item, plan, sourceToken, warning);
         return;
     }
-    if (plan?.resolution && (plan.trigger?.event ?? "use") === "use" && cardCheck(plan)) {
+    // (Recheck 63, Perverse Prayer: a reaction whose other trigger the module can't see — a Sustain — played from the sheet at the GM's targets.)
+    if (plan?.resolution && ((plan.trigger?.event ?? "use") === "use" || plan.trigger?.sustain) && cardCheck(plan)) {
         // On itself (Go Dark, batch 26): its own token; on its allies around it: those in its emanation; otherwise the GM's targets.
         const area = plan.targeting?.allies && plan.targeting.area?.type === "emanation" ? Number(plan.targeting.area.value) || 0 : 0;
         // (Stoke the Flames, batch 52: its foes within its distance taking persistent damage of that type.)

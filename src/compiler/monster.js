@@ -3711,7 +3711,9 @@ function disruptingSave(item) {
         targeting: { target: "the triggering creature", range: typeof trigger.within === "number" ? `${trigger.within} feet` : null, area: null },
         trigger: { ...trigger, reaction: true },
         resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: lost, criticalFailure: worst } },
-        ...(trigger.verbal ? { notes: ["Only a spell with a verbal component (the GM's).", ...(trigger.sustain ? [`Also when the creature Sustains a ${trigger.tradition} spell — use it from the sheet then.`] : [])] } : {}),
+        ...(trigger.verbal ? { showNotes: true, notes: [trigger.sustain ? "On a Cast, only a spell with a verbal component (the GM's)." : "Only a spell with a verbal component (the GM's).", ...(trigger.sustain ? [`Also when the creature Sustains a ${trigger.tradition} spell — use it from the sheet then, at that one creature.`] : [])] } : {}),
+        // (Recheck 63: from the sheet, for a Sustain — one creature within its range, and on a retarget.)
+        ...(trigger.sustain ? { recipient: { count: 1, within: trigger.within } } : {}),
         ...(selfHurt ? { notes: ["The damage's type fits the item or action (the GM's)."] } : {}),
         ...(elegy ? { notes: [...(trigger.tradition ? [`Only a ${trigger.tradition} spell.`] : []), ...(elegy[1] ? [`The DC is ${inlineTags(html, "Check").map(readCheck)[1]?.dc ?? "higher"} if ${/if ([^.]+)$/.exec(elegy[1])?.[1] ?? "it says so"}.`] : [])] } : {})
     };
