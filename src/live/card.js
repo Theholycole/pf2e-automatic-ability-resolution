@@ -272,7 +272,8 @@ export function cardHTML(state) {
     // (Recheck 4: a later save that couldn't be posted — the GM's button to post just that.)
     const pendingControls = state.status !== "open" && state.pendingStages?.length ? `<footer class="aar-controls"><button type="button" data-aar-action="stage" data-gm-only="true">Post the next save</button></footer>` : "";
     const results = state.results.length ? `<ul class="aar-applied"${state.check.secret ? ' data-aar-gm-text="true"' : ""}>${state.results.map((line) => `<li>${escape(line)}</li>`).join("")}</ul>` : "";
-    const empty = state.targets.length ? "" : `<p class="aar-hint">No targets: target the creatures, then press Use my targets.</p>`;
+    // (Recheck 34: an area fixed by the printed text — nobody eligible in it; Refresh area after creatures move.)
+    const empty = state.targets.length ? "" : state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? `<p class="aar-hint">No eligible creature is in its area. After creatures move, press Refresh area.</p>` : `<p class="aar-hint">No targets: target the creatures, then press Use my targets.</p>`;
     const rider = state.rider ? ` <span class="aar-rider">after ${escape(state.rider.strikeName)}</span>` : state.cause ? ` <span class="aar-rider">${escape(state.cause)}</span>` : "";
     const warning = state.warning ? `<p class="aar-warning">${escape(state.warning)}</p>` : "";
     // Damage by the number of actions: the GM's pick while the card is open, then the count used.

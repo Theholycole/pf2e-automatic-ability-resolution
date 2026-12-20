@@ -896,14 +896,17 @@ async function selfPetrifyNow(item, plan, sourceToken) {
     const marked = conditions().filter((condition) => condition.flags?.[MODULE_ID]?.selfPetrify === item.id);
     if (marked.length) {
         if (!plan.ends) return say("it's already Petrified by this; ending it is the GM's.");
-        await actor.deleteEmbeddedDocuments("Item", marked.map((condition) => condition.id));
+        await actor.deleteEmbeddedDocuments("Item", marked.map((condition) => condition.id)).catch(() => null);
+        // (Recheck 34: read back — reported ended only when it's gone.)
+        if (conditions().some((condition) => marked.some((entry) => entry.id === condition.id))) return say("its Petrified from this couldn't be removed — remove Petrified by hand.");
         return say("its Petrified from this ends.");
     }
     if (conditions().length) return say("it's already Petrified (not from this) — nothing changed.");
     await actor.increaseCondition("petrified");
     const made = conditions()[0];
     if (!made) return say("PF2e didn't add Petrified — add it by hand.");
-    await made.update({ [`flags.${MODULE_ID}.selfPetrify`]: item.id });
+    await Promise.resolve(made.update({ [`flags.${MODULE_ID}.selfPetrify`]: item.id })).catch(() => null);
+    if (conditions().find((condition) => condition.id === made.id)?.flags?.[MODULE_ID]?.selfPetrify !== item.id) return say(`it's Petrified, but the mark couldn't be saved — ${plan.ends ? `using ${htmlEscape(item.name)} again won't end it; ` : ""}remove Petrified by hand when it ends.`);
     return say(`it's Petrified${plan.ends ? `; use ${htmlEscape(item.name)} again to end it` : ""}. The creatures it holds are the GM's.`);
 }
 
@@ -1642,8 +1645,17 @@ export function areaRecipients(plan, sourceToken) {
     const feet = plan.targeting.inSpace ? 0 : Number(plan.targeting.area?.value) || 0;
     // (Recheck 33: "each enemy in its space" — not its own side.)
     return scene.tokens.filter((other) => (other.uuid ?? other.id) !== (source.uuid ?? source.id) && sameLevel(source, other) && other.actor?.isOfType?.("creature") && !(other.actor.isDead ?? false)
-        && (!plan.targeting.foes || other.disposition !== source.disposition)
+        && (!plan.targeting.foes || enemyOf(source, other))
         && distanceFeet(box(source, grid.size), box(other, grid.size), grid) <= feet).map((other) => other.object ?? other);
+}
+
+// (Recheck 34: "enemy" as PF2e has it — the actors' alliances when both have one; otherwise hostile against friendly by disposition, a
+// neutral never an enemy.)
+export function enemyOf(source, other) {
+    const a = source?.actor, b = other?.actor;
+    if (typeof a?.isEnemyOf === "function" && a.alliance != null && b?.alliance != null) return a.isEnemyOf(b);
+    const side = (token) => { const value = Number((token?.document ?? token)?.disposition); return value === -2 ? -1 : Math.sign(value) || 0; };
+    return side(source) * side(other) < 0;
 }
 
 // (Recheck 7, Medic!: "an adjacent creature" — within 5 feet of its source, on its scene, Level and elevation.)
@@ -2055,12 +2067,11 @@ async function chooseMode(message, state, index) {
     // (Recheck 33: a way whose area the printed text fixes — the swarm's space — takes who's in it now, not the picker's targets; no source on the
     // scene, the GM adjudicates.)
     let picked = state.targets;
-    let hiddenIn = false;
+    let inside = null;
     if (mode.plan.targeting?.inSpace || mode.plan.targeting?.around) {
         const source = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
-        const inside = source ? areaRecipients(mode.plan, source) : null;
+        inside = source ? areaRecipients(mode.plan, source) : null;
         if (!inside) throw new Error(`${state.source.name}'s space can't be read (its token isn't on the scene) — the GM decides who's in it.`);
-        hiddenIn = inside.some(hiddenTokenOf);
         picked = inside.map((token) => ({ id: foundry?.utils?.randomID?.() ?? `t${Math.random().toString(36).slice(2, 10)}`, actorUuid: token.actor?.uuid, tokenUuid: (token.document ?? token).uuid, name: token.name ?? token.actor?.name }));
     }
     const targets = [];
@@ -2070,12 +2081,17 @@ async function chooseMode(message, state, index) {
     }
     // (Recheck 33: the way's own notes on its card.)
     const next = createCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, targets, warning: [state.warning, ...(mode.plan.notes ?? [])].filter(Boolean).join(" ") || null });
-    const becameSecret = hiddenIn && !state.gmOnly;
-    if (hiddenIn) next.gmOnly = true;
     // (First save review: the picker's privacy carried to the way's card; a GMs' save card with players' visible creatures gets their companion.)
-    if (state.gmOnly) next.gmOnly = true;
-    if (state.sourceHidden) next.sourceHidden = true;
-    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...(becameSecret ? { whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) } : {}) });
+    // (Recheck 34: the source and its creatures checked again as the way is picked — a source hidden since the picker, or a hidden creature in
+    // its space, makes it the GMs', unnamed, in the same write; secrecy from before is kept.)
+    const tokens = inside ?? (await Promise.all(next.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
+    const privacy = await castPrivacy(state, tokens);
+    if (privacy.gmOnly) next.gmOnly = true;
+    if (privacy.sourceHidden) next.sourceHidden = true;
+    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...castAudience(privacy) });
+    // (Recheck 34: the way's card read back before anything follows from it — a refused write leaves the picker as it was, and nothing posted.)
+    const saved = stateOf(game.messages?.get?.(message.id) ?? updated ?? message);
+    if (saved?.kind !== "resolve" || saved.targets?.map((target) => target.id).join() !== next.targets.map((target) => target.id).join()) throw new Error(`${name} wasn't saved; nothing was posted — pick it again.`);
     if (next.gmOnly && next.check?.kind === "save") {
         const tokens = (await Promise.all(next.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
         const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);

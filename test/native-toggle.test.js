@@ -228,3 +228,12 @@ test("swarm ways: in its space, who, area options and riders", async () => {
     assert.deepEqual([flies.plan.targeting.inSpace, flies.plan.targeting.foes, flies.plan.saveOptions], [true, undefined, undefined]);
     assert.deepEqual(flies.plan.gmRiders.map((rider) => [rider.item, rider.degrees]), [["Drink Blood", ["criticalFailure"]]]);
 });
+
+// (Recheck 34) "Enemy" as PF2e has it: alliances when both actors have one; otherwise hostile against friendly — a neutral never.
+test("enemyOf: alliances first, neutrals never enemies", () => {
+    const tok = (disposition, alliance) => ({ disposition, actor: { alliance, isEnemyOf(other) { return this.alliance !== null && other.alliance !== null && this.alliance !== other.alliance; } } });
+    assert.equal(live.enemyOf(tok(-1, undefined), tok(0, undefined)), false);
+    assert.equal(live.enemyOf(tok(-1, undefined), tok(1, undefined)), true);
+    assert.equal(live.enemyOf(tok(-1, "opposition"), tok(-1, "party")), true, "opposing alliances, same disposition");
+    assert.equal(live.enemyOf(tok(-1, "opposition"), tok(1, "opposition")), false, "same alliance, opposed dispositions");
+});
