@@ -61,3 +61,11 @@ test("Scorching Gaze: a weapon attack on it or an ally within 30 feet; 4d8 fire 
     assert.deepEqual([p.trigger.event, p.trigger.allies, p.trigger.weapon, p.trigger.within, p.targeting.target, p.resolution.outcomes.success.damage.formulas[0].formula], ["attacked", true, true, 30, "the triggering creature", "4d8[fire]"]);
     assert.equal(p.trigger.release, true);
 });
+
+test("Raptor Jaw Disarm: on a melee miss; two ways — the limb (6d6 bludgeoning, Clumsy 1 until reset) or the weapon (the GM's)", () => {
+    const p = make("Raptor Jaw Disarm", "<p><strong>Frequency</strong> once per round</p>\n<p><strong>Trigger</strong> A creature makes a melee Strike against the worldwatcher but misses</p>\n<hr />\n<p><strong>Effect</strong> The worldwatcher breaks the triggering creature's limb or weapon. If the triggering Strike was an unarmed attack, the triggering creature takes @Damage[6d6[bludgeoning]] damage and becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} until the limb is reset (an Interact action with the manipulate trait). If the triggering Strike was a weapon Strike, the weapon takes @Damage[6d6[bludgeoning]] damage.</p>");
+    assert.deepEqual([p.builtin, p.trigger.event, p.trigger.missed, p.trigger.melee, p.modes.length], ["modes", "hit-by", true, true, 2]);
+    const limb = p.modes[0].plan.resolution.outcomes.success;
+    assert.deepEqual([limb.damage.formulas[0].formula, limb.effects[0].slug, limb.effects[0].value], ["6d6[bludgeoning]", "clumsy", 1]);
+    assert.match(p.modes[1].plan.notes[0], /weapon takes 6d6 bludgeoning/);
+});
