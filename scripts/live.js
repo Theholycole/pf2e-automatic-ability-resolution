@@ -2429,6 +2429,7 @@ async function applyCardNow(message) {
     // from the changes that were written: a creature that isn't there any more, or a write that failed, is said so and left out.)
     const done = [];
     const missingNamed = new Set();
+    const swappedTargets = new Set();
     const stages = new Map();
     // (Pilot, Destructive Croak: "Any creature with the frightened condition takes additional sonic damage equal to twice the value of its
     // frightened condition" — each creature's own, from its condition as it is now.)
@@ -2453,12 +2454,15 @@ async function applyCardNow(message) {
             lines.push(`${state.targets.find((target) => target.id === change.target)?.name ?? "It"} took none of its damage: not ${change.slug}.`);
             continue;
         }
+        // (Recheck 84: once a creature's token was found swapped, the rest of its changes skipped too — as its line says.)
+        if (swappedTargets.has(change.target)) continue;
         const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");
         const { actor: present, swapped } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);
         if (!present) {
             // (Recheck 83: after some of its changes were written — what was skipped named, the rest kept.)
             const some = done.some((written) => written.target === change.target);
             const what = `${change.op}${change.slug ? ` (${change.slug})` : ""}`;
+            if (swapped) swappedTargets.add(change.target);
             if (!missingNamed.has(change.target)) lines.push(swapped ? (some ? `${name}'s token is now another creature: its ${what} and anything after it weren't applied (what came before was).` : `${name}'s token is now another creature: nothing was applied to it.`) : `${name} isn't there any more: nothing was applied to it.`);
             missingNamed.add(change.target);
             continue;
@@ -2487,6 +2491,7 @@ async function applyCardNow(message) {
             if (change.op === "damage" && change.instances?.some((instance) => instance.amount > 0) && Number.isFinite(Number(present?.system?.attributes?.hp?.value)) && TAKEN.get(state)?.get(change.target) === 0) lines.push(`${name} lost no Hit Points.`);
         } catch (error) {
             if (error?.swapped) {
+                swappedTargets.add(change.target);
                 if (!missingNamed.has(change.target)) lines.push(`${name}'s token is now another creature: its ${change.op}${change.slug ? ` (${change.slug})` : ""} and anything after it weren't applied${done.some((written) => written.target === change.target) ? " (what came before was)" : ""}.`);
                 missingNamed.add(change.target);
             } else lines.push(`Couldn't apply ${change.op} to ${name}: ${error.message}`);
