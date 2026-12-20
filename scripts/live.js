@@ -582,6 +582,13 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     const formula = rechargeFormula(item, plan);
     // Used again while it recharges: the card says so (the GM decides).
     const warning = formula ? rechargeWarning(item.actor, item.name) : null;
+    if (plan?.resolution && plan.trigger?.nextHit) {
+        const combat = game.combat?.started ? game.combat : null;
+        pendingNextHit.set(item.actor.uuid, { plan, item, at: Date.now(), combat: combat ? { id: combat.id, round: combat.round, turn: combat.turn } : null });
+        const escape = (value) => String(value ?? "").replace(/[&<>"']/g, "");
+        await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: until the start of its next turn, the first creature its ${escape(plan.trigger.nextHit.strike)} Strike hits rolls the save.${plan.requires ? ` Only if: ${escape(plan.requires)}.` : ""}`]);
+        return;
+    }
     // A follow-up to a Strike (batch 36, "last action was a successful jaws Strike"): on the creature that Strike hit.
     if (plan?.resolution && plan.trigger?.followUp && (plan.trigger.event ?? "use") === "use") {
         await followUpCard(item, plan, sourceToken, warning);
@@ -940,6 +947,13 @@ const pendingActivities = new Map();
 const ACTIVITY_WAIT = 10 * 60 * 1000;
 // A poisoned weapon's poison (batch 41), until its next weapon Strike that hits.
 const pendingPoisons = new Map();
+// (Saves audit pilot, Lizard Frill: armed until the start of its next turn — the first creature its named Strike hits gets the save card.)
+const pendingNextHit = new Map();
+function nextHitLapsed(armed) {
+    const combat = game.combat?.started ? game.combat : null;
+    if (armed.combat && combat?.id === armed.combat.id) return combat.round > armed.combat.round && (combat.round > armed.combat.round + 1 || combat.turn >= armed.combat.turn);
+    return Date.now() - armed.at > 60000;
+}
 // Each monster's last Strike, hit or miss (batch 36): the creature a follow-up acts on, and the Strike's degree.
 const lastStrikes = new Map();
 
@@ -996,6 +1010,12 @@ async function cardsForRiders(message) {
             pendingPoisons.delete(actor.uuid);
             await postCard({ plan: poisoned.plan, item: { name: poisoned.name, uuid: poisoned.item.uuid }, sourceActor: actor, sourceToken: message.token ?? null, tokens: [target], rider: { strikeName: strike.name, cost: "free" }, warning: "Only if the Strike dealt damage." });
         } else if (context.outcome === "criticalFailure") pendingPoisons.delete(actor.uuid);
+    }
+    const armed = pendingNextHit.get(actor.uuid);
+    if (armed && nextHitLapsed(armed)) pendingNextHit.delete(actor.uuid);
+    else if (armed && hit && target?.actor && String(strike?.name ?? "").toLowerCase().includes(armed.plan.trigger.nextHit.strike)) {
+        pendingNextHit.delete(actor.uuid);
+        await postCard({ plan: armed.plan, item: armed.item, sourceActor: actor, sourceToken: message.token ?? null, tokens: [target], rider: { strikeName: strike.name, cost: "free" } });
     }
     // (The activity's Strike, hit or miss, uses it up.)
     const pending = pendingActivities.get(actor.uuid);

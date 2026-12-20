@@ -17,7 +17,7 @@ export function pilotReading(item) {
     const html = String(item.system?.description?.value ?? "");
     const struck = strikeBack(item, html);
     if (struck) return struck;
-    return areaNegates(item, html) ?? rubbleHeal(item, html) ?? healThenImmune(item, html) ?? spaceBites(item, html) ?? blindingTendril(item, html) ?? croak(item, html);
+    return frillNextHit(item, html) ?? areaNegates(item, html) ?? rubbleHeal(item, html) ?? healThenImmune(item, html) ?? spaceBites(item, html) ?? blindingTendril(item, html) ?? croak(item, html);
 }
 
 // (Blood Draining Bites: "Each creature in the swarm's space takes 1d6 piercing plus 1d6 persistent bleed and is Drained 1. A successful DC 20
@@ -90,4 +90,16 @@ function strikeBack(item, html) {
     const check = statistic ? { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } } : { roll: "automatic" };
     const outcomes = statistic ? { criticalSuccess: none(), success: none(), failure: hit(), criticalFailure: hit() } : { criticalSuccess: hit(), success: hit(), failure: hit(), criticalFailure: hit() };
     return { ...base(item), targeting: { target: "the triggering creature", range: null, area: null }, trigger: { event: "use" }, resolution: { kind: "save", check, sharedDamage: shared, outcomes } };
+}
+
+// (Lizard Frill: "Requirements The spellskein is folded into its lizard shape. Effect … The first creature hit by its sharp edge Strike before the
+// start of its next turn must succeed on a DC 14 Will save or become Frightened 1 (Frightened 2 on a critical failure)." — armed now; the save
+// card comes with that first hit.)
+function frillNextHit(item, html) {
+    const text = plain(html);
+    const match = /^Requirements? (The [\w' -]+? is [^.]+?) Effect [^.]*\. The first creature hit by its ([\w' -]+?) Strike before the start of its next turn must succeed on a @Check\[(will|fortitude|reflex)\|dc:(\d+)\] save or become (\w+) (\d) \(\5 (\d) on a critical failure\)\.$/i.exec(text);
+    if (!match) return null;
+    const [, requires, strike, statistic, dc, condition, value, critValue] = match;
+    const cond = (v) => ({ kind: "condition", slug: condition.toLowerCase(), value: Number(v), duration: null });
+    return { ...base(item), targeting: { target: "the creature the Strike hits", range: null, area: null }, trigger: { event: "use", nextHit: { strike: strike.toLowerCase(), until: "own-turn-start" } }, requires, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [cond(value)] }, criticalFailure: { ...none(), effects: [cond(critValue)] } } } };
 }

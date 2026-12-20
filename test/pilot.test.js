@@ -67,3 +67,10 @@ test("Bolster the Wounded: as its turn ends, hurt, it heals itself 5d10; the thr
     assert.deepEqual([p.trigger.event, p.trigger.wounded, p.targeting.target, p.resolution.native.healing.components[0].formula], ["own-turn-end", true, "self", "5d10"]);
     assert.match(p.notes.join(" "), /threshold/);
 });
+
+test("Lizard Frill: armed for the first sharp edge hit before its next turn; Will 14, frightened 1 or 2", () => {
+    const p = plan(560);
+    assert.deepEqual(p.trigger.nextHit, { strike: "sharp edge", until: "own-turn-start" });
+    assert.match(p.requires, /lizard shape/);
+    assert.deepEqual([p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.outcomes.failure.effects[0].value, p.resolution.outcomes.criticalFailure.effects[0].value, p.resolution.outcomes.success.effects.length], ["will", 14, 1, 2, 0]);
+});
