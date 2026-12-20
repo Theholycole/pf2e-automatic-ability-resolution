@@ -1881,8 +1881,9 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             try {
                 const left = Number(item.system.frequency.value);
                 await item.update({ "system.frequency.value": Math.max(0, left - 1) });
-                const now = Number((globalThis.fromUuidSync?.(item.uuid) ?? item)?.system?.frequency?.value);
-                recorded = now <= left - 1;
+                // (Recheck 93: only a real number read back counts — null or a blank isn't a recorded 0.)
+                const raw = (globalThis.fromUuidSync?.(item.uuid) ?? item)?.system?.frequency?.value;
+                recorded = typeof raw === "number" && Number.isFinite(raw) && Number.isFinite(left) && raw <= left - 1;
             } catch { recorded = false; }
             if (!recorded) {
                 unrecordedUse.add(item.uuid);
@@ -2104,7 +2105,16 @@ export async function markUsed(actor, token, name = null, encounter = undefined)
 }
 
 // (Recheck 92) For the suite: an own Strike's reactions as the hook finds them, with a given plan, and a press of Use.
+// (Recheck 93: the plan only for the scenario given — its offers and presses — then the compiler as it was.)
 export const testing = {
-    ownStrike: (plan, context, scene, combat, token) => { compile = () => plan; return ownStrike({ flags: { pf2e: { origin: { uuid: "Strike" } } } }, context, scene, combat, token); },
-    press: (message) => use(message, "use")
+    async withPlan(plan, scenario) {
+        const before = compile;
+        compile = () => plan;
+        try {
+            return await scenario({
+                ownStrike: (context, scene, combat, token) => ownStrike({ flags: { pf2e: { origin: { uuid: "Strike" } } } }, context, scene, combat, token),
+                press: (message) => use(message, "use")
+            });
+        } finally { compile = before; }
+    }
 };

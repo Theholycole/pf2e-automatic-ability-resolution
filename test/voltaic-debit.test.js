@@ -64,7 +64,7 @@ async function post(id,list){
  return posted.find(m=>m.flags?.[ID]?.card)
 }
 const apply=async m=>{await live.asGM(m,'apply');console.log(clean(m).slice(-210))}
-const rx=(await import('../scripts/reactions.js')).testing
+const { testing } = await import('../scripts/reactions.js')
 globalThis.Roll=class{constructor(f){this.f=f}async evaluate(){return {total:this.f==="1d4"?4:Number.parseInt(this.f)||3}}}
 const turns=scene.tokens.map(t=>({tokenId:t.id,token:t}))
 scene.id='test'
@@ -78,6 +78,10 @@ const create=ChatMessage.create
 
 async function run(id, mode) {
  const [item,p]=itemFor(id)
+ warned.length=0
+ return testing.withPlan(p, (rx) => scenario(rx, id, mode, item, p))
+}
+async function scenario(rx, id, mode, item, p) {
  item.uuid+='.'+mode; item.system.actionType={value:'reaction'}
  let current=item
  src.actor.itemTypes.action=[item]
@@ -87,10 +91,10 @@ async function run(id, mode) {
  posted.length=0;game.messages.clear();src.actor.itemTypes.effect.length=0;combat.round=1
  const savedActor=ally.actor
  globalThis.fromUuid=async u=>u==='Strike'?{name:'Fist'}:u===item.uuid?current:orig(u)
- globalThis.fromUuidSync=u=>{if(u===item.uuid&&failRead)throw Error('readback failed');return u===item.uuid?current:scene.tokens.find(t=>t.uuid===u)}
+ globalThis.fromUuidSync=u=>{if(u===item.uuid&&failRead)throw Error('readback failed');if(u===item.uuid&&mode==='nullread')return {...current,system:{...current.system,frequency:{...current.system.frequency,value:null}}};return u===item.uuid?current:scene.tokens.find(t=>t.uuid===u)}
  async function trigger(){
   const n=posted.length
-  await rx.ownStrike(p,{outcome:'criticalSuccess',target:{token:ally.uuid},options:[]},scene,combat,src)
+  await rx.ownStrike({outcome:'criticalSuccess',target:{token:ally.uuid},options:[]},scene,combat,src)
   const off=posted.slice(n).find(m=>m.flags?.[ID]?.reaction)
   if(off) off.update=async d=>{if(d['flags.'+ID+'.reaction'])off.flags[ID].reaction=d['flags.'+ID+'.reaction'];if(d.content)off.content=d.content;return off}
   return off
@@ -104,7 +108,7 @@ async function run(id, mode) {
  const stat=()=>[off.flags[ID].reaction.status,posted.filter(m=>m.flags?.[ID]?.card).length,src.actor.itemTypes.effect.length]
  const first=stat()
  let again=null
- if(['same','replace','normal'].includes(mode)){
+ if(['same','replace','normal','nullread'].includes(mode)){
   combat.round++;src.actor.itemTypes.effect.length=0
   if(mode==='replace'){current={...item,system:structuredClone(item.system)};src.actor.itemTypes.action=[current]}
   const next=await trigger()
@@ -121,7 +125,16 @@ for (const id of [362, 367]) {
   assert.deepEqual(await run(id,'replace'), {first:['used',1,1],again:[false,1]})
   assert.deepEqual((await run(id,'sync')).first, ['used',1,1])
   assert.deepEqual((await run(id,'read')).first, ['used',1,1])
+  assert.ok(warned.some((text)=>/couldn't be recorded on the sheet/.test(text)))
   assert.deepEqual(await run(id,'normal'), {first:['used',1,1],again:[false,1]})
+  const read=await run(id,'nullread')
+  assert.deepEqual(read, {first:['used',1,1],again:[false,1]})
   assert.ok(warned.some((text)=>/couldn't be recorded on the sheet/.test(text)))
  })
 }
+
+test("withPlan restores the compiler after its scenario", async () => {
+ const before = await testing.withPlan({ marker: 1 }, async () => "ran");
+ assert.equal(before, "ran");
+ await assert.rejects(testing.withPlan({ marker: 2 }, async () => { throw new Error("inside"); }), /inside/);
+});
