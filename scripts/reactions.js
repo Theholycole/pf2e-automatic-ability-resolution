@@ -360,7 +360,7 @@ async function strikeAnswers(context, scene, combat, attacker, { skill = false }
     const grid = gridOf(scene);
     const targetToken = context.target?.token ? fromUuidSync(context.target.token) : null;
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, attacker)) continue;
+        if (!isFoe(monster, attacker) || !sameLevel(monster, attacker)) continue;
         for (const { item, plan } of reactions) {
             if (plan.builtin !== "reaction-strike") continue;
             const triggers = plan.triggers ?? [];
@@ -406,7 +406,7 @@ async function allyHitAnswers(context, scene, combat, attacker) {
     if (!target) return;
     const grid = gridOf(scene);
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (monster.id === attacker.id || monster.disposition !== attacker.disposition || !isFoe(monster, target)) continue;
+        if (monster.id === attacker.id || monster.disposition !== attacker.disposition || !isFoe(monster, target) || !sameLevel(monster, target)) continue;
         const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("ally-hit"));
         if (!entry) continue;
         // (Batch 228: only after another of its kind's Strike of that name — the same actor name, the Strike's item slug.)
@@ -494,7 +494,7 @@ async function escapeAnswers(message, context, scene, combat, escaper) {
     const grid = gridOf(scene);
     // (Batch 137, Punish Flight: a Strike at a creature trying to Escape it, whatever the result.)
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, escaper) || (holder && holder.id !== monster.id)) continue;
+        if (!isFoe(monster, escaper) || !sameLevel(monster, escaper) || (holder && holder.id !== monster.id)) continue;
         if (!holder && distanceFeet(box(monster, grid.size), box(escaper, grid.size), grid) > provokeRadius(actor)) continue;
         const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("escape"));
         const strikes = entry ? meleeStrikes(actor, `(${entry.plan.strike} only)`) : [];
@@ -506,7 +506,7 @@ async function escapeAnswers(message, context, scene, combat, escaper) {
         const roll = message.rolls?.[0];
         if (!Number.isFinite(dc)) return;
         for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-            if (!isFoe(monster, escaper) || (holder && holder.id !== monster.id)) continue;
+            if (!isFoe(monster, escaper) || !sameLevel(monster, escaper) || (holder && holder.id !== monster.id)) continue;
             if (!holder && distanceFeet(box(monster, grid.size), box(escaper, grid.size), grid) > provokeRadius(actor)) continue;
             const entry = reactions.find(({ plan }) => plan.builtin === "escape-guard");
             const change = entry ? higherAC({ total: roll?.total, dc, natural: roll?.dice?.[0]?.total ?? null, outcome: context.outcome }, entry.plan.value) : null;
@@ -514,7 +514,7 @@ async function escapeAnswers(message, context, scene, combat, escaper) {
         }
         // (Batch 122, Snagging Spines: a creature it held getting free, its Strike at it.)
         for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-            if (!isFoe(monster, escaper) || (holder && holder.id !== monster.id)) continue;
+            if (!isFoe(monster, escaper) || !sameLevel(monster, escaper) || (holder && holder.id !== monster.id)) continue;
             if (!holder && distanceFeet(box(monster, grid.size), box(escaper, grid.size), grid) > provokeRadius(actor)) continue;
             const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("escaped"));
             const strikes = entry ? meleeStrikes(actor, `(${entry.plan.strike} only)`) : [];
@@ -528,7 +528,7 @@ async function escapeAnswers(message, context, scene, combat, escaper) {
     if (!["failure", "criticalFailure"].includes(context.outcome)) return;
     const critical = context.outcome === "criticalFailure";
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, escaper) || (holder && holder.id !== monster.id)) continue;
+        if (!isFoe(monster, escaper) || !sameLevel(monster, escaper) || (holder && holder.id !== monster.id)) continue;
         if (!holder && distanceFeet(box(monster, grid.size), box(escaper, grid.size), grid) > provokeRadius(actor)) continue;
         const why = `${critical ? "critically failed" : "failed"} to Escape`;
         for (const { item, plan } of reactions) {
@@ -551,7 +551,7 @@ function provokeRadius(actor, within) {
 async function provokeTrigger(scene, combat, token, kind, words, { tradition = null } = {}) {
     const grid = gridOf(scene);
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, token)) continue;
+        if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "provoke" && plan.trigger.triggers.includes(kind) && (!plan.trigger.tradition || !tradition || plan.trigger.tradition === tradition) && distanceFeet(box(monster, grid.size), box(token, grid.size), grid) <= provokeRadius(actor, plan.trigger.within));
         if (entry) await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: words, free: !!entry.plan.trigger.free });
     }
@@ -561,7 +561,8 @@ async function provokeTrigger(scene, combat, token, kind, words, { tradition = n
 async function reachTrigger(scene, combat, token, trigger, kind = null, { own = false } = {}) {
     const grid = gridOf(scene);
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, token)) continue;
+        // (Not across the scene's levels — Astra, 2026-12-20.)
+        if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         // (Batch 64: a reaction Strike its trigger sets off on a ranged attack in its reach, Tail Smash's; the GM checks it was at it.)
         // (own, batch 225: only a reaction Strike that names the kind.)
         const entry = reactions.find(({ plan }) => (!own && plan.builtin === "reactive-strike") || (kind && plan.builtin === "reaction-strike" && plan.triggers?.includes(kind)));
@@ -584,7 +585,7 @@ async function reachTrigger(scene, combat, token, trigger, kind = null, { own = 
 async function castInterception(scene, combat, caster) {
     const grid = gridOf(scene);
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, caster)) continue;
+        if (!isFoe(monster, caster) || !sameLevel(monster, caster)) continue;
         const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("cast"));
         if (!entry) continue;
         const distance = distanceFeet(box(monster, grid.size), box(caster, grid.size), grid);
@@ -741,7 +742,7 @@ async function onTurnEnd(combat) {
     if (!token?.actor || !scene) return;
     const grid = gridOf(scene);
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (monster.id === token.id || !isFoe(monster, token)) continue;
+        if (monster.id === token.id || !isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("turn-end-adjacent"));
         if (!entry || distanceFeet(box(monster, grid.size), box(token, grid.size), grid) > 5) continue;
         const strikes = meleeStrikes(actor, `(${entry.plan.strike} only)`);
@@ -757,7 +758,7 @@ async function onTurnStart(combat) {
     // (Batch 245, Whirling Hands: a creature starting its turn in a monster's reach — its Strike offer, a free action's or its reaction's.)
     const grid = gridOf(scene);
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (monster.id === token.id || !isFoe(monster, token)) continue;
+        if (monster.id === token.id || !isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("turn-start-adjacent"));
         if (!entry) continue;
         const distance = distanceFeet(box(monster, grid.size), box(token, grid.size), grid);
@@ -770,7 +771,7 @@ async function onTurnStart(combat) {
     if (own) await offer({ kind: "card", item: own.item, monster: token, actor: token.actor, target: null, trigger: "its turn begins", free: true });
     const living = !["undead", "construct"].some((trait) => token.actor.traits?.has?.(trait));
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, token)) continue;
+        if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "turn-start" && (!plan.trigger.living || living));
         if (!entry || distanceFeet(box(monster, grid.size), box(token, grid.size), grid) > entry.plan.trigger.within) continue;
         await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: `starts its turn within ${entry.plan.trigger.within} feet`, free: !!entry.plan.trigger.free });
@@ -930,7 +931,7 @@ async function mishapAnswers(scene, token, why, targetId = null) {
     if (!combat || !inEncounter(combat).has(token.id)) return;
     const grid = gridOf(scene);
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, token)) continue;
+        if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "foe-mishap" && (!plan.trigger.onSelf || targetId === monster.id));
         if (!entry || (entry.plan.trigger.within && distanceFeet(box(monster, grid.size), box(token, grid.size), grid) > entry.plan.trigger.within)) continue;
         await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: why, free: !!entry.plan.trigger.free });
@@ -1154,14 +1155,14 @@ async function onDamaged(actor, amount) {
         }
         // Avenging Claws (batch 103): an enemy within its distance that damages its ally, a Step toward it and a Strike.
         for (const { token: monster, actor: monsterActor, reactions } of reactors(scene, combat)) {
-            if (monster.id === token.id || monster.disposition !== token.disposition || !isFoe(monster, attacker)) continue;
+            if (monster.id === token.id || monster.disposition !== token.disposition || !isFoe(monster, attacker) || !sameLevel(monster, attacker)) continue;
             const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("ally-damaged"));
             if (!entry || distanceFeet(box(monster, grid.size), box(attacker, grid.size), grid) > (entry.plan.within ?? 5)) continue;
             const strikes = meleeStrikes(monsterActor, `(${entry.plan.strike} only)`);
             if (strikes.length) await offer({ kind: "strike", item: entry.item, monster, actor: monsterActor, target: attacker, strikes, trigger: `damaged ${token.name} (${amount})`, note: `Only if it was a melee attack.${entry.plan.step ? " It Steps toward the attacker first: move its token." : ""}` });
         }
         for (const { token: monster, actor: monsterActor, reactions } of reactors(scene, combat)) {
-            if (monster.id === token.id || monster.disposition !== token.disposition || !isFoe(monster, attacker)) continue;
+            if (monster.id === token.id || monster.disposition !== token.disposition || !isFoe(monster, attacker) || !sameLevel(monster, attacker)) continue;
             // (Batch 106: Human Shield, Mortal Shield, Interposition — its ward's damage taken in its place, all of it or half.)
             const guard = reactions.find(({ plan }) => plan.builtin === "intercept");
             if (guard && distanceFeet(box(monster, grid.size), box(token, grid.size), grid) <= (guard.plan.within ?? 5)) {

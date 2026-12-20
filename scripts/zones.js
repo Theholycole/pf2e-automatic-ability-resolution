@@ -108,7 +108,11 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
             } : undefined;
             region = await canvas.regions.placeRegion(built.data, { create: true, ...(onMove ? { onMove } : {}) }).catch(() => null);
         } else {
-            [region] = await scene.createEmbeddedDocuments("Region", [built.data]);
+            // (2026-12-20, Astra's batch-4 review: one that fails after others were made keeps those, for the caller to settle.)
+            [region] = await scene.createEmbeddedDocuments("Region", [built.data]).catch((error) => {
+                console.error(`${MODULE_ID} | ${item.name}: its area wasn't made`, error);
+                return [null];
+            });
         }
         if (region) made.push(region);
     }
@@ -126,11 +130,19 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
         zone.once ? "gone once a creature sets it off" : null
     ].filter(Boolean);
     const placed = made.length ? "" : " <em>Not placed.</em>";
+    // (A card that fails to post leaves what was placed placed, and the caller told: the GM is warned to end it from the Regions layer.)
+    let chatError = null;
     const message = await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: item.actor, ...(token ? { token } : {}) }),
         content: `<section class="pf2e-aar-zone"><p><strong>${escape(item.name)}</strong>: ${parts.join("; ")}. Lasts ${escape(lasts)}.${placed}</p>${(zone.notes ?? []).map((note) => `<p>${escape(note)}</p>`).join("")}${made.length ? `<button type="button" data-zone-end><i class="fa-solid fa-xmark"></i> End ${escape(item.name)}</button>` : ""}</section>`,
         flags: { [MODULE_ID]: { zoneCard: { regionUuids: made.map((region) => region.uuid) } } }
+    }).catch((error) => {
+        chatError = error;
+        console.error(`${MODULE_ID} | ${item.name}: its card wasn't posted`, error);
+        if (made.length) ui.notifications?.error?.(`${item.name}: its area is placed but its card couldn't be posted. End it by deleting the region "${made[0].name ?? item.name}" on the Regions layer.`, { permanent: true });
+        return null;
     });
+    if (chatError) return { regions: made, message: null, chatError: chatError.message ?? String(chatError) };
     // (What it made, for the module that asked — the item module uses up a thrown vial only when its area was placed.)
     return { regions: made, message };
 }

@@ -12,8 +12,7 @@
 // - Escaping ends the grabbed condition, and the effect goes with it.
 
 import { cuttingDamage, damageRollFormula, ruptures, swallowedEffect } from "../src/live/swallow.js";
-import { isActiveGM } from "./live.js";
-import { serially } from "./serial.js";
+import { asGM, isActiveGM, registerGMAction } from "./live.js";
 
 // (2026-12-20, Astra's review: a hidden creature's name stays with the GMs.)
 const gmIds = () => (game.users?.filter?.((user) => user.isGM) ?? [game.user]).map((user) => user.id);
@@ -30,6 +29,8 @@ const conditionUuid = (slug) => {
 };
 
 export function setUpSwallow() {
+    // (The damage card's Apply, run by the active GM in the card's queue — scripts/live.js asGM.)
+    registerGMAction("swallow-damage", (message) => applyTurnDamageNow(message));
     Hooks.on("pf2e.endTurn", (combatant) => {
         if (isActiveGM()) turnDamage(combatant).catch((error) => console.error(`${MODULE_ID} | swallowed damage`, error));
     });
@@ -150,7 +151,8 @@ function wire(message, html) {
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = `Apply to ${state.name}`;
-            button.addEventListener("click", () => press(button, () => applyTurnDamage(message)));
+            // (Through the active GM, one at a time per card — two GMs' presses apply it once: Astra, 2026-12-20.)
+            button.addEventListener("click", () => press(button, () => asGM(message, "swallow-damage", null, {})));
             footer.append(button);
         }
         content.append(footer);
@@ -172,16 +174,13 @@ async function press(button, task) {
     try {
         await task();
     } catch (error) {
-        ui.notifications.error(`Swallow Whole: ${error.message}`);
+        globalThis.ui?.notifications?.error?.(`Swallow Whole: ${error.message}`);
         console.error(`${MODULE_ID} |`, error);
         button.disabled = false;
     }
 }
 
-// (One at a time per card, its status taken before the damage: a second view's press applies nothing — Astra, 2026-12-20.)
-function applyTurnDamage(message) {
-    return serially(message, () => applyTurnDamageNow(message));
-}
+// (Its status taken before the damage: a second press applies nothing. Run by the active GM in the card's queue — scripts/live.js asGM.)
 async function applyTurnDamageNow(message) {
     const state = message.flags[MODULE_ID][FLAG];
     if (state.status === "applying") throw new Error("this damage was being applied and was interrupted. Check the creature's Hit Points; it won't apply again.");

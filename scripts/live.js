@@ -46,9 +46,13 @@ export const stateOf = (message) => message?.getFlag?.(MODULE_ID, FLAG) ?? null;
 const CHANNEL = `module.${MODULE_ID}`;
 const ANSWER_MS = 20000;
 const waiting = new Map();
-function asGM(message, action, targetId, data) {
+// (Other parts' card controls through the same writer — the swallow damage card's Apply: registerGMAction(name, (message, data) => …).)
+const GM_ACTIONS = new Map();
+export const registerGMAction = (name, run) => GM_ACTIONS.set(name, run);
+export function asGM(message, action, targetId, data) {
     const gm = game.users?.activeGM;
-    if (!gm || gm.isSelf || !game.socket) return serially(message, () => press(message, action, targetId, data));
+    if (!gm || gm.isSelf) return serially(message, () => press(message, action, targetId, data));
+    if (!game.socket) return Promise.reject(new Error(`can't reach ${gm.name}, the active GM`));
     const id = foundry.utils.randomID();
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -73,7 +77,7 @@ function listenForPresses() {
         let error = null;
         if (!sender?.isGM) error = "only a GM can use this control";
         else if (!message) error = "that card isn't there any more";
-        else await serially(message, () => press(message, request.action, request.targetId, request.data ?? {})).catch((caught) => (error = caught.message ?? String(caught)));
+        else await serially(message, () => press(message, request.action, request.targetId, { ...(request.data ?? {}), fromUser: sender.id })).catch((caught) => (error = caught.message ?? String(caught)));
         game.socket.emit(CHANNEL, { type: "answer", id: request.id, to: sender?.id ?? senderId, error });
     });
 }
@@ -1272,6 +1276,8 @@ function wireCard(message, html) {
                 // (The card's fields: a cast's rank and DC.)
                 const fields = Object.fromEntries([...(button.closest(".pf2e-aar-card")?.querySelectorAll("input[data-aar-field]") ?? [])].map((input) => [input.dataset.aarField, input.value]));
                 const action = button.dataset.aarAction;
+                // (Who this GM has targeted, now: the active GM resolves the card's new targets from these.)
+                if (action === "targets") fields.targetUuids = [...game.user.targets].map((token) => token.document?.uuid ?? token.uuid).filter(Boolean);
                 const result = action === "roll" ? await press(message, action, button.dataset.targetId, { ...button.dataset, ...fields }) : await asGM(message, action, button.dataset.targetId, { ...button.dataset, ...fields });
                 // (A roll that made no result — a closed dialog, a save that returned nothing: the button back, to roll again. Astra, 2026-12-20.)
                 if (action === "roll" && !result) {
@@ -1289,6 +1295,10 @@ function wireCard(message, html) {
 
 async function press(message, action, targetId, data = {}) {
     const state = stateOf(message);
+    if (GM_ACTIONS.has(action)) {
+        if (!game.user.isGM) throw new Error("Only the GM can use this control.");
+        return GM_ACTIONS.get(action)(message, data);
+    }
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
     if (action === "mode") return chooseMode(message, state, Number(data.mode));
@@ -1310,8 +1320,12 @@ async function press(message, action, targetId, data = {}) {
         return null;
     }
     if (action === "targets") {
-        const tokens = [...game.user.targets];
-        if (!tokens.length) throw new Error("Target the creatures first.");
+        // (2026-12-20, Astra's batch-4 review: the targets of the GM who pressed it — sent with the press — not the active GM's own; ones
+        // deleted since are left out, and a card already applied keeps its targets.)
+        if (state.status !== "open") throw new Error("this card was already applied; its targets can't change.");
+        const presser = (data.fromUser ? game.users.get(data.fromUser) : null) ?? game.user;
+        const tokens = Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
+        if (!tokens.length) throw new Error(Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
         if (state.kind === "effect") {
             const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid) : null;
             const next = { ...state, targets: createEffectCard({ plan: state.plan, ability: state.ability, source: state.source, targets: tokens.map((token) => effectTarget(token, sourceToken)) }).targets };
