@@ -37,7 +37,7 @@ function creature(name) {
     t.actor.toggleRollOption = async () => {};
     t.actor.items = fix.strikes.map((strike) => ({ type: "melee", name: strike.name, system: { traits: { value: strike.traits }, damageRolls: Object.fromEntries(strike.damage.map((roll, index) => [index, roll])) } }));
     t.actor.uuid += `-${++round}`;
-    t.actor.createEmbeddedDocuments = async (type, list) => list.map((data) => { const made = { ...data, type: data.type, async update(changes) { for (const [path, value] of Object.entries(changes)) path.split(".").reduce((at, key, index, keys) => (index === keys.length - 1 ? (at[key] = value) : (at[key] ??= {})), this); } }; t.actor.itemTypes.effect.push(made); return made; });
+    t.actor.createEmbeddedDocuments = async (type, list) => list.map((data) => { const made = { ...data, type: data.type, async update(changes) { for (const [path, value] of Object.entries(changes)) path.split(".").reduce((at, key, index, keys) => (index === keys.length - 1 ? (at[key] = value) : (at[key] ??= {})), this); }, async delete() { const list = t.actor.itemTypes.effect, at = list.indexOf(this); if (at >= 0) list.splice(at, 1); } }; t.actor.itemTypes.effect.push(made); return made; });
     const item = { type: "action", id: name.replace(/\W+/g, ""), name, uuid: null, actor: t.actor, flags: {}, async setFlag(scope, key, value) { (this.flags[scope] ??= {})[key] = value; }, async unsetFlag(scope, key) { delete this.flags[scope]?.[key]; }, system: { slug: null, actionType: { value: "action" }, actions: { value: fix.actions }, traits: { value: [] }, rules: fix.rules, description: { value: fix.description } } };
     const plan = compileAbility(item, { actor: t.actor, pack: fix.pack });
     scene.tokens = [t];
@@ -119,7 +119,7 @@ test("Bloody Rebel: each Strike at another creature; a hit's 3 bleed instead of 
     assert.match(c.plan.notes[1], /until after all three/);
 });
 
-test("Visceral Reap: its one attack roll against the other targeted foe's AC in its reach; the first creature hit gets the bleed", async () => {
+test("Visceral Reap: its one attack roll against the other targeted foe's AC in its reach; the bleed waits for the damage, then the first creature damaged gets it", async () => {
     for (const [mode, first, x, expected, line] of [["both hit", "success", 200, "VA-both hit", /VB-both hit: 30 against AC 25 — a hit: apply the same damage roll to it/], ["first missed", "failure", 200, "VB-first missed", /VB-first missed: 30 against AC 25 — a hit/], ["out of reach", "success", 500, "VA-out of reach", /isn't within its reach \(10 feet\)/]]) {
         fresh();
         const c = creature("Visceral Reap | Ryhasphinea Arudora");
@@ -128,11 +128,57 @@ test("Visceral Reap: its one attack roll against the other targeted foe's AC in 
         const blade = c.weapon("Scything Blade");
         await live.playAbility(c.item, c.plan, c.t, [a, b]);
         await attack(c.t, a, blade, first);
+        assert.ok(posted.some((data) => line.test(data.content ?? "")), mode);
+        assert.deepEqual(cards(), [], `${mode}: nothing before the damage`);
+        await taken(expected.startsWith("VA") ? a : b, blade, 5);
         assert.deepEqual(cards().map((each) => each.targets[0].name), [expected], mode);
         assert.deepEqual(formulas(card()), ["1d6[persistent,bleed]"]);
-        assert.ok(posted.some((data) => line.test(data.content ?? "")), mode);
     }
     assert.equal(creature("Visceral Reap | Ryhasphinea Arudora").plan.countsAs, 2);
+});
+
+// (Recheck B2 on 25bfdf7: Astra's edges — the first creature damaged, not the first hit; the Strike's own creature checked as the other is.)
+test("Visceral Reap: a creature shown losing nothing is skipped; a friendly or out-of-reach Strike creature isn't one of them; unknown — the GM chooses, or none", async () => {
+    for (const mode of ["resist", "friend", "far"]) {
+        fresh();
+        const c = creature("Visceral Reap | Ryhasphinea Arudora");
+        const [a, b] = foes(`RA-${mode}`, `RB-${mode}`);
+        if (mode === "friend") a.disposition = -1;
+        if (mode === "far") a.x = 600;
+        const blade = c.weapon("Scything Blade");
+        await live.playAbility(c.item, c.plan, c.t, [a, b]);
+        await attack(c.t, a, blade, "success");
+        if (mode !== "resist") assert.ok(posted.some((data) => new RegExp(`RA-${mode} isn't (a foe of it|within its reach)`).test(data.content ?? "")), mode);
+        await taken(a, blade, mode === "resist" ? 0 : 5);
+        assert.deepEqual(cards(), [], `${mode}: A gets nothing`);
+        await taken(b, blade, 5);
+        assert.deepEqual(cards().map((each) => [each.targets[0].name, each.plan.lockTargets]), [[`RB-${mode}`, true]], mode);
+    }
+    // (No damage message before its next attack: the GM is asked about each in turn — no to the first, yes to the second.)
+    fresh();
+    const c = creature("Visceral Reap | Ryhasphinea Arudora");
+    const [a, b] = foes("QA", "QB");
+    const blade = c.weapon("Scything Blade");
+    await live.playAbility(c.item, c.plan, c.t, [a, b]);
+    await attack(c.t, a, blade, "success");
+    const answers = [false, true];
+    globalThis.foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); return answers.shift() ?? false; };
+    await attack(c.t, b, blade, "success");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(asked.length, 2);
+    assert.match(asked[0], /Was QA the first creature/);
+    assert.deepEqual(cards().map((each) => each.targets[0].name), ["QB"]);
+    // (No to all: none takes it.)
+    fresh();
+    const d = creature("Visceral Reap | Ryhasphinea Arudora");
+    const [e, f] = foes("NA", "NB");
+    await live.playAbility(d.item, d.plan, d.t, [e, f]);
+    await attack(d.t, e, d.weapon("Scything Blade"), "success");
+    globalThis.foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); return false; };
+    await attack(d.t, f, d.weapon("Scything Blade"), "success");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual([asked.length, cards()], [2, []]);
+    globalThis.foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); return asked.answer ?? false; };
 });
 
 test("Undead, Attack!: a +15 attack against each target's AC, 2d12 bludgeoning or spirit, magical", () => {
@@ -205,4 +251,108 @@ test("Blade Barrage (Daitengu Form): five Strikes, the Effect's counter, a creat
         assert.deepEqual(formulas(each), ["2d6[persistent,bleed]"]);
         assert.deepEqual(slugs(each), ["stunned 1", "off-guard"]);
     }
+});
+
+// (Recheck B2 on 25bfdf7: Blade Barrage's forceful kept through the last Strike's damage; its five-Strike counter one Effect, in order, for its
+// own use only, read back, and gone after the last damage, a last miss, another attack or the next use.)
+const damageRoll = (c, weapon, target, actor = c.t.actor) => ({ actor, token: c.t, flags: { pf2e: { origin: { uuid: weapon.uuid }, context: { type: "damage-roll", target: { token: target?.uuid ?? null } } } } });
+function withToggles(c) {
+    const actor = c.t.actor;
+    actor.rollOptions = { all: {}, damage: {} };
+    actor.toggleRollOption = async (domain, option, _id, value) => { actor.rollOptions[domain][option] = value; };
+    return () => Boolean(actor.rollOptions.all["blade-barrage"]);
+}
+test("Blade Barrage (three Strikes): forceful on through the last Strike's damage roll; a last miss or another attack puts it back; a GM's own switch kept", async () => {
+    for (const mode of ["damage", "miss", "interrupt"]) {
+        fresh();
+        const c = creature("Blade Barrage | Takatorra (Level 9)");
+        const on = withToggles(c);
+        const [a] = foes(`TA-${mode}`);
+        const beak = c.weapon("Beak");
+        await live.playAbility(c.item, c.plan, c.t, []);
+        assert.equal(on(), true, mode);
+        assert.ok(posted.some((data) => /its 3 Strikes\. It goes back off after the last Strike's damage/.test(data.content ?? "")), mode);
+        await attack(c.t, a, beak, "success");
+        await attack(c.t, a, beak, "success");
+        assert.equal(on(), true, mode);
+        if (mode === "interrupt") { await attack(c.t, a, c.weapon("Bow", true), "success"); assert.equal(on(), false, mode); continue; }
+        await attack(c.t, a, beak, mode === "miss" ? "failure" : "success");
+        assert.equal(on(), mode !== "miss", `${mode}: after the last attack roll`);
+        if (mode === "damage") {
+            await live.toggleAfterDamage(damageRoll(c, c.weapon("Talon"), a));
+            assert.equal(on(), true, "another weapon's damage keeps it");
+            await live.toggleAfterDamage(damageRoll(c, beak, a));
+            assert.equal(on(), false, "the last Strike's damage puts it back");
+        }
+    }
+    fresh();
+    const c = creature("Blade Barrage | Takatorra (Level 9)");
+    const on = withToggles(c);
+    c.t.actor.rollOptions.all["blade-barrage"] = true;
+    const [a] = foes("TP");
+    const beak = c.weapon("Beak");
+    await live.playAbility(c.item, c.plan, c.t, []);
+    for (let i = 0; i < 3; i++) await attack(c.t, a, beak, "failure");
+    assert.equal(on(), true, "the GM's own switch stays on");
+});
+
+function counterCreature(name = "Blade Barrage | Takatorra (Level 13)") {
+    const c = creature(name);
+    const [a] = foes(`CA${round}`);
+    const w = c.weapon(c.t.actor.items[0].name);
+    const badge = () => c.t.actor.itemTypes.effect.map((each) => each.system.badge.value);
+    return { c, a, w, badge, start: () => live.playAbility(c.item, c.plan, c.t, []), hit: () => attack(c.t, a, w, "success") };
+}
+test("Blade Barrage (five Strikes): concurrent hits make one Effect in order; a vetoed create or update is told with the bonus by hand; the next use starts clean", async () => {
+    fresh();
+    let x = counterCreature();
+    const make = x.c.t.actor.createEmbeddedDocuments;
+    x.c.t.actor.createEmbeddedDocuments = async (...args) => { await new Promise((resolve) => setTimeout(resolve, 15)); return make(...args); };
+    await x.start(); await x.hit();
+    await Promise.all([x.hit(), x.hit()]);
+    assert.deepEqual([x.badge(), warns], [[2], []]);
+    fresh();
+    x = counterCreature();
+    x.c.t.actor.createEmbeddedDocuments = async () => [];
+    await x.start(); await x.hit(); await x.hit();
+    assert.deepEqual(x.badge(), []);
+    assert.match(warns.join(" "), /couldn't be set to 1 — \+2 circumstance damage on this Strike by hand/);
+    fresh();
+    x = counterCreature();
+    await x.start(); await x.hit(); await x.hit();
+    x.c.t.actor.itemTypes.effect[0].update = async () => null;
+    await x.hit();
+    assert.deepEqual(x.badge(), [1]);
+    assert.match(warns.join(" "), /couldn't be set to 2 — \+4/);
+    fresh();
+    x = counterCreature();
+    await x.start(); await x.hit(); await x.hit(); await x.hit();
+    assert.deepEqual(x.badge(), [2]);
+    await x.start();
+    assert.deepEqual(x.badge(), [], "the next use: the earlier counter gone before its first Strike");
+    await x.hit();
+    assert.deepEqual(x.badge(), []);
+});
+
+test("Blade Barrage (five Strikes): kept through the fifth Strike's damage — only that weapon's damage by that creature releases it; a last miss or another attack releases it; a GM's own Effect left alone", async () => {
+    for (const mode of ["matching", "unrelated", "otherWeapon", "miss", "interrupt", "next"]) {
+        fresh();
+        const x = counterCreature();
+        await x.start();
+        for (let i = 0; i < 4; i++) await x.hit();
+        if (mode === "interrupt") { await attack(x.c.t, x.a, x.c.weapon("Bow", true), "success"); assert.deepEqual(x.badge(), [], mode); continue; }
+        await attack(x.c.t, x.a, x.w, mode === "miss" ? "failure" : "success");
+        if (mode === "miss") { assert.deepEqual(x.badge(), [], mode); continue; }
+        assert.deepEqual(x.badge(), [4], mode);
+        if (mode === "next") { await attack(x.c.t, x.a, x.w, "success"); assert.deepEqual(x.badge(), [], mode); continue; }
+        if (mode === "unrelated") await live.counterAfterDamage({ actor: x.a.actor, flags: { pf2e: { context: { type: "damage-roll" } } } });
+        else await live.counterAfterDamage(damageRoll(x.c, mode === "matching" ? x.w : { uuid: "Item.other" }, x.a));
+        assert.deepEqual(x.badge(), mode === "matching" ? [] : [4], mode);
+    }
+    fresh();
+    const x = counterCreature();
+    x.c.t.actor.itemTypes.effect.push({ name: "Effect: Blade Barrage", type: "effect", _stats: { compendiumSource: FIX._effect.uuid }, system: { badge: { type: "counter", value: 7 } }, flags: {} });
+    await x.start(); await x.hit(); await x.hit();
+    assert.deepEqual(x.badge(), [7]);
+    assert.match(warns.join(" "), /already has an Effect: Blade Barrage the module didn't place — it's left as it is; its counter should be 1/);
 });

@@ -206,6 +206,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
         cardForSkillAction(message).catch((error) => console.error(`${MODULE_ID} | skill action card`, error));
         spendOffGuard(message).catch((error) => console.error(`${MODULE_ID} | spending off-guard`, error));
         toggleAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | putting a toggle back`, error));
+        counterAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | a series' counter`, error));
         seriesAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | a series' damage`, error));
     });
     // A monster at 0 HP: the abilities that act as it dies (Death Throes, Explosive Death).
@@ -1002,10 +1003,15 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         await retirePending(item.actor.uuid);
         // (Recheck 104: an earlier use's toggle still waiting for its damage — put back now; its late damage then lacks the bonus, said so.)
         await releaseArmed(item.actor.uuid, null, sourceToken);
-        const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike) : null;
+        const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike, plan.series?.count ?? 1) : null;
         const at = Date.now();
         await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
         if (plan.series && (plan.series.count > 2 || plan.series.maneuvers)) await seriesEndNote(item, sourceToken, at);
+        // (Recheck B2: an earlier use's counter, still waiting for its last damage, gone before this use's first Strike; and any other module
+        // counter from an earlier use.)
+        const earlier = seriesCounters.get(item.actor.uuid);
+        if (earlier && earlier.pending !== pendingActivities.get(item.actor.uuid)) await releaseCounter(item.actor, earlier.pending);
+        if (plan.series?.hitCounter && pendingActivities.get(item.actor.uuid)?.at === at) await raiseHitCounter(item.actor, pendingActivities.get(item.actor.uuid), 0, item.name);
     }
     // (Saves audit, Strike: an adventure creature's Strike activity no reader takes — its Strike from the sheet as usual, PF2e's own roll; the
     // printed words to the GMs, and the Strike's degree when it lands.)
@@ -1381,7 +1387,7 @@ async function setFlagRead(item, value, id = undefined) {
         return value ? flagOf(item)?.id === value.id && flagOf(item)?.option === value.option : !flagOf(item) || (id !== undefined && (flagOf(item)?.id ?? null) !== id);
     });
 }
-async function armToggle(item, { domain, option }, sourceToken, strikeName) {
+async function armToggle(item, { domain, option }, sourceToken, strikeName, strikes = 1) {
     const actor = item.actor;
     if (!actor?.toggleRollOption || toggleOn(actor, domain, option)) return null;
     const record = { actor, item, domain, option, itemId: item.id, token: uuidOf(sourceToken), turn: turnKey(sourceToken) };
@@ -1398,7 +1404,7 @@ async function armToggle(item, { domain, option }, sourceToken, strikeName) {
     record.timer = setTimeout(() => restoreToggle(actor.uuid, record).catch(() => null), ACTIVITY_WAIT);
     record.timer?.unref?.();
     armedToggles.set(actor.uuid, record);
-    await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: its damage bonus is on for this ${htmlEscape(strikeName ?? "")} Strike. It goes back off after that Strike's damage, a miss, or the end of this turn — or switch it off on the sheet to cancel.`.replace(/ {2,}/g, " ")]).catch(() => null);
+    await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: its damage bonus is on for ${strikes > 1 ? `its ${strikes} Strikes. It goes back off after the last Strike's damage, a miss with the last, another attack between them,` : `this ${htmlEscape(strikeName ?? "")} Strike. It goes back off after that Strike's damage, a miss,`} or the end of this turn — or switch it off on the sheet to cancel.`.replace(/ {2,}/g, " ")]).catch(() => null);
     return record;
 }
 // (The GM switched it off on the sheet: the activity is cancelled, nothing left to put back.)
@@ -1444,6 +1450,7 @@ async function retirePending(actorUuid) {
     if (!old) return;
     pendingActivities.delete(actorUuid);
     if (old.toggle) await restoreToggle(actorUuid, old.toggle);
+    await releaseCounter(old.actor ?? old.item?.actor ?? null, old);
 }
 async function setPending(actorUuid, entry) {
     if (pendingActivities.get(actorUuid) !== entry) await retirePending(actorUuid);
@@ -1501,6 +1508,12 @@ export async function togglesAtTurn(combat = null, ended = false) {
         if (!watch.turn || (combat && !watch.turn.startsWith(`${combat.id}:`))) continue;
         if (!ended && sameTurn(watch.turn, watch.pending.token)) continue;
         retireWatch(watch);
+    }
+    // (Recheck B2: Visceral Reap's bleed still unknown at the end of its turn — asked.)
+    for (const [actorUuid, watch] of [...sweepWatches]) {
+        if (!watch.turn || (combat && !watch.turn.startsWith(`${combat.id}:`))) continue;
+        if (!ended && sameTurn(watch.turn, watch.pending.token)) continue;
+        await closeSweep(actorUuid);
     }
     for (const [actorUuid, record] of [...armedToggles]) {
         if (!combat || !record.turn?.startsWith(`${combat.id}:`)) continue;
@@ -1579,11 +1592,24 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
     const rider = (plan) => ({ plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: strike?.name ?? "its Strike", cost: "activity" } });
     if (last) {
         pendingActivities.delete(actor.uuid);
-        if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle);
+        // (Recheck B2, Blade Barrage's forceful: on through the last Strike's damage when it hits — put back after that damage roll, as a single
+        // Strike's; a last miss puts it back now.)
+        if (pending.toggle) {
+            if (hit && armedToggles.get(actor.uuid) === pending.toggle) pending.toggle.hit = { strike: strike?.uuid ?? null, token: uuidOf(message.token), target: context.target?.token ?? null };
+            else await restoreToggle(actor.uuid, pending.toggle);
+        }
     }
     // (Follow-up audit B2, Blade Barrage: its linked Effect's counter at the hits before this Strike — the bonus for each successful Strike, on
     // the Strikes after it.)
-    if (series.hitCounter) await raiseHitCounter(actor, series.hitCounter, tries.slice(0, -1).filter((each) => each.hit).length, name);
+    if (series.hitCounter) {
+        await raiseHitCounter(actor, pending, tries.slice(0, -1).filter((each) => each.hit).length, name);
+        // (Recheck B2: kept through the last Strike's damage on a hit; a last miss releases it now.)
+        if (last) {
+            const counter = seriesCounters.get(actor.uuid);
+            if (hit && counter?.pending === pending) counter.release = { strike: strike?.uuid ?? null, token: uuidOf(message.token), target: context.target?.token ?? null };
+            else await releaseCounter(actor, pending);
+        }
+    }
     if (series.sweep) await sweepStrike(message, pending, { actor, sourceToken, strike, entry });
     const save = series.perHit?.[context.outcome];
     if (save && entry.hit && (await sameCreature(entry))) await postCard(rider(save));
@@ -1669,6 +1695,8 @@ export async function seriesAfterDamage(message) {
         struck.open = false;
         await seriesDamaged(watch);
     }
+    // (Recheck B2: Visceral Reap's first creature damaged — after the series watches, which run as before.)
+    if (sweepWatches.size) await sweepAfterDamage(origin, speaker, applied, lost);
 }
 // (Every Strike's damage known: all dealt, the card; any not, nothing. A window closed with nothing known: the GM's one question, once.)
 async function seriesDamaged(watch) {
@@ -1731,8 +1759,12 @@ async function finishSeries(pending, actor, sourceToken) {
     await tellMissed(pending, actor, sourceToken, missed);
 }
 // (Follow-up audit B2, Visceral Reap: its one attack roll against the AC of each other foe targeted when it was used, in its reach — each hit
-// told to the GM to apply the same damage roll to; the first creature hit gets the persistent bleed card.)
+// told to the GM to apply the same damage roll to. Recheck B2: the Strike's own creature must pass the same foe, scene, level and reach checks;
+// the bleed card waits for the damage — the first eligible creature PF2e's damage-taken message shows losing Hit Points gets it; a creature
+// shown losing nothing is skipped; anything unclear, or no damage shown by its next attack or turn's end, is the GM's choice, or none.)
+const sweepWatches = new Map();
 async function sweepStrike(message, pending, { actor, sourceToken, strike, entry }) {
+    await closeSweep(actor.uuid);
     const { sweep } = pending.plan.series;
     const name = pending.item.name;
     const roll = message.rolls?.[0];
@@ -1741,18 +1773,33 @@ async function sweepStrike(message, pending, { actor, sourceToken, strike, entry
     const from = sourceToken?.document ?? sourceToken;
     const grid = from?.parent ? gridOf(from.parent) : null;
     const reach = Math.max(5, ...((strike?.system?.traits?.value ?? []).map((trait) => Number(/^reach-(\d+)$/.exec(trait)?.[1])).filter(Number.isFinite)));
+    const refusal = (token) => {
+        const to = token?.document ?? token;
+        const label = htmlEscape(token?.name ?? to?.name ?? "a creature");
+        if (!enemyOf({ actor, document: from }, token)) return `${label} isn't a foe of it — not one of them.`;
+        if (!grid || to?.parent !== from.parent || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > reach) return `${label} isn't within its reach (${reach} feet) — not one of them.`;
+        return null;
+    };
     const seen = new Set([entry.victim, entry.actor].filter(Boolean));
     const lines = [];
-    const hits = entry.hit ? [entry] : [];
+    const hits = [];
+    const primary = entry.targetToken ?? entry.target;
+    if (entry.hit && primary) {
+        const refused = refusal(primary);
+        if (refused) lines.push(refused);
+        else hits.push(entry);
+    }
+    let others = 0;
     for (const token of pending.useTargets ?? []) {
         const to = token?.document ?? token;
         const other = token?.actor ?? to?.actor;
         if (!other || seen.has(to?.uuid) || seen.has(other.uuid)) continue;
         seen.add(to?.uuid);
-        if (lines.length >= sweep.foes - 1) break;
+        if (others >= sweep.foes - 1) break;
+        others++;
         const label = htmlEscape(token.name ?? to.name ?? "a creature");
-        if (!enemyOf({ actor, document: from }, token)) { lines.push(`${label} isn't a foe of it — not one of them.`); continue; }
-        if (!grid || to.parent !== from.parent || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > reach) { lines.push(`${label} isn't within its reach (${reach} feet) — not one of them.`); continue; }
+        const refused = refusal(token);
+        if (refused) { lines.push(refused); continue; }
         const ac = Number(other.system?.attributes?.ac?.value);
         if (!Number.isFinite(total) || !Number.isFinite(ac)) { lines.push(`${label}: compare its attack roll to its AC by hand.`); continue; }
         const degree = degreeFrom(total, Number.isFinite(natural) ? natural : null, ac);
@@ -1760,25 +1807,113 @@ async function sweepStrike(message, pending, { actor, sourceToken, strike, entry
         lines.push(`${label}: ${total} against AC ${ac} — ${degree === "criticalSuccess" ? "a critical hit: apply the same damage roll to it, doubled" : hit ? "a hit: apply the same damage roll to it" : degree === "criticalFailure" ? "a critical miss" : "a miss"}.`);
         if (hit) hits.push({ target: token, victim: to.uuid, actor: other.uuid, name: token.name ?? to.name });
     }
-    if (!lines.length) lines.push(`no other foe targeted when it was used — compare its attack roll to ${sweep.foes > 2 ? "the others'" : "another foe's"} AC by hand.`);
+    if (!others) lines.push(`no other foe targeted when it was used — compare its attack roll to ${sweep.foes > 2 ? "the others'" : "another foe's"} AC by hand.`);
+    if (hits.length) lines.push(`Its ${htmlEscape(pending.item.name)} bleed goes to the first of them its damage reaches — read from PF2e's damage messages; if that can't be told, you'll be asked.`);
     await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(name)}</strong>, its one attack roll: ${lines.join(" ")}`]).catch(() => null);
-    const first = hits[0];
-    if (first && (await sameCreature(first))) await postCard({ plan: sweep.firstDamaged, item: pending.item, sourceActor: actor, sourceToken, tokens: [first.target], rider: { strikeName: strike?.name ?? "its Strike", cost: "activity" } });
+    if (!hits.length) return;
+    sweepWatches.set(actor.uuid, { pending, actor, sourceToken, strike: entry.strike, strikeName: strike?.name ?? "its Strike", hits: hits.map((each) => ({ ...each, zero: false })), done: false, turn: pending.turn ?? null, at: pending.at });
 }
-async function raiseHitCounter(actor, uuid, count, name) {
-    if (!count) return;
-    try {
-        const own = (actor.itemTypes?.effect ?? actor.items?.filter?.((each) => each.type === "effect") ?? []).find((each) => (each._stats?.compendiumSource ?? each.sourceId ?? each.flags?.core?.sourceId) === uuid);
-        if (own) { if (Number(own.system?.badge?.value) !== count) await own.update({ "system.badge.value": count }); return; }
-        const effect = await Promise.resolve(fromUuid(uuid)).catch(() => null);
-        if (!effect) throw new Error("its Effect wasn't found");
-        const data = effect.toObject();
-        data.system = { ...data.system, badge: { ...(data.system?.badge ?? { type: "counter" }), value: count } };
-        data._stats = { ...(data._stats ?? {}), compendiumSource: uuid };
-        await actor.createEmbeddedDocuments("Item", [data]);
-    } catch (error) {
-        console.warn(`${MODULE_ID} | ${name}: its Effect`, error);
-        ui.notifications?.warn?.(`${name}: its Effect couldn't be raised — +${2 * count} circumstance damage on this Strike by hand.`);
+async function sweepAfterDamage(origin, speaker, applied, lost) {
+    for (const watch of [...sweepWatches.values()]) {
+        if (watch.done || watch.strike !== origin) continue;
+        const candidates = watch.hits.filter((each) => !each.zero);
+        if (!speaker) {
+            if (applied && candidates.some((each) => each.actor === applied.uuid)) await askSweep(watch);
+            continue;
+        }
+        const struck = candidates.find((each) => each.victim === speaker && (!applied || applied.uuid === each.actor));
+        if (!struck) continue;
+        if (!lost) { struck.zero = true; if (watch.hits.every((each) => each.zero)) { watch.done = true; sweepWatches.delete(watch.actor.uuid); } continue; }
+        watch.done = true;
+        sweepWatches.delete(watch.actor.uuid);
+        await postSweep(watch, struck);
+    }
+}
+// (Its next attack, the end of its turn, or the GM's End: what's still unknown is asked, once.)
+async function closeSweep(actorUuid) {
+    const watch = sweepWatches.get(actorUuid);
+    if (!watch || watch.done) return;
+    await askSweep(watch);
+}
+async function askSweep(watch) {
+    if (watch.done) return;
+    watch.done = true;
+    sweepWatches.delete(watch.actor.uuid);
+    const name = htmlEscape(watch.pending.item.name);
+    for (const each of watch.hits.filter((entry) => !entry.zero)) {
+        if (await gmConfirms(watch.pending.item.name, `Was ${htmlEscape(each.name ?? "this creature")} the first creature ${name} damaged (Hit Points or temporary Hit Points lost after resistances)? Answer no for each until the first one; no to all, and none takes its bleed.`)) return postSweep(watch, each);
+    }
+}
+async function postSweep(watch, struck) {
+    if (!(await sameCreature(struck))) return;
+    await postCard({ plan: watch.pending.plan.series.sweep.firstDamaged, item: watch.pending.item, sourceActor: watch.actor, sourceToken: watch.sourceToken, tokens: [struck.target], rider: { strikeName: watch.strikeName, cost: "activity" } });
+}
+// (Follow-up audit B2, Blade Barrage's Effect, the hits before each Strike on its counter. Recheck B2: one writer per creature; the module's own
+// Effect for this use only (its flag), an earlier use's removed, a GM's own left alone; each write read back, a failure told with the bonus to add
+// by hand; removed after the last Strike's damage, a last miss, another attack, End or the turn's end.)
+const seriesCounters = new Map();
+const counterSource = (effect) => effect?._stats?.compendiumSource ?? effect?.sourceId ?? effect?.flags?.core?.sourceId ?? null;
+const effectsOf = (actor) => [...(actor.itemTypes?.effect ?? actor.items?.filter?.((each) => each.type === "effect") ?? [])];
+function raiseHitCounter(actor, pending, count, name) {
+    const uuid = pending.plan.series.hitCounter;
+    const byHand = `${name}: its Effect couldn't be set to ${count} — +${2 * count} circumstance damage on this Strike by hand.`;
+    return serially(`aar-counter:${actor.uuid}`, async () => {
+        try {
+            for (const stale of effectsOf(actor).filter((each) => counterSource(each) === uuid && each.flags?.[MODULE_ID]?.hitCounter && each.flags[MODULE_ID].hitCounter.at !== pending.at)) await (async () => stale.delete())().catch(() => null);
+            if (effectsOf(actor).some((each) => counterSource(each) === uuid && !each.flags?.[MODULE_ID]?.hitCounter)) {
+                if (count) ui.notifications?.warn?.(`${name}: ${actor.name} already has an Effect: Blade Barrage the module didn't place — it's left as it is; its counter should be ${count} for this Strike (+${2 * count} damage).`);
+                return;
+            }
+            seriesCounters.set(actor.uuid, seriesCounters.get(actor.uuid)?.pending === pending ? seriesCounters.get(actor.uuid) : { pending, release: null });
+            if (!count) return;
+            const read = () => effectsOf(actor).find((each) => counterSource(each) === uuid && each.flags?.[MODULE_ID]?.hitCounter?.at === pending.at);
+            const own = read();
+            if (own) {
+                if (Number(own.system?.badge?.value) !== count) await (async () => own.update({ "system.badge.value": count }))().catch(() => null);
+                if (Number(read()?.system?.badge?.value) !== count) ui.notifications?.warn?.(byHand);
+                return;
+            }
+            const effect = await Promise.resolve(fromUuid(uuid)).catch(() => null);
+            if (!effect) throw new Error("its Effect wasn't found");
+            const data = effect.toObject();
+            data.system = { ...data.system, badge: { ...(data.system?.badge ?? { type: "counter" }), value: count } };
+            data._stats = { ...(data._stats ?? {}), compendiumSource: uuid };
+            data.flags = { ...(data.flags ?? {}), [MODULE_ID]: { ...(data.flags?.[MODULE_ID] ?? {}), hitCounter: { at: pending.at } } };
+            await (async () => actor.createEmbeddedDocuments("Item", [data]))().catch(() => null);
+            if (Number(read()?.system?.badge?.value) !== count) ui.notifications?.warn?.(byHand);
+        } catch (error) {
+            console.warn(`${MODULE_ID} | ${name}: its Effect`, error);
+            ui.notifications?.warn?.(byHand);
+        }
+    });
+}
+function releaseCounter(actor, pending) {
+    if (!actor || !pending?.plan?.series?.hitCounter) return Promise.resolve();
+    const uuid = pending.plan.series.hitCounter;
+    return serially(`aar-counter:${actor.uuid}`, async () => {
+        if (seriesCounters.get(actor.uuid)?.pending === pending) seriesCounters.delete(actor.uuid);
+        for (const own of effectsOf(actor).filter((each) => counterSource(each) === uuid && each.flags?.[MODULE_ID]?.hitCounter?.at === pending.at)) {
+            await (async () => own.delete())().catch(() => null);
+            if (effectsOf(actor).some((each) => each === own || (own.id && each.id === own.id))) ui.notifications?.warn?.(`${pending.item.name}: its Effect couldn't be removed from ${actor.name} — remove it from the sheet.`);
+        }
+    });
+}
+// (The last Strike's damage roll releases the counter. Recheck B2 interim: only on positive evidence — the roll is that creature's (its weapon's
+// actor, the message's actor or speaker) and from that Strike's weapon; its token and target, when both sides have them, must match too.)
+export async function counterAfterDamage(message) {
+    if (message.flags?.pf2e?.context?.type !== "damage-roll") return;
+    const origin = message.flags?.pf2e?.origin?.uuid ?? null;
+    if (!origin) return;
+    const token = uuidOf(message.token) ?? (message.speaker?.token && message.speaker?.scene ? `Scene.${message.speaker.scene}.Token.${message.speaker.token}` : null);
+    const target = message.flags.pf2e.context.target?.token ?? null;
+    const actors = new Set([fromUuidSync?.(origin)?.actor?.uuid, message.actor?.uuid, message.speaker?.actor ? game.actors?.get?.(message.speaker.actor)?.uuid : null].filter(Boolean));
+    for (const [actorUuid, entry] of [...seriesCounters]) {
+        const release = entry.release;
+        if (!release?.strike || release.strike !== origin) continue;
+        if (actors.size && !actors.has(actorUuid)) continue;
+        if (release.token && token && token !== release.token) continue;
+        if (release.target && target && target !== release.target) continue;
+        await releaseCounter(entry.pending.actor ?? entry.pending.item?.actor ?? (await Promise.resolve(fromUuid(actorUuid)).catch(() => null)), entry.pending);
     }
 }
 function victimGroups(pending) {
@@ -2050,6 +2185,10 @@ export async function cardsForRiders(message) {
     // (Recheck 104: another attack by it after the activity's hit, its damage still unrolled — the bonus back off before that Strike's damage.)
     const waiting = armedToggles.get(actor.uuid);
     if (waiting?.hit && !pendingActivities.get(actor.uuid)?.toggle) await restoreToggle(actor.uuid, waiting);
+    // (Recheck B2: a finished series' counter, its last damage still unrolled, released before this attack; Visceral Reap's unknown asked.)
+    const counted = seriesCounters.get(actor.uuid);
+    if (counted?.release && !pendingActivities.get(actor.uuid)?.plan?.series) await releaseCounter(actor, counted.pending);
+    if (!pendingActivities.get(actor.uuid)?.plan?.series) closeSweep(actor.uuid).catch(() => null);
     // (Recheck 105: a finished series' damage windows close at the creature's next attack.)
     if (!pendingActivities.get(actor.uuid)?.plan?.series) seriesAfterAttack(actor);
     // (The activity's Strike, hit or miss, uses it up.)
@@ -2073,7 +2212,8 @@ export async function cardsForRiders(message) {
         // (Recheck 105: a series takes weapon or natural Strikes only, never a spell's attack roll; a Strike with another weapon ends it.)
         const seriesStrikeRoll = pending.plan.series && !spellRoll && ["weapon", "melee"].includes(strike?.type) && strikeMatches(pending.plan, strike);
         // (Recheck 106: any other attack between — a spell's too — ends it.)
-        if (pending.plan.series && !seriesStrikeRoll) { pendingActivities.delete(actor.uuid); seriesAfterAttack(actor); if (pending.plan.series.perVictim) await finishSeries(pending, actor, message.token ?? pending.token ?? null); }
+        // (Recheck B2: its toggle back and its counter released at once.)
+        if (pending.plan.series && !seriesStrikeRoll) { pendingActivities.delete(actor.uuid); if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle); await releaseCounter(actor, pending); seriesAfterAttack(actor); if (pending.plan.series.perVictim) await finishSeries(pending, actor, message.token ?? pending.token ?? null); }
         if (seriesStrikeRoll && !spellAttack) await seriesStrike(message, pending, { actor, strike: used, target, targetToken, context, hit });
         else if (pending.plan.series) { /* not one of its Strikes */ }
         else if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {
