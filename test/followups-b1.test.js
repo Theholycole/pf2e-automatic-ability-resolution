@@ -248,10 +248,37 @@ test("an earlier flurry's open question asked at a new flurry's first Strike, as
     await attack(c.t, b, claw, "success");
     await live.playAbility(c.item, c.plan, c.t, []);
     await attack(c.t, a, claw, "failure");
+    // (Recheck 118: that earlier question runs alongside, not before, the new Strike.)
+    for (let i = 0; i < 5; i++) await tick();
     assert.equal(asked.length, 1);
     assert.deepEqual(cards().map((card) => card.targets[0].name), ["PrevB"]);
 });
 
 test("Flooding Thrust's note: Tentacle Stab once per round, no Grab", () => {
     assert.match(creature("Flooding Thrust").plan.notes[1], /^Its Tentacle Stab \(once per round\): two tentacle Strikes at the one creature, dealing piercing damage instead of bludgeoning, and it can't Grab with them;/);
+});
+
+// (Recheck 118) A new flurry's Strike recorded without waiting on the GM's answer about an earlier one: C's damage (or resistance) arriving
+// while B's question is open decides C by itself — no question about C.
+test("a new flurry's hit isn't held up by the earlier flurry's open question", async () => {
+    for (const [mode, expected] of [["damaged", ["C-damaged"]], ["resisted", []]]) {
+        fresh();
+        const answer = askLater();
+        const c = flurry("Frozen Flurry");
+        const [a, b, d] = foes(`A-${mode}`, `B-${mode}`, `C-${mode}`);
+        const claw = c.weapon("Claw");
+        await live.playAbility(c.item, c.plan, c.t, []);
+        await attack(c.t, a, claw, "failure");
+        await attack(c.t, b, claw, "success");
+        await live.playAbility(c.item, c.plan, c.t, []);
+        const first = attack(c.t, d, claw, "success");
+        await tick();
+        await taken(d, claw, mode === "resisted" ? 0 : 5);
+        answer(false);
+        await first;
+        await attack(c.t, a, claw, "failure");
+        assert.equal(asked.length, 1, `${mode}: only B asked`);
+        assert.deepEqual(cards().map((card) => card.targets[0].name), expected, mode);
+    }
+    askAuto();
 });

@@ -1554,7 +1554,8 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
     if (watching?.pending === pending) await seriesDamaged(watching);
     // (Recheck 117: an earlier use's damage windows close at this series' first attack too, as at any other attack — its question asked, its
     // watch kept until it's resolved.)
-    else if (watching) { for (const each of watching.pending.tries ?? []) each.open = false; await seriesDamaged(watching); }
+    // (Recheck 118: not waited on — this Strike is recorded now, whatever the GM answers about the earlier one.)
+    else if (watching) { for (const each of watching.pending.tries ?? []) each.open = false; seriesDamaged(watching).catch((error) => console.warn(`${MODULE_ID} | an earlier series' damage`, error)); }
     const victim = uuidOf(targetToken ?? target);
     const victimActor = target?.actor?.uuid ?? null;
     if (series.target === "same" && tries.length && (victim !== tries[0].victim || victimActor !== tries[0].actor)) { ui.notifications?.warn?.(`${name}: its Strikes are all against ${tries[0].name} — this Strike at ${target?.name ?? "no target"} isn't one of them.`); return; }
@@ -1600,6 +1601,8 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
 const watchValid = (watch) => !watch.retired && Date.now() - (watch.pending.at ?? watch.at) <= ACTIVITY_WAIT && sameTurn(watch.turn, watch.pending.token);
 function retireWatch(watch) {
     watch.retired = true;
+    // (Recheck 118: a retired watch isn't reached by retirement any more.)
+    askingWatches.delete(watch);
     if (seriesWatch.get(watch.actor.uuid) === watch) seriesWatch.delete(watch.actor.uuid);
 }
 // (Recheck 109: a use from outside any encounter, retired for good once its creature is in a started one — this one — open GM questions too;
@@ -1732,10 +1735,11 @@ function victimGroups(pending) {
     return [...groups.values()].filter((group) => group.some((each) => each.hit) && (!rule.sameTarget || (group.length >= 2 && group.length === all.length)));
 }
 // (True when its card was posted or nothing was due — the creature gone from its token, the use expired; false when the card couldn't be made.)
-async function postVictim(pending, actor, sourceToken, group) {
+async function postVictim(pending, actor, sourceToken, group, watch = null) {
     const entry = group.find((each) => each.hit);
     if (!entry || !(await sameCreature(entry))) return true;
-    if (!seriesValid(pending)) return true;
+    // (Recheck 118: its watch as it is after the lookup — retired meanwhile (an encounter started), nothing.)
+    if (!seriesValid(pending) || (watch && (watch.retired || !watchValid(watch)))) return true;
     try {
         const made = await postCard({ plan: pending.plan.series.perVictim.plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: group.length > 1 ? "its Strikes" : "its Strike", cost: "activity" } });
         return Boolean(made);
@@ -1766,7 +1770,7 @@ async function victimsDamaged(watch) {
         const hits = group.filter((each) => each.hit);
         if (hits.some((each) => each.dealt === true)) {
             asking.add(key);
-            try { if (!(await postVictim(pending, watch.actor, watch.sourceToken, group))) missed.push(group); } finally { asking.delete(key); finished.add(key); }
+            try { if (!(await postVictim(pending, watch.actor, watch.sourceToken, group, watch))) missed.push(group); } finally { asking.delete(key); finished.add(key); }
             continue;
         }
         if (hits.every((each) => each.dealt === false)) { finished.add(key); continue; }
@@ -1775,7 +1779,7 @@ async function victimsDamaged(watch) {
         askingWatches.add(watch);
         try {
             const yes = await gmConfirms(pending.item.name, `Did ${htmlEscape((watch.sourceToken?.document ?? watch.sourceToken)?.name ?? watch.actor.name)}'s ${hits.length > 1 ? "Strikes" : "Strike"} at ${htmlEscape(group[0].name ?? "a creature")} deal damage after resistances (Hit Points or temporary Hit Points lost)?`);
-            if (yes && watchValid(watch) && !(await postVictim(pending, watch.actor, watch.sourceToken, group))) missed.push(group);
+            if (yes && watchValid(watch) && !(await postVictim(pending, watch.actor, watch.sourceToken, group, watch))) missed.push(group);
         } finally {
             asking.delete(key);
             finished.add(key);
