@@ -857,6 +857,8 @@ async function ownStrike(message, context, scene, combat, token) {
     for (const { item, plan } of mine.reactions) {
         const trigger = plan.trigger;
         if (!trigger?.reaction || trigger.event !== "own-strike" || !trigger.on?.includes(context.outcome)) continue;
+        // (Follow-up audit, Voltaic Surge: "Frequency once per minute" — PF2e's frequency; none left, no offer.)
+        if (Number(item.system?.frequency?.value) <= 0) continue;
         const conditions = [...(target.actor.conditions ?? [])].map((condition) => condition.slug);
         if (!ownStrikeSetsOff(trigger, { outcome: context.outcome, strikeName: strike.name, options: context.options ?? [], conditions, ownTurn: combat?.combatant ? combat.combatant.tokenId === mine.token.id : null }) || !fitsSize(target.actor.size, trigger.maxSize)) continue;
         return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target, trigger: `took ${degreeWords(context.outcome)} from ${strike.name}`, free: !!trigger.free });
@@ -1861,6 +1863,11 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         // (Recheck 63: no card posted — nothing spent, the offer open to try again.)
         const posted = applications.length ? await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens }) : await postCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
         if (!posted) throw new Error(`${state.ability.name}: its card couldn't be posted; the reaction isn't spent.`);
+        // (Follow-up audit, Voltaic Surge: an own-Strike reaction with PF2e's frequency — a use of it spent once its card is posted.)
+        if (plan?.trigger?.event === "own-strike") {
+            const left = Number(item?.system?.frequency?.value);
+            if (item && Number.isFinite(left)) await item.update({ "system.frequency.value": Math.max(0, left - 1) });
+        }
         result = applications.length ? `${state.ability.name}: its effect card is posted${ownEffect || tokens.length ? "; Apply gives the effect" : "; target the creatures it affects, then Use my targets"}.` : tokens.length ? `${state.ability.name}: its card is posted.` : `${state.ability.name}: its card is posted; target the creatures it affects, then Use my targets.`;
         // (A free action doesn't use the reaction.)
         if (state.free) return settle(message, state, "used", result);

@@ -104,3 +104,24 @@ test("Distraction with no token: refused, nothing posted; from its token with no
         assert.deepEqual(posted.at(-1).flags[ID].card.targets.map((t) => t.name), ["Human", "Wolf", "Drake", "Were"]);
     } finally { scene.tokens.splice(scene.tokens.indexOf(far), 1); }
 });
+
+test("Distraction: everyone leaves, Refresh area saves it empty — Apply writes nothing; back in, a fresh row with no old roll", async () => {
+    for (const t of [human, wolf, drake, were]) t.actor.written.length = 0;
+    const away = [wolf, drake, were];
+    for (const t of away) t.x = 1200;
+    try {
+        await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, []);
+        const card = posted.at(-1);
+        for (const target of card.flags[ID].card.targets) Object.assign(target, { degree: "failure", total: 5, natural: 5 });
+        human.x = 1200;
+        await live.asGM(card, "targets", null, {});
+        assert.deepEqual(card.flags[ID].card.targets, []);
+        human.x = 0;
+        await live.asGM(card, "targets", null, {});
+        assert.deepEqual(card.flags[ID].card.targets.map((t) => [t.name, t.degree ?? null]), [["Human", null]]);
+        human.x = 1200;
+        await live.asGM(card, "targets", null, {});
+        await assert.rejects(live.asGM(card, "apply"), /nobody is in its area now; nothing was applied/);
+        assert.deepEqual([human.actor.written, card.flags[ID].card.status], [[], "open"]);
+    } finally { for (const t of [...away, human]) t.x = 0; }
+});

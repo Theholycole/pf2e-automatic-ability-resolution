@@ -2140,8 +2140,8 @@ async function press(message, action, targetId, data = {}) {
         if (state.status !== "open") throw new Error("this card was already applied; its targets can't change.");
         const presser = (data.fromUser ? game.users.get(data.fromUser) : null) ?? game.user;
         // (Recheck 8: a fixed area's card refreshes from its source — the GM's targets don't replace who's in it.)
-        const fromSource = state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? await fromUuid(state.source.tokenUuid ?? "").catch(() => null) : null;
-        if ((state.plan?.targeting?.around || state.plan?.targeting?.inSpace) && !fromSource) throw new Error(`${state.source.name} isn't on the scene any more, so its area can't be refreshed.`);
+        const fromSource = ownArea(state.plan) ? await fromUuid(state.source.tokenUuid ?? "").catch(() => null) : null;
+        if (ownArea(state.plan) && !fromSource) throw new Error(`${state.source.name} isn't on the scene any more, so its area can't be refreshed.`);
         // (Recheck 9, Umbral Veil: the creature its Strike hit, and no other.)
         if (state.plan?.lockTargets) throw new Error(`${state.ability.name}: this card's creatures are fixed.`);
         if (state.plan?.trigger?.nextHit) throw new Error(`${state.ability.name} is on the first creature its Strike hit; its target can't change.`);
@@ -2171,7 +2171,8 @@ async function press(message, action, targetId, data = {}) {
         }
         if (state.plan?.exceptTrait) tokens = tokens.filter((token) => !(token?.actor?.system?.traits?.value ?? []).includes(state.plan.exceptTrait));
         if (state.plan?.immuneSense) tokens = tokens.filter((token) => !sensesOf(token?.actor).includes(state.plan.immuneSense));
-        if (!tokens.length) throw new Error(refreshed ? "nobody is in its area now." : Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
+        // (Recheck 90: a measured area that's empty now is saved empty — no rows, no stale rolls or owners' controls; Refresh area brings them back.)
+        if (!tokens.length && !(ownArea(state.plan) && refreshed)) throw new Error(refreshed ? "nobody is in its area now." : Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
         if (state.plan?.targeting?.adjacent) {
             const from = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
             if (!(tokens.length === 1 && from && adjacentTo(from, tokens[0]))) throw new Error(`${state.ability.name} is for exactly one creature adjacent to ${state.source.name}.`);
@@ -2353,6 +2354,7 @@ async function applyCardNow(message) {
     }
     const state = stateOf(message);
     if (!state || state.status !== "open") return null;
+    if (state.kind !== "effect" && !state.targets.length) throw new Error(ownArea(state.plan) ? "nobody is in its area now; nothing was applied. Press Refresh area after creatures move in." : "this card has no targets; nothing was applied.");
     if (state.kind !== "effect" && !allRolled(state)) throw new Error("Not every target has rolled yet.");
     // (Recheck 37: on the creature it holds — still held, not by another, before anything's applied.)
     if (state.plan?.targeting?.held || state.plan?.heldBinding) {

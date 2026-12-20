@@ -44,3 +44,13 @@ test("Searching Gaze: an aura for opponents only (foes), what it learns a note f
     assert.deepEqual([p.trigger.event, p.targeting.foes, p.targeting.area], ["aura", true, { type: "emanation", value: 30 }]);
     assert.match(p.notes.join(" "), /surface thoughts.*underlying motive on a critical failure: the GM tells it/);
 });
+
+test("Voltaic Surge: on a fist critical hit, the electricity whatever the save; a failed Reflex save adds Clumsy 2 for 1 round", () => {
+    const html = (die, dc) => `<p><strong>Trigger</strong> The technic zombie critically hits a creature with a fist Strike</p>\n<hr />\n<p><strong>Effect</strong> The Technic zombie releases a jolt of electricity through its fist, dealing @Damage[${die}[electricity]] damage to the target. Additionally, the target becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} for 1 round (@Check[reflex|dc:${dc}|traits:damaging-effect] negates)</p>\n<p><strong>Frequency</strong> once per minute</p>`;
+    for (const [die, dc] of [["1d8", 15], ["2d6", 18]]) {
+        const p = compileAbility({ type: "action", name: "Voltaic Surge", system: { slug: null, actionType: { value: "reaction" }, actions: { value: null }, traits: { value: ["electricity"] }, frequency: { max: 1, per: "PT1M" }, rules: [], description: { value: html(die, dc) } } }, { actor: { name: "Technic Zombie", items: [] } });
+        assert.deepEqual([p.trigger.event, p.trigger.on, p.trigger.strike, p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.sharedDamage.components[0].formula], ["own-strike", ["criticalSuccess"], "fist", "reflex", dc, `${die}[electricity]`]);
+        for (const degree of ["criticalSuccess", "success", "failure", "criticalFailure"]) assert.equal(p.resolution.outcomes[degree].damage.multiplier, 1);
+        assert.deepEqual(rows(p), { criticalSuccess: [], success: [], failure: [["clumsy", 2, 1, null]], criticalFailure: [["clumsy", 2, 1, null]] });
+    }
+});
