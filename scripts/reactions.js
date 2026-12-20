@@ -204,13 +204,16 @@ async function onMove(token, movement) {
             // (Recheck 43, Snatch Up: "leaves the swarm's space" — from sharing its space to sharing none of it, not a step inside it.)
             if (trigger.within === 0 && trigger.triggers.includes("leave")) {
                 const area = box(monster, grid.size);
-                const overlaps = path.map((at) => { const b = box(token, grid.size, at); return b.x < area.x + area.w && area.x < b.x + b.w && b.y < area.y + area.h && area.y < b.y + b.h; });
+                // (Recheck 44: in height too — a square's height per square of width, from each one's elevation.)
+                const feet = (size) => (size / grid.size) * (grid.gridFeet || 5);
+                const overlaps = path.map((at) => { const b = box(token, grid.size, at); return b.x < area.x + area.w && area.x < b.x + b.w && b.y < area.y + area.h && area.y < b.y + b.h && b.elevation < area.elevation + feet(area.w) && area.elevation < b.elevation + feet(b.w); });
                 return overlaps.some((inside, index) => index > 0 && overlaps[index - 1] && !inside);
             }
             // (Recheck 43, Cloying Pull: "attempts to move away from" it — starting in its reach, each step taking it farther.)
             if (trigger.away) {
                 const distances = path.map((at) => distanceFeet(box(monster, grid.size), box(token, grid.size, at), grid));
-                return distances[0] <= radius && distances.some((feet, index) => index > 0 && feet > distances[index - 1]);
+                // (Recheck 44: any step that starts in its reach and ends farther — 10 → 5 → 10 feet too.)
+                return distances.some((feet, index) => index > 0 && distances[index - 1] <= radius && feet > distances[index - 1]);
             }
             return (trigger.triggers.includes("leave") && leftReach(insides)) || (trigger.triggers.includes("move") && insides.some(Boolean)) || (trigger.triggers.includes("enter") && !insides[0] && insides.some(Boolean));
         });
@@ -556,9 +559,10 @@ async function escapeAnswers(message, context, scene, combat, escaper) {
             }
             // (Recheck 43, Hundred Deadly Feet: a creature this one holds — Grabbed or Restrained, not by another known holder; a hold of unknown
             // source, the GM is asked.)
-            const hold = plan.trigger?.reaction && plan.trigger.event === "escape-failed" ? holdState(monster, escaper) : null;
+            if (!(plan.trigger?.reaction && plan.trigger.event === "escape-failed" && (!plan.trigger.critical || critical))) continue;
+            const hold = holdState(monster, escaper);
             if (hold === "no" || hold === "other") continue;
-            if (plan.trigger?.reaction && plan.trigger.event === "escape-failed" && (!plan.trigger.critical || critical)) return offer({ ...(hold === "unknown" ? { confirm: `Is ${escaper.name} held by ${monster.name}?` } : {}), kind: "card", item, monster, actor, target: escaper, trigger: why, free: !!plan.trigger.free });
+            return offer({ ...(hold === "unknown" ? { confirm: `Is ${escaper.name} held by ${monster.name}?` } : {}), kind: "card", item, monster, actor, target: escaper, trigger: why, free: !!plan.trigger.free });
         }
     }
 }

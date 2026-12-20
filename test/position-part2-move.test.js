@@ -36,3 +36,23 @@ test("Cloying Pull: sideways at the same distance isn't moving away; stepping fa
     assert.equal(await move(alapolo, { x: 100, y: 0 }, { x: 100, y: 100 }), 0);
     assert.equal(await move(alapolo, { x: 100, y: 0 }, { x: 200, y: 0 }), 1);
 });
+
+// (Recheck 44) Snatch Up in height: leaving 30 feet above a ground swarm isn't leaving its space; rising out of it is. Cloying Pull on any outward
+// leg: 10 → 5 → 10 feet.
+test("Snatch Up counts elevation; Cloying Pull checks each leg", async () => {
+    const high = async (from, to) => {
+        posts = [];
+        scene.tokens = [swarm, hero];
+        hooks.moveToken(hero, { origin: { ...from, width: 1, height: 1 }, passed: { waypoints: [{ ...to, width: 1, height: 1, action: "fly" }] } });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return posts.length;
+    };
+    assert.equal(await high({ x: 100, y: 0, elevation: 30 }, { x: 200, y: 0, elevation: 30 }), 0);
+    assert.equal(await high({ x: 0, y: 0, elevation: 0 }, { x: 0, y: 0, elevation: 30 }), 1);
+    alapolo.actor.getReach = () => 5;
+    posts = [];
+    scene.tokens = [alapolo, hero];
+    hooks.moveToken(hero, { origin: { x: 200, y: 0, width: 1, height: 1 }, passed: { waypoints: [{ x: 100, y: 0, width: 1, height: 1, action: "walk" }, { x: 200, y: 0, width: 1, height: 1, action: "walk" }] } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(posts.length, 1);
+});

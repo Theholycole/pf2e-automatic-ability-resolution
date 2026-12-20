@@ -3495,8 +3495,13 @@ Wheels Up".
 
 ## Position family, part 3
 
-- **Transpose**: the Will save on up to two creatures within 50 feet; the swap or move on a failure is the GM's, only when no target succeeded.
-- **Ravenous Winds**: the Fortitude save on one creature per troop segment; the pull (and any fall) the GM's.
+- **Transpose**: the Will save on one or two creatures within 50 feet on its Level (a pair the same size); itself only as one of a pair, with no save for it. "Neither moves." on any success; the swap or move on a failure is the GM's.
+- **Ravenous Winds**: the Fortitude save on one creature per troop segment; the GM confirms each segment's choice and range first, then the card's creatures are fixed. The pull (and any fall) the GM's.
 - **Infernal Detonations**: its fire damage, rolled once, on the creatures on the patch the GM targets.
-- **Ripping Grab**: two ways — ripped free of Pin to the Sky (its piercing damage, Grabbed) or the grab only; Grabbed until the end of its next turn.
+- **Ripping Grab**: one creature — the one its barbed tongue Strike just hit, or one it has Grabbed (a hold of unknown source the GM confirms); Grabbed until the end of its next turn. On an Immobilized creature the GM is asked whether that's Pin to the Sky: yes adds the 4d12 piercing. Used again, its own Grabbed is renewed, not doubled.
 - **Trampling Charge** (Molog) stays the GM's: the damage is Bloodwing's claw, another creature's Strike.
+
+## Variable family
+
+- **Focused Breath Weapon**: one roll, its damage type the GM's pick of five on the card; 2 rounds before it's used again; the next type must differ (a note).
+- **Palm Flurry**: its damage by the actions spent (1d8 per action), on every adjacent creature, allies too.

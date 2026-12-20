@@ -249,3 +249,55 @@ test("Drill Deeper without its hit refused; Rollout Trample's dialog shows its r
     try { await live.playAbility(roll, rollPlan, hoop, [token("Kob2", { size: "sm" })]); } finally { foundry.applications.api.DialogV2.confirm = confirm; }
     assert.match(asked[0], /^<p>Requirement: It is Wheels Up\.<\/p><p>Can it do this now\?<\/p>$/);
 });
+
+// (Recheck 44) Transpose: 1–2 within 50 feet, a pair the same size, itself only in a pair (dropped from the card); Ravenous Winds: the GM confirms the
+// assignments; Ripping Grab: a creature it holds (or just hit), ripped free only on the GM's word.
+test("Transpose limits, Winds confirmation, Ripping Grab's target and Pin", async () => {
+    const { compileAbility: compile } = await import("../src/compiler/index.js");
+    const amal = token("Amal");
+    tokens.set(amal.uuid, amal);
+    const tItem = { type: "action", name: "Transpose", uuid: null, actor: amal.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, rules: [], description: { value: "<p>The amalgamite chooses up to two destabilized creatures it can see within 50 feet and swaps their positions, or moves one such creature to an unoccupied space it can see within range. If the amalgamite chooses two creatures, it can choose itself as a target, but both targets must be the same size. An unwilling creature can attempt a @Check[will|dc:33] save. If either target succeeds at this saving throw, both are unaffected.</p>" } } };
+    const tPlan = compile(tItem, { actor: amal.actor, pack: "hells-destiny-bestiary" });
+    const cards = () => posted.filter((m) => m.flags?.[ID]?.card);
+    posted.length = 0;
+    await live.playAbility(tItem, tPlan, amal, [token("A1"), token("A2"), token("A3")]);
+    assert.match(warns.at(-1), /target 1–2 creatures/);
+    const far = token("Far1");
+    far.x = 1200;
+    await live.playAbility(tItem, tPlan, amal, [far]);
+    assert.match(warns.at(-1), /isn't within 50 feet/);
+    await live.playAbility(tItem, tPlan, amal, [token("Big", { size: "lg" }), token("Small", { size: "sm" })]);
+    assert.match(warns.at(-1), /same size/);
+    await live.playAbility(tItem, tPlan, amal, [amal]);
+    assert.match(warns.at(-1), /only as one of two/);
+    assert.equal(cards().length, 0);
+    await live.playAbility(tItem, tPlan, amal, [amal, token("Pal")]);
+    const swap = cards()[0];
+    assert.deepEqual([swap.flags[ID].card.targets.map((t) => t.name), swap.flags[ID].card.plan.lockTargets], [["Pal"], true]);
+    const frenzy = token("Frenzy");
+    const wItem = { type: "action", name: "Ravenous Winds", uuid: null, actor: frenzy.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: [] }, rules: [], description: { value: "<p>The gale frenzy combines its powers over the wind to draw prey closer. Each segment of the troop selects a different target within 20 feet; a targeted creature must succeed at a @Check[fortitude|dc:28] save or be pulled adjacent to that segment of the troop. If a target was pulled off the ground and cannot fly, it then falls as normal.</p>" } } };
+    const wPlan = compile(wItem, { actor: frenzy.actor, pack: "myth-speaker-bestiary" });
+    posted.length = 0;
+    answer = false;
+    await live.playAbility(wItem, wPlan, frenzy, [token("W1"), token("W2")]);
+    assert.equal(cards().length, 0);
+    answer = true;
+    await live.playAbility(wItem, wPlan, frenzy, [token("W1"), token("W2")]);
+    assert.equal(cards()[0].flags[ID].card.plan.lockTargets, true);
+    const wyvern = token("Wyvern");
+    tokens.set(wyvern.uuid, wyvern);
+    const rItem = { type: "action", name: "Ripping Grab", uuid: null, actor: wyvern.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, rules: [], description: { value: "<p><strong>Requirements</strong> The wyvern's last action was a success with a barbed tongue Strike, or it has a creature @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed} using this action.</p>\n<hr />\n<p><strong>Effect</strong> If the target was @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized} by Pin to the Sky, the wyvern first painfully rips it free of the effect, dealing @Damage[4d12[piercing]] damage. Regardless of whether or not the target was previously immobilized, the wyvern Grabs the target until the end of the monster's next turn. The wyvern can't use its tongue to Strike creatures until the Grab ends. Using Ripping Grab extends the duration of the monster's Grab until the end of its next turn for all creatures grabbed by it. A grabbed creature can use the @UUID[Compendium.pf2e.actionspf2e.Item.SkZAQRkLLkmBQNB9]{Escape} action to get out of the grab, and the Grab ends for a grabbed creature if the barbtongued wyvern moves away from it.</p>" } } };
+    const rPlan = compile(rItem, { actor: wyvern.actor, pack: "kingmaker-bestiary" });
+    posted.length = 0;
+    await live.playAbility(rItem, rPlan, wyvern, [token("Ally2"), token("Far2")]);
+    await live.playAbility(rItem, rPlan, wyvern, [token("Loose")]);
+    assert.equal(cards().length, 0);
+    assert.match(warns.at(-1), /isn't Grabbed by it/);
+    const held = token("Held", { held: true, by: "Actor.Wyvern" });
+    await live.playAbility(rItem, rPlan, wyvern, [held]);
+    assert.equal(cards()[0].flags[ID].card.plan.resolution.outcomes.success.damage.mode, "none");
+    const pinned = token("Pinned", { held: true, by: "Actor.Wyvern" });
+    pinned.actor.itemTypes.condition.push({ slug: "immobilized", active: true });
+    await live.playAbility(rItem, rPlan, wyvern, [pinned]);
+    assert.deepEqual(cards()[1].flags[ID].card.plan.resolution.outcomes.success.damage.formulas, [{ formula: "4d12[piercing]" }]);
+});

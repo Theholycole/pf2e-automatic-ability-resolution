@@ -3904,9 +3904,14 @@ function positionThree(item, actor) {
     });
     const one = checks.length === 1 && checks[0].save && checks[0].dc && !checks[0].basic && !tags.length;
     const transpose = one && /^(?:The )?[\w' -]+? chooses up to two destabilized creatures it can see within (\d+) feet and swaps their positions, or moves one such creature to an unoccupied space it can see within range\. If (?:the )?[\w' -]+? chooses two creatures, it can choose itself as a target, but both targets must be the same size\. An unwilling creature can attempt an? @C save\. If either target succeeds at this saving throw, both are unaffected\.$/i.exec(plain);
-    if (transpose) return saveOn("up to 2 creatures", `${transpose[1]} feet`, { ...none(), manualInstructions: ["{target} is swapped or moved (teleportation) — only if no target succeeded (move the tokens)."] }, ["Only destabilized creatures it can see; two must be the same size (it can be one of them, with no save for itself). A willing creature needn't save.", "If either target succeeds, neither is moved."]);
+    if (transpose) {
+        // (Recheck 44: one or two within its distance, a pair the same size, itself only in a pair (no save for it); "Neither moves." on any success.)
+        const plan = saveOn("up to 2 creatures", `${transpose[1]} feet`, { ...none(), manualInstructions: ["{target} is swapped or moved (teleportation), unless another target succeeded (move the tokens)."] }, ["Only destabilized creatures it can see. A willing creature needn't save: leave it off the card.", "If either target succeeds, neither moves."]);
+        for (const degree of ["criticalSuccess", "success"]) plan.resolution.outcomes[degree].manualInstructions = ["Neither moves."];
+        return { ...plan, targetLimits: { min: 1, max: 2, within: Number(transpose[1]), pairSameSize: true, selfInPairOnly: true } };
+    }
     const winds = one && /^(?:The )?[\w' -]+? combines its powers over the wind to draw prey closer\. Each segment of the troop selects a different target within (\d+) feet; a targeted creature must succeed at an? @C save or be pulled adjacent to that segment of the troop\. If a target was pulled off the ground and cannot fly, it then falls as normal\.$/i.exec(plain);
-    if (winds) return saveOn("1 creature per segment", `${winds[1]} feet`, { ...none(), manualInstructions: ["{target} is pulled adjacent to its segment (move its token); pulled off the ground without a fly Speed, it falls."] }, [`A different creature for each segment of the troop, each within ${winds[1]} feet of its segment.`]);
+    if (winds) return { ...saveOn("1 creature per segment", `${winds[1]} feet`, { ...none(), manualInstructions: ["{target} is pulled adjacent to its segment (move its token); pulled off the ground without a fly Speed, it falls."] }, [`A different creature for each segment of the troop, each within ${winds[1]} feet of its segment.`]), confirmTargets: `Did each segment choose a different one of these, within ${winds[1]} feet of it?` };
     const blast = item.system?.actionType?.value === "reaction" && !checks.length && tags.length === 1 && /^Trigger A creature [\w' -]+? can see steps on one of the (\d+)-foot-by-\1-foot patches of ([\w' -]+?) in [^.]+? Effect The creature and any other creatures above that patch take @D damage\.$/i.exec(plain);
     if (blast) {
         const formula = readDamage(tags[0]);
@@ -3932,7 +3937,9 @@ function positionThree(item, actor) {
             resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: damage ? { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" } : none().damage, effects: [grabbed], ...(extra ? { manualInstructions: [extra] } : {}) }, failure: none(), criticalFailure: none() } },
             notes: [ripping[3]]
         });
-        return { builtin: "modes", actions: Number(item.system?.actions?.value) || 1, modes: [{ name: `Ripped free of ${ripping[2]}`, plan: way(true, `Remove {target}'s Immobilized from ${ripping[2]}.`) }, { name: "Grab only", plan: way(false) }] };
+        // (Recheck 44: one plan, on the creature its tongue just hit or one it holds; ripped free only when the GM says its Immobilized is from that
+        // effect.)
+        return { ...way(false), hitOrHeld: { strike: ripping[1].toLowerCase() }, pinned: { effect: ripping[2], damage: formula.replace(/\[(\w+)\]/g, " $1"), plan: way(true, `Remove {target}'s Immobilized from ${ripping[2]}.`) } };
     }
     return null;
 }

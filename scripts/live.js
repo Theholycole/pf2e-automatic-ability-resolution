@@ -563,7 +563,7 @@ async function rollsToChat(item, sourceToken, rolls, lines) {
 export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Recheck 8: Foundry's UserTargets is a Set — one array for every check below.)
     // (Recheck 14: each creature once, however it was passed.)
-    const chosenTargets = [...new Map([...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id ?? token, token])).values()];
+    let chosenTargets = [...new Map([...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id ?? token, token])).values()];
     // (Recheck 9: any other ability it uses comes between — a "last action was a Strike that hit" no longer holds.)
     if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
     // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first. Recheck 16: any plan that holds to one creature in
@@ -665,6 +665,52 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             if (!chosenTargets.length) { ui.notifications?.warn?.(`${item.name}: target the creatures its Strike hit first.`); return; }
             if (!(await confirmWords(item, sourceToken, `${plan.confirmHit} Targets: ${chosenTargets.map((token) => token.name).join(", ")}.`, "Were these the creatures it hit?"))) return;
             plan = { ...plan, lockTargets: true };
+        }
+        // (Recheck 44, Transpose: one or two creatures within its distance on its Level, a pair the same size; itself only as one of a pair, and
+        // then no save for it — the other creature's card. Fixed once checked.)
+        if (plan.targetLimits) {
+            const rule = plan.targetLimits;
+            const from = sourceToken?.document ?? sourceToken;
+            const grid = from?.parent ? gridOf(from.parent) : null;
+            const isSource = (token) => from && ((token.document ?? token).uuid ?? token.id) === (from.uuid ?? from.id);
+            const refuse = (why) => { ui.notifications?.warn?.(`${item.name}: ${why}`); return true; };
+            const sizeOf = (token) => token.actor?.system?.traits?.size?.value ?? null;
+            if (!grid) { refuse("its token must be on the scene."); return; }
+            if (chosenTargets.length < (rule.min ?? 1) || chosenTargets.length > rule.max) { refuse(`target ${rule.min ?? 1}${rule.max > (rule.min ?? 1) ? `–${rule.max}` : ""} creatures.`); return; }
+            for (const token of chosenTargets) {
+                const to = token.document ?? token;
+                if (isSource(token)) continue;
+                if ((to.parent && to.parent !== from.parent && to.parent.id !== from.parent?.id) || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > rule.within) { refuse(`${token.name} isn't within ${rule.within} feet on its Level.`); return; }
+            }
+            if (rule.selfInPairOnly && chosenTargets.some(isSource) && chosenTargets.length !== 2) { refuse("it can be a target only as one of two."); return; }
+            if (rule.pairSameSize && chosenTargets.length === 2 && sizeOf(chosenTargets[0]) !== sizeOf(chosenTargets[1])) { refuse("two targets must be the same size."); return; }
+            const self = chosenTargets.find(isSource);
+            if (self) chosenTargets = chosenTargets.filter((token) => !isSource(token));
+            plan = { ...plan, lockTargets: true, ...(self ? { notes: [...(plan.notes ?? []), `${self.name} is the other of the pair (no save for it).`] } : {}) };
+        }
+        // (Recheck 44, Ravenous Winds: which creature each segment chose, and its range from that segment, the GM confirms; then fixed.)
+        if (plan.confirmTargets) {
+            if (!chosenTargets.length) { ui.notifications?.warn?.(`${item.name}: target its creatures first.`); return; }
+            if (!(await confirmWords(item, sourceToken, `Targets: ${chosenTargets.map((token) => token.name).join(", ")}.`, plan.confirmTargets))) return;
+            plan = { ...plan, lockTargets: true };
+        }
+        // (Recheck 44, Ripping Grab: one creature — the one its last Strike with that weapon hit, or one it has Grabbed; a hold of unknown source the
+        // GM confirms. Rips it free of an Immobilized it has only when the GM says that's from the named effect. Fixed.)
+        if (plan.hitOrHeld) {
+            const holder = sourceToken?.document ?? sourceToken;
+            const target = chosenTargets.length === 1 ? chosenTargets[0] : null;
+            if (!target || !holder) { ui.notifications?.warn?.(`${item.name}: target exactly one creature — the one its ${plan.hitOrHeld.strike} Strike just hit, or one it has Grabbed.`); return; }
+            const last = lastStrikes.get(item.actor.uuid);
+            const fresh = last && Date.now() - last.at <= ACTIVITY_WAIT ? last : null;
+            const sameToken = (a, b) => ((a?.document ?? a)?.uuid ?? a?.id) === ((b?.document ?? b)?.uuid ?? b?.id);
+            const hit = fresh && sameToken(fresh.targetToken ?? fresh.target, target) && followUpFits({ strike: plan.hitOrHeld.strike, melee: false, on: ["success", "criticalSuccess"] }, { outcome: fresh.context.outcome, strikeName: fresh.strike.name, ranged: !!fresh.strike.isRanged, attackEffects: fresh.strike.system?.attackEffects?.value ?? [] });
+            const hold = hit ? null : holdState(holder, target);
+            if (!hit && (hold === "no" || hold === "other")) { ui.notifications?.warn?.(`${item.name}: ${target.name} wasn't just hit by its ${plan.hitOrHeld.strike} Strike and isn't Grabbed by it.`); return; }
+            if (hold === "unknown" && !(await confirmHold(item, sourceToken, target, plan))) return;
+            if (hit) lastStrikes.delete(item.actor.uuid);
+            const immobilized = (target.actor?.itemTypes?.condition ?? []).some((entry) => entry.slug === "immobilized" && entry.active !== false);
+            const pinned = immobilized && plan.pinned && (await confirmWords(item, sourceToken, `${target.name} is Immobilized.`, `Is that from ${plan.pinned.effect}? (Yes: ripped free, ${plan.pinned.damage} damage.)`));
+            plan = { ...(pinned ? plan.pinned.plan : plan), lockTargets: true, ...(hold === "known" ? { heldBinding: holdBinding(target, hold, holder.actor?.uuid) } : {}) };
         }
         // (Saves audit, Ball Lightning Breath: one damage roll; the primary's card, then the arcs' to its nearest creatures at their own DC.)
         if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
@@ -2832,6 +2878,12 @@ async function timedCondition(actor, slug, value, duration, state, { recurring =
     const rounds = timed ? turnRounds(duration, duration.anchor === "target-turn" ? actor.uuid : duration.anchor === "source-turn" ? state.source.actorUuid : null) : -1;
     const origin = duration.anchor === "target-turn" ? actor.uuid : state.source.actorUuid;
     const label = `${template.name}${Number.isFinite(value) ? ` ${value}` : ""}`;
+    // (Recheck 44, Ripping Grab used again: its own grab renewed — the same ability's Grabbed or Restrained from the same creature replaced, not doubled;
+    // another's left alone.)
+    if (["grabbed", "restrained"].includes(slug)) {
+        const old = (actor.itemTypes?.effect ?? []).filter((effect) => effect.flags?.[MODULE_ID]?.timedCondition?.slug === slug && effect.flags[MODULE_ID].timedCondition.sourceActorUuid === state.source.actorUuid && effect.name === `${state.ability.name}: ${label}`).map((effect) => effect.id).filter(Boolean);
+        if (old.length) await actor.deleteEmbeddedDocuments("Item", old);
+    }
     await actor.createEmbeddedDocuments("Item", [{
         name: `${state.ability.name}: ${label}`,
         type: "effect",
