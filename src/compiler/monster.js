@@ -20,6 +20,17 @@ import { creatureRules } from "./creature-rules.js";
 import { readNeeds, requirementText } from "./needs.js";
 import { htmlToPlainText } from "../../../pf2e-resolution-core/src/text/plain-text.js";
 import { pilotReading } from "./pilot.js";
+import { saveAssist } from "./save-assist.js";
+
+// (2026-12-20, saves audit "Save assist": an ability with one printed save no reading plays is offered as that save — never one the user kept
+// the GM's by name (gm-decided.js), nor one behind a state, a form or copies the simulator can't see; an adventure creature's otherwise.)
+function assistOrGM(item, options) {
+    const fallback = gmFallback(item, options);
+    // (Nothing said by the fallback: the later readings run first — the save assist is at the end of those.)
+    if (!fallback || fallback.gm !== "adventure") return fallback;
+    if (item?.type === "action" && gmDecided((options.actor ?? item.actor ?? item.parent)?.name, item.name)) return fallback;
+    return saveAssist(item) ?? fallback;
+}
 import { OTHER_WAY, STAGE_CONDITIONS, degreeSections, immunityDetails, inlineTags, modernInline, readCheck, readConditions, readDamage, readDuration, readImmunity, readLinger, readPush, readRange, readRecharge, readTemplate, readableText, sentencesOf, unconditional, conditionalDamage, noteUnread } from "./inline.js";
 import { compileSkillAction, readPenalties, readSkillCheck } from "./checks.js";
 import { liftedIn, penaltyVariant, rowExtras, rowTime, rowWords, variantValue, withExtras } from "./row-extras.js";
@@ -10546,7 +10557,7 @@ export function compileMonsterAbility(source, options = {}) {
     // (Batch 306: Brutal Beating, Swiftness, Inexorable, Phantom Touch, Abandon Armor, Protean Anatomy, Weapon Master, Troop Defenses, Split,
     // Attach, Berserk, the elemental dragons' Countered by and Fed by — src/compiler/creature-rules.js.)
     const passive = !read && !free ? passiveRules(modernItem(source), options.actor ?? source.actor ?? source.parent ?? null) ?? creatureRules(modernItem(source)) : null;
-    const plan = withWatchedTrigger(modernItem(source), read ?? free ?? passive ?? (options.trailing ? null : hazardEffect(modernItem(source), options) ?? reactionByEffect(modernItem(source), options) ?? trailingNotes(modernItem(source), options)) ?? (options.trailing ? null : ownToggle(modernItem(source))) ?? gmFallback(modernItem(source), options));
+    const plan = withWatchedTrigger(modernItem(source), read ?? free ?? passive ?? (options.trailing ? null : hazardEffect(modernItem(source), options) ?? reactionByEffect(modernItem(source), options) ?? trailingNotes(modernItem(source), options)) ?? (options.trailing ? null : ownToggle(modernItem(source))) ?? assistOrGM(modernItem(source), options));
     return withDyingTarget(modernItem(source), withSpellCriticalFailure(modernItem(source), withSaveEnds(modernItem(source), withSharedRecharge(modernItem(source), onceAFight(modernItem(source), byActionCount(modernItem(source), withNeeds(modernItem(source), withExtraReactions(modernItem(source), plan, options.actor ?? source.actor ?? source.parent ?? null)))), options.actor ?? source.actor ?? source.parent ?? null))));
 }
 

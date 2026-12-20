@@ -2078,6 +2078,9 @@ async function applyCardNow(message) {
     const names = { source: state.source.name, ...Object.fromEntries(state.targets.map((target) => [target.id, target.name])) };
     // What happened first, then the rolls and reminders.
     const next = { ...state, status: "applied", results: [...changeLines(result.changes, names), ...lines] };
+    // (Save assist: each creature's degree, for the GM to apply the printed result by hand.)
+    const DEGREE_WORDS = { criticalSuccess: "critical success", success: "success", failure: "failure", criticalFailure: "critical failure" };
+    if (!next.results.length && next.plan?.assist) next.results = [...next.targets.filter((target) => target.degree).map((target) => `${target.name}: ${DEGREE_WORDS[target.degree] ?? target.degree} — the GM applies its printed result.`)];
     if (!next.results.length) next.results = ["Nothing to apply."];
     // (2026-10-25, for other modules' follow-ups — the item module's space-picking card after Roc-Shaft Arrow's failed save: each target's
     // token and degree, on the client that applied the card.)

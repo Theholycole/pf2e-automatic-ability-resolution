@@ -124,6 +124,18 @@
   "html": "<p><strong>Trigger</strong> A creature adjacent to the Xotanispawn touches it or hits it with a physical attack</p>\n<hr />\n<p><strong>Effect</strong> The triggering creature takes @Damage[5d8[persistent,fire]] damage (@Check[reflex|dc:37|traits:damaging-effect] save to negate).</p>",
   "actor": "Xotanispawn"
  },
+ "124": {
+  "name": "Join Us!",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "divine",
+   "emotion",
+   "mental"
+  ],
+  "html": "<p>The ghostly guest Flies over to a space adjacent to a creature, then extends their arms in an invitation to join the ghost in whatever form of revelry it appears to be engaged in at the moment, be it dancing, drinking, or eating. The target must attempt a @Check[will|dc:24] save to resist the invitation. On a failed save, roll [[/gmr 1d6#Revelry]] to determine what the ghost's current revelry is and what effect the creature endures. If the target fails its save against Join Us! while already enduring a condition inflicted by a previous failed save, the new condition replaces the old condition, and the change in condition leaves the character @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} for 1 round from the disorienting sensations.</p>\n<p><strong>1–2 Dancing</strong> The creature suddenly feels as if they've been dancing the night away. Aches and pains settle into their bodies, and they become @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 1} (@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 2} on a critical failure) for 1 hour.</p>\n<p><strong>3–4 Drinking</strong> The creature suddenly feels dizzy and drunk and becomes @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure) for 1 hour.</p>\n<p><strong>5–6 Eating</strong> The creature suddenly feels bloated and overfull and becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} (@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} on a critical failure) for 1 hour.</p>",
+  "actor": "Ghostly Guest"
+ },
  "186": {
   "name": "Rebuild",
   "type": "action",
@@ -144,6 +156,17 @@
   ],
   "html": "<p>The hunters bandage an adjacent creature. The target regains @Damage[(5d8+20)[healing]] Hit Points, after which the target is immune to this ability for 1 day.</p>"
  },
+ "284": {
+  "name": "Designate Quarry",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "concentrate",
+   "mental"
+  ],
+  "html": "<p>The eumenid designates a single creature as their quarry and focuses their attention on that creature. The eumenid must be able to see or hear the creature, or they must be tracking it. As long as the eumenid has the creature as their quarry, the eumenid gains telepathy with that creature with unlimited range, even between planes. Each day, the quarry can attempt a @Check[will|dc:24] save; a success breaks the connection and makes the creature immune to that eumenid's Designate Quarry for 24 hours. The eumenid can only have one quarry at any given time.</p>",
+  "actor": "Eumenid"
+ },
  "467": {
   "name": "Bolster the Wounded",
   "type": "reaction",
@@ -154,6 +177,38 @@
   ],
   "html": "<p><strong>Trigger</strong> The tempest ends its turn and is not at maximum HP</p><hr /><p><strong>Effect</strong> The tempest restores @Damage[5d10[healing]] HP. This healing can't increase a tempest's Hit Points beyond the maximum of its current Hit Point threshold.</p>",
   "actor": "Valkyrie Tempest"
+ },
+ "470": {
+  "name": "Freeze Blade",
+  "type": "action",
+  "actions": 1,
+  "traits": [],
+  "html": "<p>The frost giant gatebreaker breathes on the blade of their battleaxe, coating it in a layer of magical ice. For 1 minute, the frost giant's battleaxe Strikes gain the cold trait, and creatures struck by the battleaxe are @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1}; at the end of each of their turns, the slowed creature can attempt a @Check[fortitude|dc:23] save to end the condition.</p>",
+  "actor": "Graylok Gatebreaker"
+ },
+ "487": {
+  "name": "Remove Face",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "emotion",
+   "fear",
+   "mental",
+   "occult",
+   "visual"
+  ],
+  "html": "<p><strong>Requirements</strong> The noppera-bo trickster is Impersonating a creature with a face</p>\n<hr />\n<p><strong>Effect</strong> The noppera-bo trickster's facial features melt into nothingness, and they menace a creature within 30 feet. The creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} on a failed @Check[will|dc:17|options:inflicts:frightened] save (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure).</p>",
+  "actor": "Noppera-bo Trickster"
+ },
+ "513": {
+  "name": "Flick Oil",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "primal"
+  ],
+  "html": "<p>The viper bat flicks its coils, spraying rancid black oil in a @Template[type:cone|distance:30]. A creature in the area becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} and @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} for 1 minute if they fail a @Check[fortitude|dc:25] save (@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} and @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure). The viper bat can't Flick Oil for [[/gmr 1d4 #rounds]]{1d4 rounds}.</p>",
+  "actor": "Viper Bat"
  },
  "528": {
   "name": "Blood Draining Bites",
@@ -206,5 +261,17 @@
   "traits": [],
   "html": "<p><strong>Trigger</strong> A creature inflicts slashing or piercing damage on the ba'aupa mdoudu with a melee Strike</p><hr /><p><strong>Effect</strong> The attacking creature takes @Damage[2d10[acid]] damage.</p>",
   "actor": "Ba'aupa Mdoudu"
+ },
+ "583": {
+  "name": "Nauseating Glyphs",
+  "type": "reaction",
+  "actions": null,
+  "traits": [
+   "mental",
+   "occult",
+   "visual"
+  ],
+  "html": "<p><strong>Trigger</strong> Lord Pandelay is hit by a weapon Strike</p><hr /><p><strong>Effect</strong> The runes on Lord Pandelay's ebon regalia flash in an unpleasant shimmering blast of light, increasing Pandelay's AC against the strike by 2 to AC 26, potentially causing the strike to miss or not be a critical hit. Pandelay reflexively directs this light to focus on any adjacent creature; that creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} from the blast of color (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure). If there are no viable targets to direct this flash of light onto in an adjacent space (such as if Pandelay uses this reaction against a creature who uses a weapon with reach or a ranged weapon), then the nauseating glyphs affect Pandelay himself, and he must attempt the @Check[will|dc:21] save.</p>",
+  "actor": "Lord Pandelay"
  }
 }
