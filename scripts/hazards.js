@@ -154,7 +154,14 @@ const quietly = () => new PointerEvent("click", { shiftKey: !!game.user.settings
 async function strikeAt(actor, strike, targets) {
     const off = targets.filter((target) => !aimable(target));
     if (off.length) throw new Error(`${off.map((target) => target.name).join(", ")} isn't on the scene this GM is viewing; nothing was rolled.`);
-    for (const target of targets) await aimedAt(target, () => strike.variants[0].roll({ event: quietly() }));
+    let rolled = 0;
+    for (const target of targets) {
+        const roll = await aimedAt(target, () => strike.variants[0].roll({ event: quietly() }));
+        // (Recheck 3: a cancelled roll stops there; what's already rolled is said.)
+        if (roll === null || roll === undefined) throw Object.assign(new Error(`${strike.label} at ${target.name} wasn't rolled (cancelled)`), { cancelled: true, rolledBefore: rolled });
+        rolled++;
+    }
+    return rolled;
 }
 // (Whether firing it Strikes: as fire() decides, without its side effects.)
 function strikesWhenFired(actor) {
@@ -194,7 +201,15 @@ async function fire(hazard, creature) {
     }
     const attacks = (actor.system?.actions ?? []).filter((entry) => entry.type === "strike" || entry.variants);
     if ((strikes || !reactions.length) && attacks.length) {
-        for (const strike of attacks) await strikeAt(actor, strike, [creature]);
+        let rolledAll = 0;
+        for (const strike of attacks) {
+            try { rolledAll += await strikeAt(actor, strike, [creature]); }
+            catch (error) {
+                if (error.cancelled && !fired.length && !rolledAll && !error.rolledBefore) error.nothingLanded = true;
+                else if (error.cancelled) error.message = `${error.message} after ${[...fired, rolledAll ? `${rolledAll} Strike roll${rolledAll > 1 ? "s" : ""}` : null].filter(Boolean).join(", ")}; roll the rest by hand`;
+                throw error;
+            }
+        }
         fired.push(`${attacks.map((strike) => strike.label).join(", ")} at ${creature.name}`);
     }
     const complex = !!actor.system?.details?.isComplex;
@@ -353,7 +368,15 @@ async function pressNow(message, action, slug, targetUuids = null, fromUser = nu
         // (A throw while firing leaves it "firing" — partway, the GM's to check and Reset — and says so.)
         let result;
         try { result = await fire(hazard, creature); }
-        catch (error) { await settle({ status: "failed", result: `Firing failed partway (${error.message}); check what landed, then Reset ${hazard.name}.` }).catch(() => null); throw error; }
+        catch (error) {
+            // (Recheck 3: nothing landed — its first roll cancelled before any card or roll —: armed again, the prompt open.)
+            if (error.nothingLanded) {
+                await setState(hazard, { status: ARMED });
+                if (stateOf(hazard).status === ARMED) { await settle({ status: "open" }).catch(() => null); throw new Error(`${error.message}; nothing landed and ${hazard.name} is still armed.`); }
+            }
+            await settle({ status: "failed", result: `Firing failed partway (${error.message}); check what landed, then Reset ${hazard.name}.` }).catch(() => null);
+            throw error;
+        }
         return settle({ status: "used", result });
     }
     // The turn card: a Strike at the creatures in its Regions, or the GM's targets — only while it's that turn, and the hazard active.
@@ -363,7 +386,10 @@ async function pressNow(message, action, slug, targetUuids = null, fromUser = nu
     const strike = (hazard.actor.system?.actions ?? []).find((entry) => entry.slug === slug);
     if (!strike) throw new Error("No such Strike.");
     const inRegions = inItsRegions(hazard);
-    const chosen = targetUuids && fromUser && fromUser !== game.user.id ? (await Promise.all(targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : [...game.user.targets].map((token) => token.document ?? token);
+    const forwarded = targetUuids && fromUser && fromUser !== game.user.id;
+    const chosen = forwarded ? (await Promise.all(targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : [...game.user.targets].map((token) => token.document ?? token);
+    // (Recheck 3: every creature sent must still be there — none dropped quietly.)
+    if (!inItsRegions(hazard).length && forwarded && chosen.length !== targetUuids.length) throw new Error("A creature you targeted isn't there any more; nothing was rolled.");
     const targets = inRegions.length ? inRegions : chosen;
     if (!targets.length) throw new Error("Target creatures first.");
     await strikeAt(hazard.actor, strike, targets);

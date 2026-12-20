@@ -1595,6 +1595,8 @@ async function rollStrike(state, actor, slug) {
     // (Recheck 2: the named creature, or the presser's one target — on this client's scene and targeted, or refused before rolling.)
     let aim = target;
     if (!state.target && state.chosenTargets) {
+        // (Recheck 3: exactly one sent — counted before any is looked up.)
+        if (state.chosenTargets.length !== 1) { const many = state.chosenTargets.length; delete state.chosenTargets; throw new Error(many ? "Target just one creature; nothing was rolled." : "Target a creature first; nothing was rolled."); }
         const chosen = (await Promise.all(state.chosenTargets.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean);
         delete state.chosenTargets;
         if (chosen.length !== 1) throw new Error(chosen.length ? "Target just one creature; nothing was rolled." : "Target a creature first; nothing was rolled.");

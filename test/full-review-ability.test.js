@@ -179,3 +179,14 @@ test("another GM's untargeted Strike press: its own one target on this scene, or
     assert.equal(results[3], "used");
     assert.deepEqual({ rolls, spent }, { rolls: 1, spent: 1 });
 });
+
+test("a hazard whose only Strike roll is cancelled: still armed, the prompt open, nothing spent", async () => {
+    const hazard = { name: "Snap", flags: { [ID]: { hazard: { status: "armed", generation: 0 } } }, actor: { itemTypes: { action: [] }, system: { actions: [{ label: "Dart", variants: [{ roll: async () => null }] }] } }, async update(data) { this.flags[ID].hazard = Object.values(data)[0]; } };
+    refs.set("snap", hazard); refs.set("hero2", drawn({ name: "Hero", uuid: "hero2" }));
+    const message = { id: "pc", flags: { [ID]: { hazard: { card: "prompt", generation: 0, status: "open", hazard: { name: "Snap", tokenUuid: "snap" }, creature: { name: "Hero", tokenUuid: "hero2" } } } }, async update(data) { const value = data[`flags.${ID}.hazard`]; if (value) this.flags[ID].hazard = value; } };
+    let click;
+    hazardRender(message, { querySelectorAll: () => [{ dataset: { aarHazard: "fire" }, addEventListener: (_, fn) => (click = fn) }] });
+    await click();
+    assert.equal(hazard.flags[ID].hazard.status, "armed");
+    assert.equal(message.flags[ID].hazard.status, "open");
+});

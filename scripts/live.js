@@ -87,17 +87,21 @@ export function asGM(message, action, targetId, data) {
 // (Recheck 2, spec 1: a Strike aimed only at a token this client can target — on the scene it's viewing, drawn —, the selection set to
 // exactly it and read back, and the GM's own selection put back after. Anything else: refused before a roll or a spend.)
 export const aimable = (token) => !!(token?.object && token.parent?.id && token.parent.id === globalThis.canvas?.scene?.id);
-export async function aimedAt(token, run) {
-    if (!aimable(token)) throw new Error(`${token?.name ?? "That creature"} isn't on the scene this GM is viewing; nothing was rolled.`);
-    const before = [...(game.user.targets ?? [])].map((entry) => entry.document ?? entry);
-    token.object.setTarget(true, { releaseOthers: true, groupSelection: false });
-    const now = [...(game.user.targets ?? [])].map((entry) => entry.document ?? entry);
-    if (now.length !== 1 || (now[0]?.uuid ?? now[0]?.id) !== (token.uuid ?? token.id)) throw new Error(`${token.name} couldn't be targeted; nothing was rolled.`);
-    try { return await run(); }
-    finally {
-        token.object?.setTarget?.(false, { releaseOthers: true, groupSelection: false });
-        for (const entry of before) entry.object?.setTarget?.(true, { releaseOthers: false, groupSelection: true });
-    }
+// (Recheck 3: one aimed Strike at a time on this client, whatever actor or hazard — the selection is the client's — through its restoring.)
+export function aimedAt(token, run) {
+    return serially("aim", async () => {
+        if (!aimable(token)) throw new Error(`${token?.name ?? "That creature"} isn't on the scene this GM is viewing; nothing was rolled.`);
+        const before = [...(game.user.targets ?? [])].map((entry) => entry.document ?? entry);
+        try {
+            token.object.setTarget(true, { releaseOthers: true, groupSelection: false });
+            const now = [...(game.user.targets ?? [])].map((entry) => entry.document ?? entry);
+            if (now.length !== 1 || (now[0]?.uuid ?? now[0]?.id) !== (token.uuid ?? token.id)) throw new Error(`${token.name} couldn't be targeted; nothing was rolled.`);
+            return await run();
+        } finally {
+            token.object?.setTarget?.(false, { releaseOthers: true, groupSelection: false });
+            for (const entry of before) entry.object?.setTarget?.(true, { releaseOthers: false, groupSelection: true });
+        }
+    });
 }
 const GM_WORK = new Map();
 export const registerGMWork = (kind, run) => GM_WORK.set(kind, run);
@@ -272,6 +276,8 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // speaker not named — so no hidden name reaches the players.)
     const secret = gmOnly || hiddenTokenOf(sourceToken) || tokens.some(hiddenTokenOf);
     if (secret) state.gmOnly = true;
+    // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
+    if (hiddenTokenOf(sourceToken)) state.sourceHidden = true;
     const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
     const card = await ChatMessage.create({
         content: cardHTML(state),
@@ -279,7 +285,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
         ...(secret ? { whisper: gms } : {}),
         flags: { [MODULE_ID]: { [FLAG]: state } }
     });
-    if (secret && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, hiddenTokenOf(sourceToken)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+    if (secret && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, Boolean(state.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
     return card;
 }
 
@@ -307,9 +313,11 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     // stand-in item; nothing naming the source.)
     const traits = [...new Set([...(state.plan?.traits ?? []), ...(state.ability.item?.traits ?? [])])].filter((trait) => SAFE_SAVE_TRAITS.has(trait));
     if (traits.length) check.traits = traits;
-    const mirror = { cardId: card.id, ability: { name: state.ability.name }, source: { name: sourceHidden ? "A hidden creature" : state.source.name }, check, targets: playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid })) };
-    const label = statisticLabel(state.check.statistic);
-    const content = `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(state.ability.name)}</strong> — ${htmlEscape(mirror.source.name)}: ${htmlEscape(label)} save, DC ${Number(state.check.dc) || "?"}.</p>${mirror.targets.map((target) => `<p>${htmlEscape(target.name)} <button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(target.id)}">Roll ${htmlEscape(label)}</button></p>`).join("")}</section>`;
+    // (Recheck 3: a row already rolled — kept through a retarget — is made "rolled", no button: one renderer for making and refreshing.)
+    const targets = playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid, done: target.degree ? "rolled" : null }));
+    const phase = state.status !== "open" ? "resolved" : targets.every((row) => row.done) ? "rolled" : "open";
+    const mirror = { cardId: card.id, ability: { name: state.ability.name }, source: { name: sourceHidden ? "A hidden creature" : state.source.name }, check, targets, phase, ...(phase !== "open" ? { closed: true } : {}) };
+    const content = mirrorHTML(mirror, targets, phase);
     const made = await ChatMessage.create({ content, whisper, speaker: { alias: sourceHidden ? "GM" : state.source.name }, flags: { [MODULE_ID]: { saveMirror: mirror } } });
     if (made?.id) await Promise.resolve(card.update?.({ [`flags.${MODULE_ID}.${FLAG}.mirrorId`]: made.id })).catch(() => null);
     return made;
@@ -317,6 +325,10 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
 
 // (Recheck standards 3: the companion kept in step with the GM's card — a row rolled or gone, or the card applied: its button off — on the
 // active GM's client after each change to the card.)
+function mirrorHTML(flag, rows, phase) {
+    const label = statisticLabel(flag.check.statistic);
+    return `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} save, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${phase === "resolved" ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}</button>`}</p>`).join("")}</section>`;
+}
 async function refreshMirror(card) {
     const state = stateOf(card);
     const mirror = state?.mirrorId ? game.messages?.get?.(state.mirrorId) : null;
@@ -331,8 +343,7 @@ async function refreshMirror(card) {
     const phase = !open ? "resolved" : rows.every((row) => row.done) ? "rolled" : "open";
     const closed = phase !== "open";
     if (flag.phase === phase && rows.every((row, index) => row.done === (flag.targets[index].done ?? null))) return;
-    const label = statisticLabel(flag.check.statistic);
-    const content = `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} save, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${!open ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}</button>`}</p>`).join("")}</section>`;
+    const content = mirrorHTML(flag, rows, phase);
     await Promise.resolve(mirror.update({ content, [`flags.${MODULE_ID}.saveMirror.targets`]: rows, [`flags.${MODULE_ID}.saveMirror.phase`]: phase, ...(closed ? { [`flags.${MODULE_ID}.saveMirror.closed`]: true } : {}) })).catch(() => null);
 }
 
@@ -1510,16 +1521,24 @@ async function press(message, action, targetId, data = {}) {
         });
         const next = { ...state, generation, targets };
         delete next.mirrorId;
-        const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+        // (Recheck 3: who may see it decided before anything's written — a hidden creature added, or a source that was hidden, makes it the
+        // GMs' in the same write that adds the rows; the speaker unnamed for a hidden source.)
+        const sourceTokenNow = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+        if (hiddenTokenOf(sourceTokenNow)) next.sourceHidden = true;
+        const secretNow = Boolean(next.gmOnly || next.sourceHidden || tokens.some(hiddenTokenOf));
+        if (secretNow) next.gmOnly = true;
+        const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+        const wasWhispered = (message.whisper?.length ?? message.whisper?.size ?? 0) > 0;
+        const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...(secretNow && !wasWhispered ? { whisper: gmIds, ...(next.sourceHidden ? { speaker: { alias: "GM" } } : {}) } : {}) });
         // (Recheck 2, spec 3: new targets, a new companion — the old one deleted (its row ids are dead anyway), the rows, owners and audience
         // worked out again for the creatures now targeted.)
-        const whispered = (message.whisper?.length ?? message.whisper?.size ?? 0) > 0;
+        const whispered = secretNow;
         if (state.mirrorId || whispered) {
             await Promise.resolve(game.messages?.get?.(state.mirrorId)?.delete?.()).catch(() => null);
             if (whispered && next.check?.kind === "save") {
                 const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
                 const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
-                await postSaveMirror(game.messages?.get?.(message.id) ?? message, next, tokens, gms, hiddenTokenOf(sourceToken)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+                await postSaveMirror(game.messages?.get?.(message.id) ?? message, next, tokens, gms, Boolean(next.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
             }
         }
         return updated;

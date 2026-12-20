@@ -61,3 +61,22 @@ test("the companion carries the save's safe traits and is rebuilt on a target ch
         assert.deepEqual(fresh.flags[ID].saveMirror.targets.map((target) => target.id), card.flags[ID].card.targets.map((target) => target.id));
     } finally { ChatMessage.create = create; globalThis.fromUuid = async () => null; }
 });
+
+test("a public save retargeted onto a hidden creature: whispered to the GMs in the same write that adds it", async () => {
+    posted.length = 0;
+    const writes = [];
+    const create = ChatMessage.create;
+    ChatMessage.create = async (data) => { const message = { id: `p${posted.length + 1}`, ...data, getFlag(id, key) { return this.flags[id][key]; }, async update(changes) { writes.push(changes); for (const [key, value] of Object.entries(changes)) { if (!key.includes(".")) { this[key] = value; continue; } const path = key.split("."); const last = path.pop(); path.reduce((o, k) => (o[k] ??= {}), this)[last] = value; } }, async delete() {} }; posted.push(message); game.messages.set(message.id, message); return message; };
+    try {
+        const goblin = { uuid: "Token.gob2", name: "Goblin", actor: { uuid: "Actor.gob2", name: "Goblin" } };
+        const hero = { document: { uuid: "Token.hero" }, uuid: "Token.hero", name: "Hero", actor: heroActor };
+        const secret = { uuid: "Token.secret", name: "SecretEnemy", hidden: true, actor: { uuid: "Actor.secret", testUserPermission: () => false } };
+        const card = await live.postCard({ plan, item: { name: "Spit", uuid: null, level: 1 }, sourceActor: goblin.actor, sourceToken: goblin, tokens: [hero] });
+        assert.equal(card.whisper, undefined);
+        globalThis.fromUuid = async (uuid) => ({ "Token.hero": hero, "Token.secret": secret, "Token.gob2": goblin })[uuid] ?? null;
+        game.user.isSelf = true;
+        await live.asGM(card, "targets", null, { targetUuids: ["Token.hero", "Token.secret"] });
+        const first = writes.find((changes) => String(changes.content ?? "").includes("SecretEnemy"));
+        assert.deepEqual(first.whisper, ["gm"]);
+    } finally { ChatMessage.create = create; globalThis.fromUuid = async () => null; }
+});
