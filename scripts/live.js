@@ -1892,7 +1892,8 @@ async function press(message, action, targetId, data = {}) {
         // card and its companion as they were; the GM picks again.)
         // (Read back from the message as it stands — Foundry returns nothing for an update with nothing to change.)
         const saved = stateOf(game.messages?.get?.(message.id) ?? updated ?? message);
-        const ids = (card) => JSON.stringify((card?.targets ?? []).map((target) => target.id));
+        // (Recheck 29: row ids and their tokens, so a simultaneous write with the same ids for other creatures isn't taken for this one.)
+        const ids = (card) => JSON.stringify((card?.targets ?? []).map((target) => [target.id, target.tokenUuid ?? null]));
         if (!saved || ids(saved) !== ids(next)) throw new Error("the new targets weren't saved; the card and its save rows are as they were — pick them again.");
         // (Recheck 2, spec 3: new targets, a new companion — the old one deleted (its row ids are dead anyway), the rows, owners and audience
         // worked out again for the creatures now targeted.)
