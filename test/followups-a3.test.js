@@ -145,11 +145,12 @@ test("Thunderous Tail: a save per hit, DC 25 or 30 by the degree; a creature alr
 });
 
 test("Bloody Assault: bleed on both once both hit and PF2e applied damage from those Strikes; fully resisted on one, none; a miss, none", async () => {
-    const taken = (victim, weapon, lost = 5) => live.seriesAfterDamage({ flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: weapon.uuid }, appliedDamage: { uuid: victim.actor.uuid, isHealing: false, updates: lost ? [{ path: "system.attributes.hp.value", value: lost }] : [] } } } });
+    const taken = (victim, weapon, lost = 5) => live.seriesAfterDamage({ token: victim, flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: weapon.uuid }, appliedDamage: { uuid: victim.actor.uuid, isHealing: false, updates: lost ? [{ path: "system.attributes.hp.value", value: lost }] : [] } } } });
     for (const mode of ["both", "resisted", "miss", "other-source"]) {
         fresh();
         const c = creature("Bloody Assault");
         const [a, b] = foes(`BA-${mode}`, `BB-${mode}`);
+        c.t.disposition = -1; a.disposition = b.disposition = 1;
         const axe = c.weapon("Orc Necksplitter");
         await live.playAbility(c.item, c.plan, c.t, []);
         await attack(c.t, a, axe, "success");
@@ -235,4 +236,97 @@ test("Hit 'Em Hard's card: the 1d6 on its hit rows only", async () => {
     await attack(c.t, foe, c.weapon("Club"), "success");
     const rows = cards()[0].plan.resolution.outcomes;
     assert.deepEqual(Object.fromEntries(Object.entries(rows).map(([degree, row]) => [degree, row.damage.formulas?.map((f) => f.formula) ?? []])), { criticalSuccess: ["2*(1d6)[untyped]"], success: ["1d6[untyped]"], failure: [], criticalFailure: [] });
+});
+
+// (Recheck 106) Bloody Assault: windows closed before anything is refused; the GM's one question when a Strike's damage can't be told; PF2e's
+// enemies (alliance first); one creature in two tokens is one creature. Hit 'Em Hard bound to its token and turn; a sheet switch already on — no
+// module die, For Nirmathas!'s −2 not added twice. Thunderous Tail ended by a spell attack or the GM's End button.
+test("recheck 106: Bloody Assault windows, GM question, enemies; bound Hit 'Em Hard; preset switches; Tail ends", async () => {
+    const asked = [];
+    let answer = true;
+    globalThis.foundry = { ...(globalThis.foundry ?? {}), applications: { api: { DialogV2: { async confirm({ content }) { assert.ok(this?.confirm, "called on DialogV2"); asked.push(content); return answer; } } } } };
+    const bloody = async (mode) => {
+        fresh(); asked.length = 0;
+        const c = creature("Bloody Assault"); c.t.actor.uuid += mode;
+        const [a, b] = foes(`A${mode}`, `B${mode}`);
+        const w = c.weapon("Orc Necksplitter");
+        for (const t of [a, b, c.t]) { t.disposition = t === c.t ? -1 : 1; t.actor.alliance = t === c.t ? "opposition" : "party"; t.actor.isEnemyOf = (o) => o.alliance != null && o.alliance !== t.actor.alliance; }
+        if (mode === "neutral") { a.actor.alliance = null; a.disposition = 0; }
+        if (mode === "sameDisp") a.disposition = -1;
+        if (mode === "linked") b.actor = a.actor;
+        if (mode === "unknown") { delete a.actor.alliance; delete c.t.actor.alliance; a.disposition = 0; }
+        await live.playAbility(c.item, c.plan, c.t, []);
+        const taken = (v, lost = 5, speaker = true) => live.seriesAfterDamage({ token: speaker ? v : null, flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: w.uuid }, appliedDamage: { uuid: v.actor.uuid, isHealing: false, updates: lost ? [{ path: "system.attributes.hp.value", value: lost }] : [] } } } });
+        await attack(c.t, a, w, "success");
+        if (mode === "resistRepeat") { await taken(a, 0); await attack(c.t, a, w, "success"); }
+        if (!["bothFirst", "bothFirstNo", "noSpeaker"].includes(mode)) await taken(a);
+        if (mode === "noSpeaker") await taken(a, 5, false);
+        await attack(c.t, b, w, "success");
+        if (mode.startsWith("bothFirst")) await taken(a);
+        await taken(b);
+        return { cards: cards().map((card) => card.targets.map((t) => t.name)), asked: asked.length, warns: [...warns] };
+    };
+    assert.deepEqual((await bloody("normal")).cards, [["Anormal", "Bnormal"]]);
+    assert.deepEqual((await bloody("normal")).asked, 0);
+    const resist = await bloody("resistRepeat");
+    assert.deepEqual([resist.cards, resist.asked], [[], 0]);
+    answer = true;
+    const both = await bloody("bothFirst");
+    assert.deepEqual([both.cards, both.asked], [[["AbothFirst", "BbothFirst"]], 1]);
+    assert.match(asked[0], /Did both of these Strikes .* at AbothFirst and BbothFirst — deal damage after resistances/);
+    answer = false;
+    assert.deepEqual(await bloody("bothFirstNo"), { cards: [], asked: 1, warns: [] });
+    answer = true;
+    assert.deepEqual((await bloody("noSpeaker")).asked, 1);
+    assert.deepEqual((await bloody("neutral")).cards, []);
+    assert.deepEqual((await bloody("sameDisp")).cards, [["AsameDisp", "BsameDisp"]]);
+    const linked = await bloody("linked");
+    assert.deepEqual(linked.cards, []);
+    assert.match(linked.warns[0], /already struck/);
+    const unknown = await bloody("unknown");
+    assert.ok(asked.some((q) => /Is Aunknown an opponent/.test(q)));
+    assert.deepEqual(unknown.cards, [["Aunknown", "Bunknown"]]);
+
+    const hard = async (mode) => {
+        fresh();
+        const c = creature(mode === "nirmathas" ? "For Nirmathas!" : "Hit 'Em Hard"); c.t.actor.uuid += mode;
+        const [a, twin] = foes(`H${mode}`, `Twin${mode}`); twin.actor = c.t.actor;
+        game.combat = { id: mode, started: true, round: 1, turn: 0, combatant: { token: c.t, tokenId: c.t.id } };
+        game.combat.combatants = [game.combat.combatant]; game.combats = [game.combat];
+        if (mode === "preset") c.t.actor.rollOptions.all["hit-em-hard"] = true;
+        if (mode === "nirmathas") c.t.actor.rollOptions.all["for-nirmathas"] = true;
+        const w = c.weapon(mode === "nirmathas" ? "Battle Axe" : "Club"); w.system.damageRolls = { x: { damageType: "bludgeoning" } };
+        await live.playAbility(c.item, c.plan, c.t, []);
+        if (mode === "later") { game.combat.round++; await live.togglesAtTurn(game.combat); }
+        await attack(mode === "twin" ? twin : c.t, a, w, "success");
+        const out = { cards: cards().map((card) => card.plan.resolution.outcomes.success.damage?.formulas?.map((f) => f.formula) ?? []), notes: posted.map((m) => m.content ?? "").join(" "), toggles: c.t.actor.toggles.length };
+        game.combat = null; game.combats = null;
+        return out;
+    };
+    assert.deepEqual((await hard("normal")).cards, [["1d6[bludgeoning]"]]);
+    for (const mode of ["twin", "later"]) assert.deepEqual((await hard(mode)).cards, [], mode);
+    const preset = await hard("preset");
+    assert.deepEqual([preset.cards, preset.toggles], [[], 0]);
+    assert.match(preset.notes, /switch is already on, so the extra damage comes from the sheet/);
+    const nir = await hard("nirmathas");
+    assert.match(nir.notes, /already take the −2 — don't add it again/);
+    assert.doesNotMatch(nir.notes, /add it to both rolls/);
+
+    const tail = async (mode) => {
+        fresh();
+        const c = creature("Thunderous Tail"); c.t.actor.uuid += mode;
+        const [a, b] = foes(`T${mode}`, `U${mode}`);
+        const w = c.weapon("Tail");
+        await live.playAbility(c.item, c.plan, c.t, []);
+        const end = posted.find((m) => m.flags?.[ID]?.seriesEnd);
+        await attack(c.t, a, w, "success");
+        if (mode === "spell") { const spell = c.weapon("Ray"); spell.type = "spell"; await attack(c.t, b, spell, "success"); }
+        if (mode === "end") assert.equal(await live.endSeries(end.flags[ID].seriesEnd.actorUuid, end.flags[ID].seriesEnd.at), true);
+        await attack(c.t, b, w, "success");
+        return { saves: cards().length, end: Boolean(end) };
+    };
+    assert.deepEqual(await tail("plain"), { saves: 2, end: true });
+    assert.deepEqual(await tail("spell"), { saves: 1, end: true });
+    assert.deepEqual(await tail("end"), { saves: 1, end: true });
+    delete globalThis.foundry.applications;
 });

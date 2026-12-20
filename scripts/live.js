@@ -226,7 +226,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     Hooks.on("pf2e.endTurn", (combatant) => {
         if (isActiveGM()) cardsForGrabTurn(combatant, "end").catch((error) => console.error(`${MODULE_ID} | grab-turn card`, error));
     });
-    Hooks.on("renderChatMessageHTML", (message, html) => { wireCard(message, html); wireMirror(message, html); });
+    Hooks.on("renderChatMessageHTML", (message, html) => { wireCard(message, html); wireMirror(message, html); wireSeriesEnd(message, html); });
     // The chat log draws the messages already there before "ready": wire those too.
     for (const element of document.querySelectorAll("[data-message-id]")) {
         if (!element.querySelector(".pf2e-aar-card")) continue;
@@ -580,6 +580,8 @@ async function rollsToChat(item, sourceToken, rolls, lines, { secret = false } =
 // targets: the tokens it's aimed at, the user's own when not given (2026-10-30: the feat module's character feats, at the targets their
 // player had, which it records on the message).
 export async function playAbility(item, plan, sourceToken, targets = null, { budget = null } = {}) {
+    // (Recheck 106: its sheet's own broad switch already on — Hit 'Em Hard's die, For Nirmathas!'s −2 come from the sheet; no module die, no "add it".)
+    if (plan?.builtin === "strike-activity" && plan.sheetToggle && toggleOn(item?.actor, plan.sheetToggle.domain, plan.sheetToggle.option)) plan = presetSheetPlan(plan, item);
     // (Recheck 64, Perverse Prayer's Sustain from the sheet: in an encounter it's the creature's reaction — the same queue and budget as its offers;
     // none left, nothing posted; spent only once its card is posted.)
     // (Recheck 65: the encounter the source token itself is in; the targets as pressed, captured before the queue and found again inside it;
@@ -995,7 +997,9 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         // (Recheck 104: an earlier use's toggle still waiting for its damage — put back now; its late damage then lacks the bonus, said so.)
         await releaseArmed(item.actor.uuid, null, sourceToken);
         const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike) : null;
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now(), turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series), ...(toggle ? { toggle } : {}) });
+        const at = Date.now();
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(toggle ? { toggle } : {}) });
+        if (plan.series && plan.series.count > 2) await seriesEndNote(item, sourceToken, at);
     }
     // (Saves audit, Strike: an adventure creature's Strike activity no reader takes — its Strike from the sheet as usual, PF2e's own roll; the
     // printed words to the GMs, and the Strike's degree when it lands.)
@@ -1338,9 +1342,30 @@ async function setToggle(actor, record, value) {
     return toggleOn(actor, record.domain, record.option) === value;
 }
 const flagOf = (item) => item?.flags?.[MODULE_ID]?.armedToggle ?? null;
-async function setFlagRead(item, value) {
-    await Promise.resolve(value ? item.setFlag?.(MODULE_ID, "armedToggle", value) : item.unsetFlag?.(MODULE_ID, "armedToggle")).catch(() => null);
-    return value ? flagOf(item)?.option === value.option : !flagOf(item);
+// (Recheck 106: one item's marker writes one at a time, in order; a write reads back by its id, and a clear clears only the marker it names —
+// a newer marker written meanwhile stays. Nothing queued waits on anything else queued, so an updateItem callback can't deadlock it.)
+const markerQueues = new Map();
+function withMarker(item, work) {
+    const key = item?.uuid ?? item;
+    // (A write Foundry never settles holds the line at most 10 seconds.)
+    const before = markerQueues.get(key) ?? Promise.resolve();
+    const waited = Promise.race([before, new Promise((resolve) => { const timer = setTimeout(resolve, 10000); timer?.unref?.(); })]);
+    const run = waited.then(work, work);
+    const tail = run.catch(() => null);
+    markerQueues.set(key, tail);
+    tail.then(() => { if (markerQueues.get(key) === tail) markerQueues.delete(key); });
+    return run;
+}
+async function setFlagRead(item, value, id = undefined) {
+    return withMarker(item, async () => {
+        if (!value && id !== undefined && (flagOf(item)?.id ?? null) !== id) return true;
+        if (!value && !flagOf(item)) return true;
+        await Promise.resolve(value ? item.setFlag?.(MODULE_ID, "armedToggle", value) : item.unsetFlag?.(MODULE_ID, "armedToggle")).catch(() => null);
+        // (A clear that outlived the line's 10 seconds and took a newer marker with it: that use's marker written again.)
+        const live = !value && !flagOf(item) ? [...armedToggles.values()].find((record) => record.item === item && record.flagId && record.flagId !== id) : null;
+        if (live) await Promise.resolve(item.setFlag?.(MODULE_ID, "armedToggle", { domain: live.domain, option: live.option, id: live.flagId })).catch(() => null);
+        return value ? flagOf(item)?.id === value.id && flagOf(item)?.option === value.option : !flagOf(item) || (id !== undefined && (flagOf(item)?.id ?? null) !== id);
+    });
 }
 async function armToggle(item, { domain, option }, sourceToken, strikeName) {
     const actor = item.actor;
@@ -1348,11 +1373,11 @@ async function armToggle(item, { domain, option }, sourceToken, strikeName) {
     const record = { actor, item, domain, option, itemId: item.id, token: uuidOf(sourceToken), turn: turnKey(sourceToken) };
     const fail = `${item.name}: its own damage bonus couldn't be switched on — add it to this Strike's damage by hand.`;
     // (Recheck 103: no toggle on without its recovery flag saved first. Recheck 105: each marker its own id; a stale one it replaces forgotten.)
-    staleFlags.delete(item);
     record.flagId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     if (!(await setFlagRead(item, { domain, option, id: record.flagId }))) { ui.notifications?.warn?.(fail); return null; }
+    staleFlags.delete(item);
     if (!(await setToggle(actor, record, true))) {
-        await setFlagRead(item, null);
+        await setFlagRead(item, null, record.flagId);
         ui.notifications?.warn?.(fail);
         return null;
     }
@@ -1370,7 +1395,7 @@ export function toggleChanged(actor) {
     clearTimeout(record.timer);
     armedToggles.delete(actor.uuid);
     if (pendingActivities.get(actor.uuid)?.toggle === record) pendingActivities.delete(actor.uuid);
-    setFlagRead(record.item, null).catch(() => null);
+    setFlagRead(record.item, null, record.flagId ?? null).catch(() => null);
 }
 async function restoreToggle(actorUuid, only = null) {
     const record = armedToggles.get(actorUuid);
@@ -1385,9 +1410,9 @@ async function restoreToggle(actorUuid, only = null) {
         return;
     }
     if (armedToggles.get(actorUuid) === record) armedToggles.delete(actorUuid);
-    if (!(await setFlagRead(record.item, null))) {
+    if (!(await setFlagRead(record.item, null, record.flagId ?? null))) {
         // (Recheck 104: the bonus is off but its recovery flag stayed — told, and only the flag tried again later; never the toggle.)
-        staleFlags.set(record.item, flagOf(record.item)?.id ?? null);
+        staleFlags.set(record.item, record.flagId ?? null);
         ui.notifications?.warn?.(`${record.item?.name ?? "A Strike activity"}: its bonus is off, but its marker on ${record.actor?.name ?? "the creature"} couldn't be cleared — if you switch the bonus on yourself before it clears, a reload will switch it off again.`);
     }
 }
@@ -1396,7 +1421,7 @@ const staleFlags = new Map();
 export async function retryStaleFlags() {
     for (const [item, id] of [...staleFlags]) {
         if (!flagOf(item) || flagOf(item).id !== id) { staleFlags.delete(item); continue; }
-        if (await setFlagRead(item, null)) staleFlags.delete(item);
+        if ((await setFlagRead(item, null, id)) && staleFlags.get(item) === id) staleFlags.delete(item);
     }
 }
 // (Rechecks 102–103) Every pending activity set through here: the one it replaces retired first — its own toggle record put back, never another's.
@@ -1411,6 +1436,14 @@ async function setPending(actorUuid, entry) {
     // (Recheck 104: another activity after a hit whose damage is still unrolled — that toggle back too.)
     await releaseArmed(actorUuid, entry.toggle ?? null, entry.token ?? null);
     pendingActivities.set(actorUuid, entry);
+}
+// (Recheck 106) The plan when the GM already has its sheet's broad switch on: its die left to the sheet, its notes saying so.
+function presetSheetPlan(plan, item) {
+    const attack = plan.sheetToggle.attack;
+    const note = attack
+        ? `Its sheet's ${item.name} switch is already on, so both attack rolls already take the ${String(attack).replace("-", "−")} — don't add it again. Both use its current multiple attack penalty. Switch it off after the second Strike: it applies to every attack while on.`
+        : `Its sheet's ${item.name} switch is already on, so the extra damage comes from the sheet — the card adds none. Switch it off after this Strike: it applies to every Strike while on.`;
+    return { ...plan, onHit: { ...plan.onHit, damage: [] }, presetSheet: true, notes: [note, ...(plan.notes ?? []).filter((line) => !/^Both attack rolls use/.test(line))] };
 }
 // (Rechecks 104–105: one path for a toggle an earlier use left on — put back, and the GM told when that use's damage is still to come.)
 async function releaseArmed(actorUuid, keep, sourceToken) {
@@ -1470,8 +1503,8 @@ export async function togglesAfterReload() {
         const flag = flagOf(item);
         if (!flag) continue;
         // (Recheck 104: a marker known to be stale — its bonus already put back — only cleared, whatever the toggle is now.)
-        if (staleFlags.has(item) && staleFlags.get(item) === flag.id) { if (await setFlagRead(item, null)) staleFlags.delete(item); continue; }
-        const record = { actor, item, domain: flag.domain, option: flag.option, itemId: item.id };
+        if (staleFlags.has(item) && staleFlags.get(item) === flag.id) { if (await setFlagRead(item, null, flag.id)) staleFlags.delete(item); continue; }
+        const record = { actor, item, domain: flag.domain, option: flag.option, itemId: item.id, flagId: flag.id ?? null };
         const wasOn = toggleOn(actor, flag.domain, flag.option);
         armedToggles.set(actor.uuid, record);
         await restoreToggle(actor.uuid, record);
@@ -1479,43 +1512,52 @@ export async function togglesAfterReload() {
         if (wasOn && !toggleOn(actor, flag.domain, flag.option)) await noteToGM(actor, null, [`<strong>${htmlEscape(item.name)}</strong>: its bonus, left on by the module before the reload, is off again. If you had switched it on yourself, switch it back on.`]).catch(() => null);
     }
 }
-// (Follow-up audit A3; recheck 105) A series of Strikes from one activity (For Nirmathas!, Thunderous Tail, Bloody Assault): each counted Strike's
-// creature (its token and actor) and degree. A same-target series refuses a Strike at another creature (or another creature now in that token), a
-// different-target one a creature already struck; Bloody Assault's are opponents (not the creature's allies). A save on each hit (its DC by the
-// degree), a save when every Strike hit the one creature, or a card once every Strike hit and PF2e applied damage from that very Strike to each
-// creature — the damage-taken message's weapon, token and creature all that Strike's, before the creature's next attack. The series ends with its
-// last Strike, a Strike with another weapon, another of its abilities, or its turn.
+// (Follow-up audit A3; rechecks 105–106) A series of Strikes from one activity (For Nirmathas!, Thunderous Tail, Bloody Assault): each counted
+// Strike's creature (its token and actor) and degree. A same-target series refuses a Strike at another creature (or another creature now in that
+// token); a different-target one a creature already struck (by token or actor — a linked twin is the same creature). Bloody Assault's are enemies as
+// PF2e has them (enemyOf); a relationship it can't tell is the GM's to confirm. A save on each hit (its DC by the degree), a save when every Strike
+// hit the one creature, or Bloody Assault's bleed: automatic when PF2e's damage-taken message for each Strike — its weapon, creature and token —
+// shows Hit Points or temporary Hit Points lost before the next attack; none when such a message shows nothing lost; otherwise one GM question
+// naming both creatures. The two paths never both post. The series ends with its last Strike, any other attack, another of its abilities, its
+// turn, or the GM's End button.
 const seriesWatch = new Map();
 const tokenActor = async (uuid) => { const doc = uuid ? await Promise.resolve(fromUuid(uuid)).catch(() => null) : null; return (doc?.object ?? doc)?.actor ?? null; };
-const dispositionOf = (token) => (token?.document ?? token)?.disposition;
 async function seriesStrike(message, pending, { actor, strike, target, targetToken, context, hit }) {
     const series = pending.plan.series;
     const name = pending.item.name;
+    const tries = (pending.tries ??= []);
+    // (Recheck 106: any later attack closes the earlier Strikes' damage windows — before anything else, a refused one too.)
+    for (const each of tries) each.open = false;
+    const watching = seriesWatch.get(actor.uuid);
+    if (watching?.pending === pending) await seriesDamaged(watching);
     const victim = uuidOf(targetToken ?? target);
     const victimActor = target?.actor?.uuid ?? null;
-    const tries = (pending.tries ??= []);
     if (series.target === "same" && tries.length && (victim !== tries[0].victim || victimActor !== tries[0].actor)) { ui.notifications?.warn?.(`${name}: its Strikes are all against ${tries[0].name} — this Strike at ${target?.name ?? "no target"} isn't one of them.`); return; }
-    if (series.target === "different" && victim && tries.some((each) => each.victim === victim)) { ui.notifications?.warn?.(`${name}: each Strike is against a different creature — ${target.name} was already struck, so this Strike isn't one of them.`); return; }
+    if (series.target === "different" && victim && tries.some((each) => each.victim === victim || (victimActor && each.actor === victimActor))) { ui.notifications?.warn?.(`${name}: each Strike is against a different creature — ${target.name} was already struck, so this Strike isn't one of them.`); return; }
     const sourceToken = message.token ?? pending.token ?? null;
-    // (Bloody Assault: "each against a different opponent" — a creature on its own side isn't one.)
-    const ally = series.bothDamaged && dispositionOf(sourceToken) != null && dispositionOf(sourceToken) === dispositionOf(targetToken ?? target);
-    if (ally) { ui.notifications?.warn?.(`${name}: ${target.name} isn't an opponent of ${actor.name}, so this Strike isn't one of them.`); return; }
-    tries.push({ victim, actor: victimActor, name: target?.name ?? null, target, targetToken, outcome: context.outcome, hit: Boolean(hit && target?.actor), strike: strike?.uuid ?? null, open: true });
-    // (Its earlier Strikes' damage windows close: damage after this attack isn't theirs.)
-    for (const each of tries.slice(0, -1)) each.open = false;
+    // (Bloody Assault: "each against a different opponent" — PF2e's enemies; neutral or a friend isn't; nothing to tell by, the GM confirms.)
+    if (series.bothDamaged && target?.actor) {
+        const a = (sourceToken?.document ?? sourceToken)?.actor ?? actor;
+        // (Alliances first — PF2e always has one; without them, dispositions that take sides; a neutral one with no alliance to go by is asked.)
+        const sideOf = (token) => Math.sign(Number((token?.document ?? token)?.disposition) || 0);
+        const known = (a?.alliance !== undefined && target.actor.alliance !== undefined) || (sideOf(sourceToken) !== 0 && sideOf(targetToken ?? target) !== 0);
+        if (known && !enemyOf({ actor: a, document: sourceToken?.document ?? sourceToken }, target)) { ui.notifications?.warn?.(`${name}: ${target.name} isn't an opponent of ${actor.name}, so this Strike isn't one of them.`); return; }
+        if (!known && !(await gmConfirms(name, `Is ${htmlEscape(target.name)} an opponent of ${htmlEscape(actor.name)}?`))) return;
+    }
+    tries.push({ victim, actor: victimActor, name: target?.name ?? null, target, targetToken, outcome: context.outcome, hit: Boolean(hit && target?.actor), strike: strike?.uuid ?? null, open: true, dealt: null });
     const last = tries.length >= series.count;
-    const rider = (plan, entry) => ({ plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: strike?.name ?? "its Strike", cost: "activity" } });
+    const entry = tries.at(-1);
+    const rider = (plan) => ({ plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: strike?.name ?? "its Strike", cost: "activity" } });
     if (last) {
         pendingActivities.delete(actor.uuid);
         if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle);
     }
-    const entry = tries.at(-1);
     const save = series.perHit?.[context.outcome];
-    if (save && entry.hit && (await sameCreature(entry))) await postCard(rider(save, entry));
-    if (series.bothHit && last && tries.every((each) => each.hit) && tries.every((each) => each.victim === victim && each.actor === victimActor) && (await sameCreature(entry))) await postCard(rider(series.bothHit, entry));
+    if (save && entry.hit && (await sameCreature(entry))) await postCard(rider(save));
+    if (series.bothHit && last && tries.every((each) => each.hit) && tries.every((each) => each.victim === victim && each.actor === victimActor) && (await sameCreature(entry))) await postCard(rider(series.bothHit));
     if (series.bothDamaged) {
         if (!tries.every((each) => each.hit)) { seriesWatch.delete(actor.uuid); return; }
-        const watch = seriesWatch.get(actor.uuid)?.pending === pending ? seriesWatch.get(actor.uuid) : { pending, actor, sourceToken, damaged: new Set(), turn: pending.turn ?? null, at: Date.now() };
+        const watch = seriesWatch.get(actor.uuid)?.pending === pending ? seriesWatch.get(actor.uuid) : { pending, actor, sourceToken, turn: pending.turn ?? null, at: Date.now() };
         seriesWatch.set(actor.uuid, watch);
         await seriesDamaged(watch);
     }
@@ -1528,41 +1570,82 @@ async function sameCreature(entry) {
     ui.notifications?.warn?.(`${entry.name ?? "The creature struck"} isn't in its token any more (or the token now holds another creature) — nothing posted for it.`);
     return false;
 }
-// (Recheck 105: another attack by the creature closes its series' damage windows — and a Strike with another weapon, or no series Strike at all, ends
-// a series still waiting.)
-function seriesAfterAttack(actor, counted) {
-    const watch = seriesWatch.get(actor.uuid);
-    if (watch && !counted) for (const each of watch.pending.tries ?? []) each.open = false;
+// (The active GM's answer to a yes-or-no question; no dialog to ask with, no.)
+async function gmConfirms(title, question) {
+    // (Called on DialogV2 itself: its confirm uses this.)
+    const Dialog = globalThis.foundry?.applications?.api?.DialogV2;
+    if (typeof Dialog?.confirm !== "function") return false;
+    return Boolean(await Promise.resolve(Dialog.confirm({ window: { title }, content: `<p>${question}</p>`, rejectClose: false })).catch(() => false));
 }
-// (PF2e's damage-taken message: its appliedDamage names the creature, its origin the Strike's weapon, its speaker the creature's token. Hit Points or
-// temporary Hit Points lost. Every piece must be there and match.)
+// (Recheck 105: a finished series' damage windows close at the creature's next attack.)
+function seriesAfterAttack(actor) {
+    const watch = seriesWatch.get(actor.uuid);
+    if (!watch) return;
+    for (const each of watch.pending.tries ?? []) each.open = false;
+    seriesDamaged(watch).catch((error) => console.warn(`${MODULE_ID} | a series' damage`, error));
+}
+// (PF2e's damage-taken message: its origin the Strike's weapon, its speaker the creature's token, its appliedDamage the creature — or null when
+// nothing was applied. Evidence only when weapon and token are both there and match.)
 export async function seriesAfterDamage(message) {
-    const applied = message.flags?.pf2e?.appliedDamage;
-    if (message.flags?.pf2e?.context?.type !== "damage-taken" || !applied || applied.isHealing) return;
-    if (!(applied.updates ?? []).some((entry) => /^system\.attributes\.hp\.(?:value|temp)$/.test(entry.path) && Number(entry.value) > 0)) return;
+    if (message.flags?.pf2e?.context?.type !== "damage-taken") return;
+    const applied = message.flags.pf2e.appliedDamage ?? null;
+    if (applied?.isHealing) return;
     const origin = message.flags.pf2e.origin?.uuid ?? null;
     const speaker = message.speaker?.token && message.speaker?.scene ? `Scene.${message.speaker.scene}.Token.${message.speaker.token}` : uuidOf(message.token);
-    if (!origin) return;
+    if (!origin || !speaker) return;
+    const lost = Boolean(applied && (applied.updates ?? []).some((entry) => /^system\.attributes\.hp\.(?:value|temp)$/.test(entry.path) && Number(entry.value) > 0));
     for (const watch of [...seriesWatch.values()]) {
         if (Date.now() - watch.at > ACTIVITY_WAIT || (watch.turn && !sameTurn(watch.turn, watch.pending.token))) { seriesWatch.delete(watch.actor.uuid); continue; }
-        const struck = (watch.pending.tries ?? []).find((each) => each.open && each.hit && each.actor === applied.uuid && each.strike === origin && (!speaker || !each.victim || speaker === each.victim));
+        const struck = (watch.pending.tries ?? []).find((each) => each.open && each.hit && each.dealt === null && each.strike === origin && speaker === each.victim && (!applied || applied.uuid === each.actor));
         if (!struck) continue;
+        struck.dealt = lost;
         struck.open = false;
-        watch.damaged.add(struck.victim);
         await seriesDamaged(watch);
     }
 }
+// (Every Strike's damage known: all dealt, the card; any not, nothing. A window closed with nothing known: the GM's one question, once.)
 async function seriesDamaged(watch) {
     const { pending } = watch;
     const tries = pending.tries ?? [];
-    if (tries.length < pending.plan.series.count || !tries.every((each) => watch.damaged.has(each.victim))) {
-        // (A window closed with no damage seen: this series can't qualify any more.)
-        if (tries.length >= pending.plan.series.count && tries.some((each) => !each.open && !watch.damaged.has(each.victim))) seriesWatch.delete(watch.actor.uuid);
-        return;
-    }
+    if (tries.length < pending.plan.series.count || watch.done) return;
+    if (tries.some((each) => each.dealt === false)) { watch.done = true; seriesWatch.delete(watch.actor.uuid); return; }
+    const unknown = tries.filter((each) => each.dealt === null);
+    if (unknown.some((each) => each.open)) return;
+    watch.done = true;
     seriesWatch.delete(watch.actor.uuid);
+    if (unknown.length) {
+        const names = tries.map((each) => htmlEscape(each.name ?? "a creature")).join(" and ");
+        if (!(await gmConfirms(pending.item.name, `Did both of these Strikes by ${htmlEscape((watch.sourceToken?.document ?? watch.sourceToken)?.name ?? watch.actor.name)} — at ${names} — deal damage after resistances (Hit Points or temporary Hit Points)?`))) return;
+    }
     for (const each of tries) if (!(await sameCreature(each))) return;
     await postCard({ plan: pending.plan.series.bothDamaged, item: pending.item, sourceActor: watch.actor, sourceToken: watch.sourceToken, tokens: tries.map((each) => each.target), rider: { strikeName: "its Strikes", cost: "activity" } });
+}
+// (Recheck 106: the GM's End button for a series still open — "up to three".)
+export async function endSeries(actorUuid, at) {
+    const pending = pendingActivities.get(actorUuid);
+    if (!pending?.plan?.series || (at && pending.at !== at)) return false;
+    await retirePending(actorUuid);
+    const watch = seriesWatch.get(actorUuid);
+    if (watch?.pending === pending) { for (const each of pending.tries ?? []) each.open = false; await seriesDamaged(watch); }
+    return true;
+}
+async function seriesEndNote(item, sourceToken, at) {
+    const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+    await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item.name)}</strong>: its Strikes are counted until its last one, another attack, another of its abilities or the end of its turn.</p><p><button type="button" data-aar-series-end>End ${htmlEscape(item.name)}</button></p>`, speaker: { alias: "GM" }, whisper: gms, flags: { [MODULE_ID]: { seriesEnd: { actorUuid: item.actor.uuid, at } } } })).catch(() => null);
+}
+function wireSeriesEnd(message, html) {
+    const flag = message.flags?.[MODULE_ID]?.seriesEnd;
+    if (!flag) return;
+    for (const button of html.querySelectorAll?.("[data-aar-series-end]") ?? []) {
+        if (button.dataset.wired) continue;
+        button.dataset.wired = "1";
+        button.addEventListener("click", async () => {
+            if (!game.user.isGM) return ui.notifications.warn("The GM ends this.");
+            if (!isActiveGM()) return ui.notifications.warn("The active GM's client keeps this series — end it there.");
+            const ended = await endSeries(flag.actorUuid, flag.at);
+            ui.notifications.info?.(ended ? "Ended." : "It had already ended.");
+        });
+    }
 }
 // A poisoned weapon's poison (batch 41), until its next weapon Strike that hits.
 const pendingPoisons = new Map();
@@ -1739,7 +1822,7 @@ export async function cardsForRiders(message) {
     const waiting = armedToggles.get(actor.uuid);
     if (waiting?.hit && !pendingActivities.get(actor.uuid)?.toggle) await restoreToggle(actor.uuid, waiting);
     // (Recheck 105: a finished series' damage windows close at the creature's next attack.)
-    if (!pendingActivities.get(actor.uuid)?.plan?.series) seriesAfterAttack(actor, false);
+    if (!pendingActivities.get(actor.uuid)?.plan?.series) seriesAfterAttack(actor);
     // (The activity's Strike, hit or miss, uses it up.)
     const pending = pendingActivities.get(actor.uuid);
     // (Recheck 102: an activity with a toggle is its token's, this turn's — another token of the same actor, or a later turn, doesn't take it.)
@@ -1760,7 +1843,8 @@ export async function cardsForRiders(message) {
         const spellAttack = pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
         // (Recheck 105: a series takes weapon or natural Strikes only, never a spell's attack roll; a Strike with another weapon ends it.)
         const seriesStrikeRoll = pending.plan.series && !spellRoll && ["weapon", "melee"].includes(strike?.type) && strikeMatches(pending.plan, strike);
-        if (pending.plan.series && !seriesStrikeRoll && !spellRoll) { pendingActivities.delete(actor.uuid); seriesAfterAttack(actor, false); }
+        // (Recheck 106: any other attack between — a spell's too — ends it.)
+        if (pending.plan.series && !seriesStrikeRoll) { pendingActivities.delete(actor.uuid); seriesAfterAttack(actor); }
         if (seriesStrikeRoll && !spellAttack) await seriesStrike(message, pending, { actor, strike: used, target, targetToken, context, hit });
         else if (pending.plan.series) { /* not one of its Strikes */ }
         else if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {

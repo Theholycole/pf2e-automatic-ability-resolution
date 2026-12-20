@@ -2653,13 +2653,15 @@ function mightySingleAttack(item, actor) {
 
 // (Follow-up audit A3) The item's own toggle when every bonus the text names sits behind it: a toggleable RollOption, and for each wanted entry a
 // FlatModifier (value) or DamageDice (dice, die, type or category) predicated on that option, on a selector that fits. { domain, option } or null.
-function nativeToggleFor(item, wanted, selector) {
+function nativeToggleFor(item, wanted, selector, { broad = false } = {}) {
     const rules = item.system?.rules ?? [];
     const toggle = rules.find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
     if (!toggle || !wanted.length) return null;
     // (Recheck 105: a bonus behind a broad selector — every Strike's damage, every attack — would reach its other attacks while on; not used.)
     const behind = rules.filter((rule) => [rule?.predicate ?? []].flat().includes(toggle.option) && selector(String([rule.selector].flat()[0] ?? "")));
-    if (behind.some((rule) => /^(?:strike-damage|damage|attack|strike-attack-roll|attack-roll|all)$/.test(String([rule.selector].flat()[0] ?? "")))) return null;
+    const wide = behind.some((rule) => /^(?:strike-damage|damage|attack|strike-attack-roll|attack-roll|all)$/.test(String([rule.selector].flat()[0] ?? "")));
+    // (Recheck 106: asked for broad ones — the sheet's own switch, never armed, only read: a GM who has it on already has the bonus.)
+    if (wide !== broad) return null;
     const found = wanted.every((want) => behind.some((rule) => (want.value != null ? rule.key === "FlatModifier" && Number(rule.value) === want.value : rule.key === "DamageDice" && Number(rule.diceNumber) === want.dice && rule.dieSize === `d${want.die}` && (!want.type || rule.damageType === want.type) && (!want.category || rule.category === want.category))));
     return found ? { domain: toggle.domain ?? "all", option: toggle.option } : null;
 }
@@ -2675,7 +2677,8 @@ function strikeException(item, actor) {
     const actions = Number(item.system?.actions?.value) || 1;
     const NAME = "(?:The )?[\\w' -]+?";
     const PRO = "(?:its|his|her|their)";
-    const activity = (rest) => ({ builtin: "strike-activity", actions, strides: 0, attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, ...rest });
+    // (Recheck 106: bound — its Strikes are this token's, this encounter turn's — whatever its toggle.)
+    const activity = (rest) => ({ builtin: "strike-activity", actions, strides: 0, attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, bound: true, ...rest });
     const condition = (slug, duration = null) => ({ slug, value: null, duration });
     const untilNext = { mode: "fixed", value: 1, unit: "rounds", expiry: "turn-start", anchor: "source-turn" };
     let match;
@@ -2715,6 +2718,7 @@ function strikeException(item, actor) {
     if ((match = new RegExp(`^(?:Frequency once per round )?(?:Effect )?${NAME} makes two ([\\w' -]+?) Strikes against the same target\\. Both Strikes use ${NAME}['’]s current multiple attack penalty, but each Strike takes a [–-](\\d+) penalty\\. A target hit by both attacks on the same turn must also succeed at a CHECK saving throw or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && fixedSave(checks[0])) {
         // (Recheck 105: its sheet's −2 sits on every attack, so the module never switches it; the GM takes −2 on these two attack rolls.)
         const native = nativeToggleFor(item, [{ value: -Number(match[2]) }], (selector) => selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-attack`);
+        const sheet = native ? null : nativeToggleFor(item, [{ value: -Number(match[2]) }], (selector) => selector === "attack" || selector === "strike-attack-roll", { broad: true });
         const once = /^Frequency once per round /i.test(words);
         return activity({
             strike: sheetStrikeName(actor, match[1].toLowerCase()),
@@ -2722,6 +2726,7 @@ function strikeException(item, actor) {
             onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
             series: { count: 2, target: "same", bothHit: proneSave(checks[0]) },
             ...(native ? { nativeToggle: native } : {}),
+            ...(sheet ? { sheetToggle: { ...sheet, attack: -Number(match[2]) } } : {}),
             notes: [`Both attack rolls use its current multiple attack penalty (the second doesn't increase it)${native ? "" : `, and each takes a −${match[2]} penalty — add it to both rolls`}.`, ...(once ? ["Once per round."] : [])]
         });
     }
@@ -2750,7 +2755,8 @@ function strikeException(item, actor) {
     }
     // Hit 'Em Hard.
     if ((match = new RegExp(`^${NAME} unleashes a particularly powerful attack and makes a melee ([\\w' -]+?) Strike that counts as two attacks when calculating ${PRO} multiple attack penalty\\. If this strike hits, (?:he|she|it|they) deals? an extra (\\d+)d(\\d+) points of damage; on a critical hit, the creature struck must succeed at a CHECK save or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && checks[0]?.save && checks[0].dc && !checks[0].basic) {
-        const native = nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === "strike-damage" || selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-damage`);
+        const native = nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-damage`);
+        const sheet = native ? null : nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === "strike-damage", { broad: true });
         const prone = { kind: "condition", slug: "prone", value: null, duration: null };
         const save = {
             ...base(item, { time: "free" }),
@@ -2765,7 +2771,8 @@ function strikeException(item, actor) {
             strikeRanged: false,
             countsAs: 2,
             onHit: { conditions: [], critical: null, push: null, damage: native ? [] : [`${match[2]}d${match[3]}[strike]`], save, saveOn: "criticalSuccess", size: null },
-            ...(native ? { nativeToggle: native } : {})
+            ...(native ? { nativeToggle: native } : {}),
+            ...(sheet ? { sheetToggle: sheet } : {})
         });
     }
     return null;

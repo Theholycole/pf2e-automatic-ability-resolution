@@ -367,3 +367,40 @@ test("recheck 105: a failed marker clear, a fresh use, then the retry — the fr
     assert.deepEqual([item.flags[ID].armedToggle, t.actor.rollOptions.damage["overhand-smash"]], [fresh, true]);
     game.combat = null; game.combats = null;
 });
+
+// (Recheck 106) Marker writes one at a time per item, by id: a vetoed fresh write never switches the bonus on behind a stale marker of the same
+// option; a stale clear still in flight when a fresh use arms finishes first, and the fresh marker it can't name stays.
+test("recheck 106: a vetoed fresh marker; a stale clear in flight during a fresh use", async () => {
+    for (const mode of ["veto", "during"]) {
+        const goat = tokenOf(`Goat6${mode}`, 100, ["animal"]);
+        const { t } = volodmyra();
+        t.actor.uuid += `.r106${mode}`;
+        scene.tokens = [t, goat];
+        setCombat([t, goat]);
+        const item = smashItem(t.actor);
+        const plan = compileAbility(item, { actor: t.actor });
+        const axe = { name: "Greataxe", type: "melee", uuid: `Item.axe6${mode}`, actor: t.actor, system: { traits: { value: [] } } };
+        const unset = item.unsetFlag.bind(item), set = item.setFlag.bind(item);
+        item.unsetFlag = async () => null;
+        await live.playAbility(item, plan, t, [goat]);
+        const first = item.flags[ID].armedToggle.id;
+        await attack(t, goat, axe, "failure");
+        let retry;
+        if (mode === "veto") { item.unsetFlag = unset; item.setFlag = async () => null; }
+        else {
+            let go; const gate = new Promise((resolve) => { go = resolve; });
+            item.unsetFlag = async (...args) => { await gate; return unset(...args); };
+            retry = live.retryStaleFlags();
+            setTimeout(go, 20);
+        }
+        await live.playAbility(item, plan, t, [goat]);
+        if (retry) await retry;
+        else await live.retryStaleFlags();
+        const now = item.flags[ID]?.armedToggle ?? null;
+        const on = Boolean(t.actor.rollOptions.damage["overhand-smash"]);
+        if (mode === "veto") assert.deepEqual([on, now], [false, null], mode);
+        else assert.deepEqual([on, Boolean(now && now.id !== first)], [true, true], mode);
+        item.setFlag = set; item.unsetFlag = unset;
+        game.combat = null; game.combats = null;
+    }
+});
