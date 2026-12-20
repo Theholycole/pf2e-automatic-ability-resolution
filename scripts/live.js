@@ -638,11 +638,23 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             return;
         }
         // (Position family: on the creature it holds — exactly one target, Grabbed or Restrained now; a requirement it can't see, the GM confirms.)
+        // (Recheck 37: held by this creature — another known holder or another Level refused; a hold of unknown source the GM confirms on the
+        // requirement's words.)
         if (plan.targeting?.held) {
-            const holdsIt = chosenTargets.length === 1 && [...(chosenTargets[0].actor?.itemTypes?.condition ?? [])].some((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.active !== false);
-            if (!holdsIt) { ui.notifications?.warn?.(`${item.name}: target the one creature ${sourceToken?.name ?? item.actor.name} has Grabbed (it must be Grabbed or Restrained).`); return; }
+            const holder = sourceToken?.document ?? sourceToken;
+            const hold = chosenTargets.length === 1 && holder ? holdState(holder, chosenTargets[0]) : "no";
+            if (hold === "other") { ui.notifications?.warn?.(`${item.name}: ${chosenTargets[0].name} is held by another creature.`); return; }
+            if (hold === "no") { ui.notifications?.warn?.(`${item.name}: target the one creature ${sourceToken?.name ?? item.actor.name} has Grabbed (Grabbed or Restrained, on its Level).`); return; }
+            if (hold === "unknown" && !(await confirmHold(item, sourceToken, chosenTargets[0], plan))) return;
             if (plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
+            if (holdState(holder, chosenTargets[0]) !== hold) { ui.notifications?.warn?.(`${item.name}: ${chosenTargets[0].name}'s hold changed — use it again.`); return; }
         }
+        // (Recheck 37: a move through creatures up to a size — a known bigger one refused; its Strike against each first where it says so.)
+        if (plan.targeting?.trample?.size) {
+            const big = chosenTargets.filter((token) => !fitsSize(token.actor?.system?.traits?.size?.value, plan.targeting.trample.size));
+            if (big.length) { ui.notifications?.warn?.(`${item.name}: only ${plan.targeting.trample.size} or smaller creatures — not ${big.map((token) => token.name).join(", ")}.`); return; }
+        }
+        if (plan.confirmHit && !(await confirmWords(item, sourceToken, plan.confirmHit, "Were these the creatures it hit?"))) return;
         // (Saves audit, Ball Lightning Breath: one damage roll; the primary's card, then the arcs' to its nearest creatures at their own DC.)
         if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
         const fixed = sourceToken ? areaRecipients(plan, sourceToken) : null;
@@ -917,6 +929,31 @@ async function selfPetrifyNow(item, plan, sourceToken) {
 }
 
 // (State family) The printed words to the GM, "Can it do this now?": true to go on; no dialog or a no, a GM note and false.
+// (Recheck 37: who holds a creature — PF2e's Grabbed doesn't say; the module's own grab Effect does.) "known": this holder's; "other": another's;
+// "unknown": Grabbed or Restrained with no holder recorded; "no": not held, or on another Level.
+function holdState(holder, other) {
+    const otherDoc = other?.document ?? other;
+    const actor = otherDoc?.actor ?? other?.actor;
+    if (!actor || !holder || !sameLevel(holder, otherDoc) || (holder.parent && otherDoc?.parent && holder.parent !== otherDoc.parent && holder.parent.id !== otherDoc.parent.id)) return "no";
+    const swallowed = (actor.itemTypes?.effect ?? []).some((effect) => effect.flags?.[MODULE_ID]?.swallowed);
+    if (!["grabbed", "restrained"].some((slug) => (actor.itemTypes?.condition ?? []).some((entry) => entry.slug === slug && entry.active !== false)) || swallowed) return "no";
+    const knownBy = (actor.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug)).map((effect) => effect.flags[MODULE_ID].timedCondition.sourceActorUuid).filter(Boolean);
+    if (!knownBy.length) return "unknown";
+    return knownBy.includes(holder.actor?.uuid) ? "known" : "other";
+}
+
+async function confirmHold(item, sourceToken, target, plan) {
+    return confirmWords(item, sourceToken, `${plan.requires ? `Requirements: ${plan.requires}. ` : ""}PF2e doesn't record who holds ${target.name}.`, `Is ${target.name} held by ${sourceToken?.name ?? item.actor.name}, as that says?`);
+}
+
+async function confirmWords(item, sourceToken, words, question) {
+    const DialogV2 = foundry?.applications?.api?.DialogV2;
+    if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: ${htmlEscape(words)} ${htmlEscape(question)} — not used.`]); return false; }
+    const yes = await DialogV2.confirm({ window: { title: item.name }, content: `<p>${htmlEscape(words)}</p><p>${htmlEscape(question)}</p>` }).catch(() => false);
+    if (!yes) await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: not used — the GM said no.`]);
+    return Boolean(yes);
+}
+
 async function confirmPrinted(item, sourceToken, plan) {
     const DialogV2 = foundry?.applications?.api?.DialogV2;
     const printed = htmlEscape(plan.gmText ?? "");
@@ -1945,6 +1982,11 @@ async function press(message, action, targetId, data = {}) {
         if (state.plan?.trigger?.nextHit) throw new Error(`${state.ability.name} is on the first creature its Strike hit; its target can't change.`);
         if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
+        // (Recheck 37: a move through creatures up to a size — a known bigger one refused on retarget too.)
+        if (state.plan?.targeting?.trample?.size && Array.isArray(data.targetUuids)) {
+            const big = (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor && !fitsSize(token.actor.system?.traits?.size?.value, state.plan.targeting.trample.size));
+            if (big.length) throw new Error(`${state.ability.name}: only ${state.plan.targeting.trample.size} or smaller creatures — not ${big.map((token) => token.name).join(", ")}.`);
+        }
         let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
         // (Recheck 13: each creature once, the same list checked and put on the card.)
         tokens = [...new Map(tokens.filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id, token])).values()];
@@ -2145,6 +2187,15 @@ async function applyCardNow(message) {
     const state = stateOf(message);
     if (!state || state.status !== "open") return null;
     if (state.kind !== "effect" && !allRolled(state)) throw new Error("Not every target has rolled yet.");
+    // (Recheck 37: on the creature it holds — still held, not by another, before anything's applied.)
+    if (state.plan?.targeting?.held) {
+        const holder = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+        for (const target of state.targets) {
+            const token = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
+            const hold = holder && token ? holdState(holder, token) : "no";
+            if (hold === "no" || hold === "other") throw new Error(`${target.name} isn't held by ${state.source.name} any more; nothing was applied.`);
+        }
+    }
     const core = game.modules.get(CORE_ID)?.api;
     if (!core) throw new Error("The resolution core isn't active.");
     const caster = { id: "source" };

@@ -276,6 +276,9 @@ export function cardHTML(state) {
     const empty = state.targets.length ? "" : state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? `<p class="aar-hint">No eligible creature is in its area. After creatures move, press Refresh area.</p>` : `<p class="aar-hint">No targets: target the creatures, then press Use my targets.</p>`;
     const rider = state.rider ? ` <span class="aar-rider">after ${escape(state.rider.strikeName)}</span>` : state.cause ? ` <span class="aar-rider">${escape(state.cause)}</span>` : "";
     const warning = state.warning ? `<p class="aar-warning">${escape(state.warning)}</p>` : "";
+    // (Recheck 37: a move through creatures up to a size — its limits on the card: the size, how far it moves, each creature once.)
+    const trample = state.plan?.targeting?.trample;
+    const limits = trample?.size && trample.size !== "gargantuan" ? `<p class="aar-hint">Only ${escape(trample.size[0].toUpperCase() + trample.size.slice(1))} or smaller creatures, each once; it moves up to ${trample.strides === 2 ? "double its Speed" : "its Speed"}.</p>` : "";
     // Damage by the number of actions: the GM's pick while the card is open, then the count used.
     const counts = actionCounts(state.plan);
     const actions = !counts.length ? ""
@@ -287,7 +290,7 @@ export function cardHTML(state) {
     const typePicker = !types.length ? ""
         : state.status === "open" ? `<p class="aar-actions">Damage type: ${types.map((type) => `<button type="button" data-aar-action="damage-type" data-type="${escape(type)}" data-gm-only="true"${type === chosenType ? ' class="aar-chosen" disabled' : ""}>${escape(type)}</button>`).join("")}</p>`
         : `<p class="aar-actions">As ${escape(chosenType)} damage</p>`;
-    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}</section>`;
+    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${limits}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}</section>`;
 }
 
 // An effect card: the effect, who gets it, the targets (allies marked), Apply.

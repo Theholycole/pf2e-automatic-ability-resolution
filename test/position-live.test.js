@@ -1,0 +1,73 @@
+// (Recheck 37) On the creature it holds: a known other holder refused, an unknown one the GM confirms, the card's creature fixed, the hold
+// checked again at Apply; a move through creatures up to a size refuses a known bigger one.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const ID = "pf2e-automatic-ability-resolution";
+const posted = [];
+const warns = [];
+let answer = true;
+const users = [{ id: "gm", isGM: true }];
+const msgs = new Map();
+Object.assign(globalThis, {
+    Hooks: { on() {}, callAll() {} },
+    ui: { notifications: { error() {}, warn: (m) => warns.push(m) } },
+    game: { user: users[0], users: Object.assign(users, { activeGM: users[0] }), modules: { get: () => null }, messages: msgs, time: { worldTime: 0 }, combat: null },
+    document: { getElementById: () => true, querySelectorAll: () => [] },
+    foundry: { applications: { api: { DialogV2: { confirm: async () => answer } } }, utils: { deepClone: structuredClone } },
+    ChatMessage: { getWhisperRecipients: () => [users[0]], getSpeaker: () => ({ alias: "Bergworm" }), create: async (data) => { const m = { id: `m${posted.length + 1}`, ...data, getFlag(id, k) { return this.flags?.[id]?.[k]; }, async update(changes) { for (const [key, value] of Object.entries(changes)) { if (!key.includes(".")) { this[key] = value; continue; } const path = key.split("."); const last = path.pop(); path.reduce((o, k) => (o[k] ??= {}), this)[last] = value; } return this; } }; posted.push(m); msgs.set(m.id, m); return m; } },
+    fromUuidSync: () => null
+});
+users[0].isSelf = true;
+const live = await import("../scripts/live.js");
+const { compileAbility } = await import("../src/compiler/index.js");
+
+const scene = { id: "s", grid: { size: 100, distance: 5 } };
+const token = (name, { held = false, by = null, size = "med" } = {}) => {
+    const actor = { uuid: `Actor.${name}`, name, type: "npc", system: { traits: { size: { value: size } }, attributes: { hp: { value: 50, max: 50 } } },
+        itemTypes: { condition: held ? [{ slug: "grabbed", active: true }] : [], effect: by ? [{ flags: { [ID]: { timedCondition: { slug: "grabbed", sourceActorUuid: by } } } }] : [] } };
+    return { id: name, uuid: `Token.${name}`, name, parent: scene, x: 0, y: 0, width: 1, height: 1, actor, document: null };
+};
+const worm = token("Bergworm");
+const tokens = new Map();
+globalThis.fromUuid = async (uuid) => tokens.get(uuid) ?? null;
+tokens.set(worm.uuid, worm);
+const gnaw = { type: "action", name: "Gnaw", uuid: null, actor: worm.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, rules: [], description: { value: "<p><strong>Requirements</strong> The bergworm has a creature Grabbed from its jaws Strike</p><hr /><p><strong>Effect</strong> The bergworm gnaws on the target creature. This deals @Damage[1d10[piercing],1d6[cold]]{1d10 piercing damage and 1d6 cold damage}.</p>" } } };
+const plan = compileAbility(gnaw, { actor: worm.actor, pack: "pfs-season-3-bestiary" });
+
+test("held: another known holder refused; unknown confirmed by the GM; the card's creature fixed; Apply refused once it's free", async () => {
+    assert.equal(plan.lockTargets, true);
+    const other = token("Other", { held: true, by: "Actor.Someone" });
+    await live.playAbility(gnaw, plan, worm, [other]);
+    assert.equal(posted.length, 0);
+    assert.match(warns.at(-1), /held by another creature/);
+    const free = token("Free");
+    await live.playAbility(gnaw, plan, worm, [free]);
+    assert.equal(posted.length, 0);
+    const ally = token("Ally", { held: true });
+    tokens.set(ally.uuid, ally);
+    answer = false;
+    await live.playAbility(gnaw, plan, worm, [ally]);
+    assert.equal(posted.filter((m) => m.flags?.[ID]?.card).length, 0, "the GM said no");
+    answer = true;
+    await live.playAbility(gnaw, plan, worm, [ally]);
+    const card = posted.find((m) => m.flags?.[ID]?.card);
+    assert.ok(card);
+    assert.doesNotMatch(card.content, /Use my targets/);
+    await assert.rejects(live.asGM(card, "targets", null, { targetUuids: [free.uuid] }), /fixed/);
+    ally.actor.itemTypes.condition.length = 0;
+    await assert.rejects(live.asGM(card, "apply", null, {}), /isn't held by Bergworm any more/);
+});
+
+test("trample: a known Huge creature refused for a Small-or-smaller trample", async () => {
+    posted.length = 0;
+    const sunset = token("Sunset");
+    sunset.actor.items = [{ type: "melee", name: "Headbutt", system: { damageRolls: { a: { damage: "1d8+2", damageType: "bludgeoning" } } } }];
+    const trample = { type: "action", name: "Trample", uuid: null, actor: sunset.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 3 }, traits: { value: [] }, rules: [], description: { value: "<p>Princess Sunset Strides up to double its Speed and can move through the spaces of creatures of size Small or smaller, Trampling each creature whose space it enters. The monster deals the damage of the headbutt Strike, but trampled creatures can attempt a basic Reflex save at @Check[reflex|dc:14|basic]</p><p>@Localize[PF2E.NPC.Abilities.Glossary.Trample]</p>" } } };
+    const tplan = compileAbility(trample, { actor: sunset.actor, pack: "one-shot-bestiary" });
+    await live.playAbility(trample, tplan, sunset, [token("Giant", { size: "huge" })]);
+    assert.equal(posted.length, 0);
+    assert.match(warns.at(-1), /only small or smaller/);
+    await live.playAbility(trample, tplan, sunset, [token("Kobold", { size: "sm" })]);
+    assert.match(posted.find((m) => m.flags?.[ID]?.card).content, /Only Small or smaller creatures, each once; it moves up to double its Speed/);
+});

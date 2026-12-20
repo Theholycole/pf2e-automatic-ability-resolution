@@ -41,7 +41,9 @@ function assistOrGM(item, options) {
 function heldAssist(item) {
     if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
     const html = String(item.system?.description?.value ?? "");
-    const text = htmlToPlainText(html.replace(/@Damage\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]\{([^}]*)\}/g, "$1").replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\]/g, (_, stat, dc) => `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`)).replace(/\s+/g, " ").trim();
+    const text = htmlToPlainText(html.replace(/@Damage\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]\{([^}]*)\}/g, "$1").replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\]/g, (_, stat, dc) => `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`)
+        // (Recheck 37: an inline roll by its label — "[[/gmr 1d4 #actions]]{1d4 actions}" → "1d4 actions".)
+        .replace(/\[\[\/(?:gm|b|s)?r ([^\]#]*?)(?: #[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula.trim())).replace(/\s+/g, " ").trim();
     const parts = /^Requirements? (.+?) Effect (.+)$/.exec(text);
     if (!parts) return null;
     const holds = /^(?:The [\w' -]+?|[A-Z][\w'-]+(?: [A-Z][\w'-]+)?) has a creature Grabbed(?: (?:with|from) (?:its|their|his|her) [\w' -]+?)?\.?$/.test(parts[1]);
@@ -52,7 +54,8 @@ function heldAssist(item) {
     const checks = inlineTags(html, "Check").map(readCheck).filter(Boolean);
     const components = damageComponents(html);
     const traits = [...(item.system?.traits?.value ?? [])];
-    const common = { ...base(item), targeting: { target: "the creature it has grabbed", range: "touch", area: null, held: true }, trigger: { event: "use" }, ...(breath ? { requires: parts[1].replace(/\.$/, ""), confirmRequires: true, gmText: text } : {}) };
+    // (Recheck 37: its one creature, fixed — the card's creature can't be swapped; the requirement's words for the GM when who holds it isn't known.)
+    const common = { ...base(item), targeting: { target: "the creature it has grabbed", range: "touch", area: null, held: true }, lockTargets: true, trigger: { event: "use" }, requires: parts[1].replace(/\.$/, ""), ...(breath ? { confirmRequires: true, gmText: text } : {}) };
     // (Its damage, no save: "This deals …" — and Clumsy for a creature that took cold damage "until it receives any kind or amount of healing",
     // the GM's.)
     if (!checks.length && components.length && inlineTags(html, "Damage").length === 1) {
@@ -328,7 +331,8 @@ function strikeComponents(item, name, actor) {
 // size or smaller; each takes the listed Strike's damage (basic Reflex).
 // Inexorable March (2026-10-12, batch 242): a Stride up to its Speed that shoves back each creature in its way, where a creature may stand
 // against it with a Fortitude save — unhurt on a critical success, else taking its fist's damage → Trample's targeting over one Stride, any
-// size: a success bars the way with the fist's damage, a critical success unhurt; a failure is pushed back along its path (a note). null
+// size: a success bars the way, a failure is pushed back along its path (a note), both with the fist's damage; a critical success unhurt
+// (recheck 37: batch 242 had a failure unhurt). null
 // otherwise.
 function inexorableMarch(item, actor) {
     if (item.system?.actionType?.value !== "action") return null;
@@ -345,12 +349,14 @@ function inexorableMarch(item, actor) {
     const components = strikeComponents(item, match[2], actor);
     if (!components.length) return null;
     const hurt = { damage: { mode: "shared", multiplier: 1, sourceComponentIds: components.map((component) => component.id) }, effects: [] };
+    // (Recheck 37: of the creatures that try to stop it, only a critical success avoids the damage — a success stops it there, a failure is
+    // pushed back, both hurt; a creature that steps aside isn't rolled for.)
     return {
         ...base(item),
-        targeting: { target: "creatures whose space it moves through", range: null, area: null, trample: { size: "gargantuan", strides: 1 } },
+        targeting: { target: "creatures that try to stop it", range: null, area: null, trample: { size: "gargantuan", strides: 1 } },
         trigger: { event: "use" },
-        resolution: { kind: "save", check: { roll: "save", statistic: "fortitude", basic: false, against: { dc: "fixed", value: Number(match[1]) } }, sharedDamage: { rollOnce: true, components }, outcomes: { criticalSuccess: none(), success: hurt, failure: none(), criticalFailure: none() } },
-        notes: ["A creature that succeeds bars its way (its movement stops there); one that fails is pushed back ahead of it."]
+        resolution: { kind: "save", check: { roll: "save", statistic: "fortitude", basic: false, against: { dc: "fixed", value: Number(match[1]) } }, sharedDamage: { rollOnce: true, components }, outcomes: { criticalSuccess: none(), success: hurt, failure: hurt, criticalFailure: hurt } },
+        notes: ["Only the creatures that try to stop it roll; one that steps aside is pushed out of its way, unhurt.", "A success stops it there; a failure is pushed back ahead of it. Both take the damage — only a critical success avoids it."]
     };
 }
 
@@ -5189,7 +5195,9 @@ function passThrough(item, actor) {
         targeting: { target: beside ? "creatures it passes beside" : "creatures whose space it moves through", range: null, area: null, trample: { size, strides: twice ? 2 : 1 } },
         trigger: { event: "use", ...(recharge ? { recharge: { formula: recharge, unit: "rounds" } } : {}) },
         resolution: { kind: "save", check: { roll: "save", statistic: "reflex", basic: true, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: components.length ? { rollOnce: true, components } : null, outcomes: rows },
-        ...(notes.length ? { notes } : {})
+        ...(notes.length ? { notes } : {}),
+        // (Recheck 37, Gulping Charge: its body Strike against each creature first — only the ones it hit save; this card is that Strike's damage.)
+        ...(gulps ? { confirmHit: `Only the creatures its ${gulps[1]} Strike hit save against this damage; one it missed takes nothing. Roll the Strike against each first, and don't apply the Strike's own damage — this card is it.` } : {})
     };
 }
 
