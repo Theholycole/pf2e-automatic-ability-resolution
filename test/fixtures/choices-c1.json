@@ -1,0 +1,613 @@
+{
+ "Mirror Gaze | Madam Skerzana": {
+  "pack": "bastion-of-blasphemies-bestiary",
+  "creature": "Madam Skerzana",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "emotion",
+   "fear",
+   "mental",
+   "primal"
+  ],
+  "rules": [],
+  "description": "<p>Madam Skerzana holds aloft her antique silver mirror and gazes through it into the past or future of a creature within 30 feet, infusing its thoughts with visions of their helplessness as a new-born baby or of a potential death from violence or peril in the future. Madam Skerzana chooses if she's showing the past or the future when she uses Mirror Gaze. The targeted creature must attempt a @Check[will|dc:26] save or become affected as indicated below, depending on which vision Madam Skerzana chose to impart.</p>\n<p><strong>The Past</strong> A glowing green eye momentarily opens on the right side of Madam Skerzana's face, and the target creature becomes @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure) as their mind reverts to a limited infantile intellect. At the end of the character's turn, the value of this stupefied condition decreases by 1.</p>\n<p><strong>The Future</strong> A glowing blue eye momentarily opens on the left side of Madam Skerzana's face, and the target creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure) as their mind reels from a harrowing vision of their imminent death. Describe this death vision to the PC briefly, choosing one of the Arudoras that the party has yet to encounter and defeat. When that PC encounters that Arudora later in the campaign, they must attempt a new @Check[will|dc:26|options:inflicts:frightened] save to avoid becoming frightened 1 (frightened 2 on a critical failure) all over again.</p>",
+  "strikes": [
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "unarmed"
+    ],
+    "bonus": 20,
+    "damage": [
+     {
+      "damage": "2d6+12",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Join Us! | Ghostly Guest": {
+  "pack": "bastion-of-blasphemies-bestiary",
+  "creature": "Ghostly Guest",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "divine",
+   "emotion",
+   "mental"
+  ],
+  "rules": [],
+  "description": "<p>The ghostly guest Flies over to a space adjacent to a creature, then extends their arms in an invitation to join the ghost in whatever form of revelry it appears to be engaged in at the moment, be it dancing, drinking, or eating. The target must attempt a @Check[will|dc:24] save to resist the invitation. On a failed save, roll [[/gmr 1d6#Revelry]] to determine what the ghost's current revelry is and what effect the creature endures. If the target fails its save against Join Us! while already enduring a condition inflicted by a previous failed save, the new condition replaces the old condition, and the change in condition leaves the character @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} for 1 round from the disorienting sensations.</p>\n<p><strong>1–2 Dancing</strong> The creature suddenly feels as if they've been dancing the night away. Aches and pains settle into their bodies, and they become @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 1} (@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 2} on a critical failure) for 1 hour.</p>\n<p><strong>3–4 Drinking</strong> The creature suddenly feels dizzy and drunk and becomes @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure) for 1 hour.</p>\n<p><strong>5–6 Eating</strong> The creature suddenly feels bloated and overfull and becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} (@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} on a critical failure) for 1 hour.</p>",
+  "strikes": [
+   {
+    "name": "Ghostly Touch",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "unarmed"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "2d8+4",
+      "damageType": "void"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Inflict Lesser Warpwave | Thick Pelagastr Tail": {
+  "pack": "pfs-season-3-bestiary",
+  "creature": "Thick Pelagastr Tail",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "divine"
+  ],
+  "rules": [],
+  "description": "<p>The pelagastr tail inflicts a lesser warpwave on a creature within 30 feet (@Check[fortitude|dc:22] save to resist).</p>\n<hr />\n<h2>[[/r 1d8 #Lesser Warpwave Effect]]{Lesser Warpwave Effect}</h2>\n<table class=\"pf2e\">\n<thead>\n<tr>\n<th>D8</th>\n<th>Lesser Warpwave Effect</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1}(@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} on a critical failure)</td>\n</tr>\n<tr>\n<td>2</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} and gain @Damage[1d6[healing]] Hit Points</td>\n</tr>\n<tr>\n<td>3</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled}</td>\n</tr>\n<tr>\n<td>4</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 1}(@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 2} on a critical failure)</td>\n</tr>\n<tr>\n<td>5</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized} by filaments of energy</td>\n</tr>\n<tr>\n<td>6</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.nlCjDvLMf2EkV2dl]{Quickened}(Step, Stride, or Strike only)</td>\n</tr>\n<tr>\n<td>7</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1}</td>\n</tr>\n<tr>\n<td>8</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1}(@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure)</td>\n</tr>\n</tbody>\n</table>",
+  "strikes": [
+   {
+    "name": "Tail Slap",
+    "traits": [
+     "chaotic",
+     "magical",
+     "reach-10"
+    ],
+    "bonus": 12,
+    "damage": [
+     {
+      "damage": "1d12+6",
+      "damageType": "bludgeoning"
+     },
+     {
+      "damage": "1d6",
+      "damageType": "spirit"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Inflict Lesser Warpwave | Pelagastr Tail": {
+  "pack": "pfs-season-3-bestiary",
+  "creature": "Pelagastr Tail",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "divine"
+  ],
+  "rules": [],
+  "description": "<p>The pelagastr tail inflicts a lesser warpwave on a creature within 30 feet (@Check[fortitude|dc:20] save to resist).</p>\n<hr />\n<h2>[[/r 1d8 #Lesser Warpwave Effect]]{Lesser Warpwave Effect}</h2>\n<table class=\"pf2e\">\n<thead>\n<tr>\n<th>D8</th>\n<th>Lesser Warpwave Effect</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1}(@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} on a critical failure)</td>\n</tr>\n<tr>\n<td>2</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} and gain @Damage[1d6[healing]] Hit Points</td>\n</tr>\n<tr>\n<td>3</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled}</td>\n</tr>\n<tr>\n<td>4</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 1}(@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 2} on a critical failure)</td>\n</tr>\n<tr>\n<td>5</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized} by filaments of energy</td>\n</tr>\n<tr>\n<td>6</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.nlCjDvLMf2EkV2dl]{Quickened}(Step, Stride, or Strike only)</td>\n</tr>\n<tr>\n<td>7</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1}</td>\n</tr>\n<tr>\n<td>8</td>\n<td>@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1}(@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure)</td>\n</tr>\n</tbody>\n</table>",
+  "strikes": [
+   {
+    "name": "Tail Slap",
+    "traits": [
+     "chaotic",
+     "magical",
+     "reach-10"
+    ],
+    "bonus": 10,
+    "damage": [
+     {
+      "damage": "1d12+3",
+      "damageType": "bludgeoning"
+     },
+     {
+      "damage": "1d4",
+      "damageType": "spirit"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Trick Item | Abridan Ashau": {
+  "pack": "shadows-at-sundown-bestiary",
+  "creature": "Abridan Ashau",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "manipulate"
+  ],
+  "rules": [],
+  "description": "<p>Abridan attempts to trick his staff or a scroll by attempting a Religion check against the item's Trick DC.</p>\n<hr />\n<p><strong>Success</strong> For the rest of his turn, Abridan can spend actions to activate the staff or scroll as if he could normally use it.</p>\n<p><strong>Failure</strong> Abridan can't use the item or try to trick it again this turn, but can try again on subsequent turns.</p>\n<p><strong>Critical Failure</strong> Abridan can't use the item, and can't try to trick it again until his next daily preparation at sunrise.</p>\n<hr />\n<p>The trick DCs for Abridan's items are as follows:</p>\n<ul>\n<li><strong>Major Staff of Healing</strong> @Check[religion|dc:30]</li>\n<li><strong>Scroll of Blindness</strong> @Check[religion|dc:20]</li>\n<li><strong>Scroll of Crisis of Faith</strong> @Check[religion|dc:20]</li>\n<li><strong>Scroll of Heal</strong> @Check[religion|dc:26]</li>\n<li><strong>Scroll of Flame Strike</strong> @Check[religion|dc:26]</li>\n<li><strong>Scroll of Sound Burst</strong> @Check[religion|dc:23]</li>\n</ul>",
+  "strikes": [
+   {
+    "name": "Staff",
+    "traits": [
+     "two-hand-d8"
+    ],
+    "bonus": 16,
+    "damage": [
+     {
+      "damage": "1d4+4",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Sprinkle Pixie Dust | Pin Tingwheely": {
+  "pack": "extinction-curse-bestiary",
+  "creature": "Pin Tingwheely",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "manipulate"
+  ],
+  "rules": [],
+  "description": "<p>Pin sprinkles pixie dust onto one of his arrows. If Pin hits a creature with that arrow before his next turn, the arrow inflicts one of the following special effects instead of dealing damage. Each effect depends on the target's @Check[will|dc:26] save. On a critical hit, the target treats its save result as one degree worse.</p>\n<ul>\n<li><strong>Befuddlement</strong> (enchantment, mental) On a failed Will save, the target is @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} for 1 minute (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure).</li>\n<li><strong>Charm</strong> (emotion, enchantment, incapacitation, mental) The target suffers the result of a 4th-rank @UUID[Compendium.pf2e.spells-srd.Item.vLA0q0WOK2YPuJs6]{Charm} spell, except it doesn't gain a bonus to its save if the only hostile act was Pin firing his bow, and Pin can choose to direct the target's adoration to another creature rather than himself.</li>\n<li><strong>Memory Loss</strong> (divination, mental) On a failed Will save, the target loses the last 5 minutes of its memory. Pin can add a single false memory if he chooses, which is the only memory the target retains in that time period.</li>\n<li><strong>Reckless Pride</strong> (emotion, enchantment, mental) The target suffers the result of @UUID[Compendium.pf2e.spells-srd.Item.J8pL8yTshga8QOk8]{Delusional Pride}.</li>\n</ul>",
+  "strikes": [
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "versatile-s"
+    ],
+    "bonus": 18,
+    "damage": [
+     {
+      "damage": "1d6+10",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Longbow",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "volley-20"
+    ],
+    "bonus": 19,
+    "damage": [
+     {
+      "damage": "2d6+10",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Sprinkle Pixie Dust | Pixie (PFS 2-00)": {
+  "pack": "pfs-season-2-bestiary",
+  "creature": "Pixie (PFS 2-00)",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "manipulate"
+  ],
+  "rules": [],
+  "description": "<p>The pixie sprinkles pixie dust onto one of its arrows. If the pixie hits a creature with that arrow before the pixie's next turn, the arrow inflicts one of the following special effects instead of dealing damage. Each effect depends on the target's Will save. On a critical hit, the target treats its save result as one degree worse.</p>\n<ul>\n<li><strong>Charm</strong> @Check[will|dc:21|traits:emotion,enchantment,incapacitation,mental] (emotion, enchantment, incapacitation, mental) The target suffers the effects of a @UUID[Compendium.pf2e.spells-srd.Item.vLA0q0WOK2YPuJs6]{Charm} spell, except it doesn't gain a bonus to its save if the only hostile act was the pixie firing its bow, and the pixie can choose to direct the target's adoration toward another creature rather than itself.</li>\n<li><strong>Memory Loss</strong> @Check[will|dc:21|traits:divination,mental] (divination, mental) On a failed Will save, the target loses the last 5 minutes of its memory.</li>\n<li><strong>Sleep</strong> @Check[will|dc:21|traits:enchantment,incapacitation,mental,sleep] (enchantment, incapacitation, mental, sleep) The target suffers the effects of a 3rd-rank @UUID[Compendium.pf2e.spells-srd.Item.o4lRVTwSxnOOn5vl]{Sleep} spell.</li>\n<li><strong>Subdual</strong> @Check[will|dc:21|basic|traits:enchantment,mental,nonlethal] (enchantment, mental, nonlethal) The target takes @Damage[4d6[mental]] damage, depending on its basic Will save.</li>\n</ul>",
+  "strikes": [
+   {
+    "name": "Longbow",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "reload-0",
+     "volley-20"
+    ],
+    "bonus": 13,
+    "damage": [
+     {
+      "damage": "1d8+4",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "versatile-s"
+    ],
+    "bonus": 13,
+    "damage": [
+     {
+      "damage": "1d6+4",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Sprinkle Pixie Dust | Pixie": {
+  "pack": "pathfinder-monster-core",
+  "creature": "Pixie",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "manipulate",
+   "primal"
+  ],
+  "rules": [],
+  "description": "<p>The pixie sprinkles pixie dust onto one of their arrows. If the pixie hits a creature with that arrow before the pixie's next turn, the arrow inflicts one of the following special effects of the pixie's choice instead of dealing damage. Each effect depends on the target's @Check[will|dc:21] save. On a critical hit, the target gets a result one degree worse than it rolled.</p>\n<ul>\n<li><strong>Charm</strong> (emotion, incapacitation, mental) The arrow has the effect of a @UUID[Compendium.pf2e.spells-srd.Item.vLA0q0WOK2YPuJs6]{Charm} spell, except the target doesn't gain a bonus to its save if the only hostile act was the pixie firing its bow, and the pixie can choose to direct the target's adoration toward another creature rather than itself.</li>\n<li><strong>Memory Loss</strong> (mental) On a failed Will save, the target loses the last 5 minutes of its memory.</li>\n<li><strong>Sleep</strong> (incapacitation, mental, sleep) The target suffers the effects of a 3rd-rank @UUID[Compendium.pf2e.spells-srd.Item.o4lRVTwSxnOOn5vl]{Sleep} spell.</li>\n<li><strong>Subdual</strong> (mental, nonlethal) The target takes @Damage[4d6[mental]] damage, depending on its basic Will save.</li>\n</ul>",
+  "strikes": [
+   {
+    "name": "Longbow",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "reload-0",
+     "volley-20"
+    ],
+    "bonus": 13,
+    "damage": [
+     {
+      "damage": "1d8+4",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "versatile-s"
+    ],
+    "bonus": 13,
+    "damage": [
+     {
+      "damage": "1d6+4",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Sprinkle Pixie Dust | Shadebound Pixie Guard": {
+  "pack": "wardens-of-wildwood-bestiary",
+  "creature": "Shadebound Pixie Guard",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "manipulate",
+   "primal"
+  ],
+  "rules": [],
+  "description": "<p>The pixie sprinkles pixie dust onto one of their arrows. If the pixie hits a creature with that arrow before the pixie's next turn, the arrow inflicts one of the following special effects instead of dealing damage. Each effect depends on the target's DC 24 Will save. On a critical hit, the target gets a result one degree worse than it rolled.</p>\n<ul>\n<li>Confusion (emotion, mental) (@Check[will|dc:24|traits:emotion,mental]) The target suffers the effects of a 4th-rank confusion spell.</li>\n<li>Shadow Shroud (darkness, incapacitation) (@Check[will|dc:24|traits:darkness,incapacitation]) On a failed Will save, the target is enveloped in shadows. It perceives its surroundings as though bright light conditions were only dim light and dim light as though it was darkness.</li>\n<li>Supernatural Chill (cold, shadow) (@Check[will|dc:24|basic|traits:cold,shadow]) The target takes @Damage[5d6[cold]] damage (basic Fortitude save).</li>\n</ul>",
+  "strikes": [
+   {
+    "name": "Rapier",
+    "traits": [
+     "deadly-d8",
+     "finesse"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "1d6+6",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Longbow",
+    "traits": [
+     "deadly-d10",
+     "reload-0",
+     "volley-20"
+    ],
+    "bonus": 15,
+    "damage": [
+     {
+      "damage": "1d8+6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Sprinkle Pixie Dust | Sylvarindarian": {
+  "pack": "wardens-of-wildwood-bestiary",
+  "creature": "Sylvarindarian",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "manipulate",
+   "primal"
+  ],
+  "rules": [],
+  "description": "<p>Sylvarindarian sprinkles pixie dust onto one of his arrows. If he hits a creature with that arrow before his next turn, the arrow inflicts one of the following special effects of his choice instead of dealing damage. Each effect depends on the result of the target's attempt at a DC 25 Will save. On a critical hit, the target gets a result one degree worse than it rolled.</p>\n<ul>\n<li><strong>Charm</strong> (emotion, incapacitation, mental) (@Check[will|dc:25|traits:emotion,incapacitation,mental])The arrow has the effect of a @UUID[Compendium.pf2e.spells-srd.Item.vLA0q0WOK2YPuJs6]{Charm} spell, except the target doesn't gain a bonus to its save if the only hostile act was Sylvarindarian firing his bow, and he can choose to direct the target's adoration toward another creature rather than himself.</li>\n<li><strong>Memory Loss</strong> (mental) (@Check[will|dc:25|traits:mental]) On a failed Will save, the target loses the last 5 minutes of its memory.</li>\n<li><strong>Subdual</strong> (mental, nonlethal) The target takes @Damage[6d6[mental]] damage, depending on the result of its @Check[will|dc:25|basic|traits:mental,nonlethal] save.</li>\n</ul>",
+  "strikes": [
+   {
+    "name": "Longbow",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "reload-0",
+     "volley-20"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "2d8+8",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "versatile-s"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "2d6+6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Cherub’s Arrow | Cherub": {
+  "pack": "the-dead-gods-hand-bestiary",
+  "creature": "Cherub",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "attack",
+   "concentrate",
+   "divine",
+   "emotion",
+   "mental"
+  ],
+  "rules": [],
+  "description": "<p>The cherub concentrates on an arrow they have nocked in their bow, imbuing it with supernatural power before firing it at a target within 30 feet. The arrow inflicts no damage on a hit, and instead has one of the following effects, chosen by the cherub. While the cherub can use this ability every round if they so choose, they can never pick the same effect twice in a row. A creature struck must succeed at a @Check[will|dc:16] save or be affected as follows, depending on the cherub's choice (on a critical hit, the creature takes a –2 penalty to the saving throw).</p>\n<p><strong>Delight</strong> The target becomes @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} as they become distracted by all the wonders of life until the start of the cherub's next turn.</p>\n<p><strong>Love</strong> The target becomes @UUID[Compendium.pf2e.conditionitems.Item.AdPVz7rbaVSRxHFg]{Fascinated} for 1 minute by a second, non-cherub creature within 30 feet of the cherub whom the target can see. This effect has the visual trait.</p>\n<p><strong>Peace</strong> The target is filled with a sense of tranquility and takes a –1 status penalty to attack rolls for 1 minute.</p>\n<p><strong>Regret</strong> The target becomes filled with shame and remorse, becoming @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure).</p>",
+  "strikes": [
+   {
+    "name": "Rapier",
+    "traits": [
+     "deadly-d8",
+     "disarm",
+     "finesse",
+     "holy",
+     "reach-0"
+    ],
+    "bonus": 7,
+    "damage": [
+     {
+      "damage": "1d6-1",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Shortbow",
+    "traits": [
+     "deadly-d10",
+     "holy",
+     "reload-0"
+    ],
+    "bonus": 7,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Eye Ray | Retriever": {
+  "pack": "pfs-season-6-bestiary",
+  "creature": "Retriever",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p>The retriever makes a ranged eye ray Strike against an enemy within 60 feet. On a hit, the retriever chooses one of the four options listed below. The retriever cannot use the same effect in consecutive rounds. Once the retriever has used all four options, the eye ray Strike can't be used for [[/gmr 1d4 #rounds]]{1d4 rounds}.</p><ul><li><strong>Cold</strong> The enemy takes @Damage[(2d12+13)[cold]] damage</li><li><strong>Electricity</strong> The enemy takes @Damage[(2d12+13)[electricity]] damage</li><li><strong>Fire</strong> The enemy takes @Damage[(2d12+13)[fire]] damage</li><li><strong>Petrification</strong> The enemy is targeted by a 6th-rank @UUID[Compendium.pf2e.spells-srd.Item.znv4ECL7ZtuiagtA]{Petrify} using the retriever's innate spell DC (@Check[fortitude|dc:26|traits:earth]).</li></ul>",
+  "strikes": [
+   {
+    "name": "Claw",
+    "traits": [
+     "unarmed"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d6+10",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Eye Ray",
+    "traits": [],
+    "bonus": 23,
+    "damage": []
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "unarmed"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d6+10",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Eye Ray | Runt Retriever": {
+  "pack": "pfs-season-6-bestiary",
+  "creature": "Runt Retriever",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p>The retriever makes a ranged eye ray Strike against an enemy within 60 feet. On a hit, the retriever chooses one of the four options listed below. The retriever cannot use the same effect in consecutive rounds. Once the retriever has used all four options, the eye ray Strike can't be used for [[/gmr 1d4 #rounds]]{1d4 rounds}.</p><ul><li><strong>Cold</strong> The enemy takes @Damage[(2d12+13)[cold]] damage</li><li><strong>Electricity</strong> The enemy takes @Damage[(2d12+13)[electricity]] damage</li><li><strong>Fire</strong> The enemy takes @Damage[(2d12+13)[fire]] damage</li><li><strong>Petrification</strong> The enemy is targeted by a 6th-rank @UUID[Compendium.pf2e.spells-srd.Item.znv4ECL7ZtuiagtA]{Petrify} using the retriever's innate spell DC (@Check[fortitude|dc:26|traits:earth]).</li></ul>",
+  "strikes": [
+   {
+    "name": "Claw",
+    "traits": [
+     "unarmed"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d6+10",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Eye Ray",
+    "traits": [],
+    "bonus": 23,
+    "damage": []
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "unarmed"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d6+10",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Focused Apotheosis | Ziberae": {
+  "pack": "spore-war-bestiary",
+  "creature": "Ziberae",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p>Zibrerae attacks a single target with all of their black spore knives. The demon makes a black spore knife Strike with the following additional effects. This counts toward Zibrerae's multiple attack penalty as a number of attacks equal to the number of back spore knives Zibrerae used.</p>\n<p>Ziberae can use her <em>apotheosis knife</em> in place of one of her black spore knives. When she does so, she attacks with her <em>apotheosis knife</em> Strike instead of a black spore knife Strike.</p><hr /><p><strong>Critical Success</strong> The target takes an additional 2d6 void damage for each knife beyond the first (typically @Damage[6d6[void]]{6d6 extra damage}) and takes @Damage[4d6[persistent,void]] damage.</p>\n<p><strong>Success</strong> The target takes an additional 2d6 void damage for each knife beyond the first.</p>\n<p><strong>Failure</strong> The vrolikai deals the damage their black flame knife Strike normally deals on a hit.</p>",
+  "strikes": [
+   {
+    "name": "Jaws",
+    "traits": [
+     "magical",
+     "reach-10",
+     "unarmed",
+     "unholy"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d12+18",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Apotheosis Knife",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "unholy",
+     "versatile-s"
+    ],
+    "bonus": 41,
+    "damage": [
+     {
+      "damage": "1d4",
+      "damageType": "spirit"
+     },
+     {
+      "category": "persistent",
+      "damage": "1d6",
+      "damageType": "bleed"
+     },
+     {
+      "damage": "4d4+15",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Stinger",
+    "traits": [
+     "magical",
+     "reach-15",
+     "unholy"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d8+18",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Black Spore Knife",
+    "traits": [
+     "agile",
+     "magical",
+     "unholy"
+    ],
+    "bonus": 40,
+    "damage": [
+     {
+      "damage": "3d4+18",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Black Spore Knives",
+    "description": "<p>Ziberae manifests a sickle-shaped blade of what looks like seething black fungus in four of her hands (or three of them if she's wielding his apotheosis knife in one hand). These weapons function as +2 greater striking daggers that deal an additional 2d6 poison damage. On a critical hit, the additional poison damage inflicted by a black spore knife is persistent poison damage. They fade away into nothingness 1 minute after Ziberae no longer carries them.</p>"
+   }
+  ]
+ }
+}

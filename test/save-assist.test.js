@@ -9,14 +9,11 @@ const texts = JSON.parse(fs.readFileSync(new URL("./fixtures/multi-save.json", i
 const adventure = { name: "Adventure Creature", items: [], _stats: { compendiumSource: "Compendium.pf2e.extinction-curse-bestiary.Actor.x" } };
 const plan = (id, actor = adventure) => { const t = texts[id]; return compileAbility({ type: "action", name: t.name, system: { slug: null, actionType: { value: t.type }, actions: { value: t.actions }, traits: { value: t.traits }, description: { value: t.html } } }, { actor }); };
 
-test("Join Us!: its DC 24 Will save offered, the revelry table left to the GM in the card's words", () => {
+// (Follow-up audit C1 supersedes the assist: the revelry table is now played — its d6 rolled, each row's Will 24 save; test/followups-c1.test.js.)
+test("Join Us!: its DC 24 Will save on each revelry the d6 picks (follow-up audit C1)", () => {
     const p = plan(124);
-    assert.equal(p.assist, true);
-    assert.deepEqual([p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.check.basic], ["will", 24, false]);
-    assert.ok(Object.values(p.resolution.outcomes).every((row) => !row.effects.length));
-    assert.deepEqual(p.notes, ["The GM applies its results by hand."]);
-    assert.match(p.gmText, /On a failed save, roll 1d6[\s\S]*Eating/, "the whole printed text, for the GMs");
-    assert.equal(p.showNotes, true);
+    assert.deepEqual([p.builtin, p.random.formula, p.modes.map((mode) => mode.name)], ["modes", "1d6", ["1–2: Dancing", "3–4: Drinking", "5–6: Eating"]]);
+    for (const mode of p.modes) assert.deepEqual([mode.plan.resolution.check.statistic, mode.plan.resolution.check.against.value, mode.plan.resolution.check.basic], ["will", 24, false]);
 });
 
 test("Remove Face: what it needs first (impersonating a creature with a face) keeps it the GM's; one creature within 30 feet", () => {

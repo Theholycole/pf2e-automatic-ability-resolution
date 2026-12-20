@@ -61,7 +61,8 @@ export async function postModeCard({ plan, item, sourceToken, tokens = [], warni
         source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
         targets: tokens.map((token) => targetEntry(token, null)),
         warning: [warning, ...(plan.all || plan.showNotes ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
-        all: Boolean(plan.all)
+        all: Boolean(plan.all),
+        history: plan.history ?? null
     });
     if (secret) state.gmOnly = true;
     if (sourceHidden) state.sourceHidden = true;
@@ -3089,6 +3090,33 @@ async function press(message, action, targetId, data = {}) {
 
 // The way the GM picked: the card becomes that way's card, for the same targets; a way to resolve by hand starts the
 // ability's recharge now (an automated way's starts on Apply).
+// (Follow-up audit C1) A way's history on its ability: Cherub's Arrow "can never pick the same effect twice in a row" (noRepeat "use"); Eye Ray
+// "cannot use the same effect in consecutive rounds" (noRepeat "round": refused only when the last pick was in the encounter's round before this
+// one) and "Once the retriever has used all four options, the eye ray Strike can't be used for 1d4 rounds" (cycle: its recharge started, the
+// count begun again). Kept on the ability's item (flags[MODULE_ID].modeHistory), and in memory when that write fails.
+const modeHistories = new Map();
+async function modeHistory(state, mode) {
+    const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
+    const key = state.ability.uuid ?? `${state.source.actorUuid}:${state.ability.name}`;
+    const record = item?.getFlag?.(MODULE_ID, "modeHistory") ?? item?.flags?.[MODULE_ID]?.modeHistory ?? modeHistories.get(key) ?? {};
+    const combat = game.combat?.started ? game.combat : null;
+    const round = combat ? { combat: combat.id, round: Number(combat.round) } : null;
+    const { noRepeat, cycle } = state.history;
+    if (record.last === mode.name) {
+        if (noRepeat === "use") throw new Error(`${state.ability.name} can't pick ${mode.name} twice in a row — pick another.`);
+        if (noRepeat === "round" && round && record.round?.combat === round.combat && Number(record.round.round) === round.round - 1) throw new Error(`${state.ability.name} used ${mode.name} last round — pick another.`);
+    }
+    let used = [...new Set([...(record.used ?? []), mode.name])];
+    const lines = [];
+    if (cycle?.count && used.length >= cycle.count) {
+        used = [];
+        if (item && cycle.recharge) lines.push(await startRecharge({ actor: item.actor, item, formula: cycle.recharge, tokenUuid: state.source.tokenUuid }).catch(() => `${state.ability.name}: all its options used — it can't be used for ${cycle.recharge} rounds (track it by hand).`));
+    }
+    const next = { last: mode.name, round, used };
+    modeHistories.set(key, next);
+    if (item?.setFlag) await Promise.resolve(item.setFlag(MODULE_ID, "modeHistory", next)).catch(() => null);
+    if (lines.length && item) await noteToGM(item.actor, null, lines).catch(() => null);
+}
 async function chooseMode(message, state, index) {
     const mode = state?.kind === "modes" && state.status === "choose" ? state.modes[index] : null;
     if (!mode) return null;
@@ -3106,6 +3134,7 @@ async function chooseMode(message, state, index) {
         const next = { ...state, used, status: used.length >= state.modes.length ? "chosen" : "choose", results: [...state.results, ...(mode.plan ? [`${name}.`] : [`${name}: resolve it by hand.`, ...(mode.notes ?? [])])] };
         return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     }
+    if (state.history) await modeHistory(state, mode);
     if (!mode.plan) {
         // (Batch 273: with what that way does, in words.)
         const lines = [`${name}: resolve it by hand.`, ...(mode.notes ?? [])];

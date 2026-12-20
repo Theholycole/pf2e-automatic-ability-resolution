@@ -84,7 +84,7 @@ export function cardCheck(plan) {
 // warning: a line for the GM ("Avalanche Breath is still recharging: 2 rounds left.").
 // An ability used in one of several ways (a dragon's two breath weapons): a card where the GM picks the way, which then
 // becomes that way's card (createCard). modes: [{ name, plan }], plan null for a way the GM resolves by hand.
-export function createModeCard({ modes, ability, source, targets, warning = null, all = false }) {
+export function createModeCard({ modes, ability, source, targets, warning = null, all = false, history = null }) {
     return {
         version: CARD_VERSION,
         kind: "modes",
@@ -95,6 +95,8 @@ export function createModeCard({ modes, ability, source, targets, warning = null
         // (Every way in turn: a PF2e effect's way too, played as its own ability.)
         modes: modes.map((mode) => ({ name: mode.name, plan: mode.plan && (mode.plan.builtin === "cast-spell" || (mode.plan.builtin && !["no-effect", "modes"].includes(mode.plan.builtin)) || cardCheck(mode.plan) || (all && mode.plan.resolution?.kind === "effect")) ? mode.plan : null, ...(mode.notes?.length ? { notes: [...mode.notes] } : {}), ...(mode.group ? { group: mode.group } : {}) })),
         ...(all ? { all: true, used: [] } : {}),
+        // (Follow-up audit C1: ways that can't be picked twice running — Cherub's Arrow, Eye Ray — and Eye Ray's rest after all of them.)
+        ...(history ? { history } : {}),
         warning,
         targets: targets.map((target) => ({ actorUuid: target.actorUuid, tokenUuid: target.tokenUuid ?? null, name: target.name })),
         status: "choose",

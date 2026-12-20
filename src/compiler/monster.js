@@ -3131,6 +3131,229 @@ function compileModes(item, options) {
     return { builtin: "modes", actions: Number(item.system?.actions?.value) || 1, modes };
 }
 
+// (Follow-up audit C1, choices, 2026-12-20.) Ways the creature picks or a die picks, written as "<p><strong>Name</strong> …</p>" paragraphs after one
+// save, or a skill check against a listed item's DC:
+// - Mirror Gaze: "Madam Skerzana chooses if she's showing the past or the future … must attempt a @Check[will|dc:26] save or become affected as
+//   indicated below" → a way for each paragraph, its "becomes …" sentence's conditions on a failure (the critical failure's in brackets). "At the
+//   end of the character's turn, the value of this stupefied condition decreases by 1": that condition until the end of the creature's own turn,
+//   one turn per value, the drop told; a later save it names, a note.
+// - Join Us!: "On a failed save, roll [[/gmr 1d6#Revelry]] …" then "<p><strong>1–2 Dancing</strong> …</p>" rows → the die picks the row (rolled
+//   when it's used, for the GM), each row's save; "the new condition replaces the old … Off-Guard for 1 round", the GM's, told.
+// - Trick Item: "attempting a Religion check against the item's Trick DC" then a list of items and their checks → a way for each item, its check
+//   against that DC, each degree's words.
+// → { builtin: "modes", … }, or null.
+function chosenWays(item, actor) {
+    if (!["action", "free", "reaction"].includes(item.system?.actionType?.value)) return null;
+    const html = String(item.system?.description?.value ?? "");
+    const words = (text) => htmlToPlainText(String(text).replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/\[\[\/(?:r|gmr|br) [^\]]*\]\](?:\{([^}]*)\})?/g, "$1")).replace(/\s+/g, " ").trim();
+    const actions = Number(item.system?.actions?.value) || 1;
+    const LABELS = /^(?:Critical Success|Success|Failure|Critical Failure|Trigger|Effect|Frequency|Requirements?|Cost|Special|Activate)$/i;
+    const ways = [...html.matchAll(/<p>\s*<strong>([^<]+)<\/strong>\s*([\s\S]*?)<\/p>/g)].filter((found) => !LABELS.test(found[1].trim()));
+    const opening = ways.length ? html.slice(0, ways[0].index) : html;
+    const saves = inlineTags(opening, "Check").map(readCheck).filter((check) => check?.save && check.dc);
+    const said = words(opening);
+    const range = /\bwithin (\d+) feet\b/i.exec(said)?.[1];
+    const saveOf = (check, row, name, targeting) => ({ ...base(item), targeting, trigger: { event: "use" }, recipient: { count: 1, living: false, within: range ? Number(range) : null }, resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: Number(check.dc) } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: row.failure, criticalFailure: row.criticalFailure } }, source: { ...base(item).source, name: `${item.name} (${name})` } });
+    const becomes = (body) => sentencesOf(body).find((sentence) => /\bbecomes?\b/i.test(sentence) && tableRow(sentence).read);
+    // Mirror Gaze.
+    if (ways.length >= 2 && saves.length === 1 && /\bchooses (?:if|whether|which)\b/i.test(said) && /\bsave or (?:become|be) affected as indicated below\b/i.test(said)) {
+        const targeting = { target: "1 creature", range: range ? `${range} feet` : null, area: null };
+        const modes = [];
+        for (const way of ways) {
+            const main = becomes(way[2]);
+            if (!main) return null;
+            const row = tableRow(main);
+            if (!row.read) return null;
+            const rest = sentencesOf(way[2]).filter((sentence) => sentence !== main).map(words).filter(Boolean);
+            const decay = rest.map((sentence) => /^At the end of the (?:character|creature|target)['’]s turn, the value of this (\w+) condition decreases by 1\.?$/i.exec(sentence)).find(Boolean);
+            const later = sentencesOf(way[2]).filter((sentence) => sentence !== main && /\bmust attempt a new\b/i.test(words(sentence))).map((sentence) => words(sentence.replace(/@Check\[(fortitude|reflex|will)\|dc:(\d+)[^\]]*\](?:\{[^}]*\})?/gi, (_all, save, dc) => `DC ${dc} ${save[0].toUpperCase()}${save.slice(1)}`)));
+            if (decay) {
+                const slug = decay[1].toLowerCase();
+                for (const key of ["failure", "criticalFailure"]) for (const effect of row[key].effects) {
+                    if (effect.slug !== slug || !(Number(effect.value) > 0)) continue;
+                    effect.duration = { mode: "fixed", value: Number(effect.value), unit: "rounds", expiry: "turn-end", anchor: "target-turn" };
+                    if (Number(effect.value) > 1) row[key].manualInstructions = [...(row[key].manualInstructions ?? []), `{target}: its ${decay[1]} ${effect.value} drops by 1 at the end of each of its turns — lower it by hand at the end of its first turn (gone at the end of its ${Number(effect.value) === 2 ? "second" : `${effect.value}th`}).`];
+                }
+            }
+            for (const key of ["failure", "criticalFailure"]) if (later.length) row[key].manualInstructions = [...(row[key].manualInstructions ?? []), ...later.map((sentence) => `Later: ${sentence}`)];
+            modes.push({ name: way[1].trim().replace(/^The /, ""), plan: saveOf(saves[0], row, way[1].trim(), targeting) });
+        }
+        return { builtin: "modes", actions, showNotes: true, modes };
+    }
+    // Join Us!
+    const roll = /\bOn a failed save, roll \[\[\/(gmr|r|br) 1d(\d+)[^\]]*\]\](?:\{[^}]*\})? to determine\b/i.exec(opening);
+    if (roll && saves.length === 1 && ways.length >= 2) {
+        const die = Number(roll[2]);
+        const rows = ways.map((way) => {
+            const head = /^(\d+)(?:\s*[–—-]\s*(\d+))?\s+(.+)$/.exec(way[1].trim());
+            if (!head) return null;
+            const from = Number(head[1]), to = Number(head[2] ?? head[1]);
+            return { name: head[3].trim(), faces: Array.from({ length: to - from + 1 }, (_value, index) => from + index), body: way[2] };
+        });
+        if (rows.some((row) => !row) || rows.flatMap((row) => row.faces).sort((a, b) => a - b).join() !== Array.from({ length: die }, (_value, index) => index + 1).join()) return null;
+        const adjacent = /\bFl(?:ies|ys) over to a space adjacent to a creature\b/i.test(said);
+        const targeting = { target: "1 creature", range: adjacent ? "touch" : range ? `${range} feet` : null, area: null };
+        const replaces = /\bthe new condition replaces the old condition\b/i.test(said);
+        const modes = [];
+        for (const row of rows) {
+            const main = becomes(row.body);
+            if (!main) return null;
+            const lasts = /\bfor (\d+ (?:round|minute|hour|day)s?)\b/i.exec(words(main))?.[1];
+            const read = tableRow(main, { duration: lasts ? readDuration(`for ${lasts}`) : null });
+            if (!read.read) return null;
+            modes.push({ name: `${row.faces.join("–")}: ${row.name}`, faces: row.faces, plan: saveOf(saves[0], read, row.name, targeting) });
+        }
+        const notes = [
+            ...(adjacent ? ["It Flies to a space adjacent to the creature first (move its token)."] : []),
+            `The ${roll[2] === "6" ? "d6" : `d${roll[2]}`} is rolled when it's used; its row matters only on a failed save.`,
+            ...(replaces ? ["A creature already under an earlier failed save's condition: the new one replaces it — remove the old one, and it's Off-Guard for 1 round."] : [])
+        ];
+        return { builtin: "modes", actions, showNotes: true, random: { formula: `1d${die}`, times: 1, ...(roll[1] === "gmr" ? { gm: true } : {}) }, modes, notes };
+    }
+    // (Follow-up audit C1, the arrows: Sprinkle Pixie Dust — "If Pin hits a creature with that arrow before his next turn, the arrow inflicts one of the
+    // following special effects instead of dealing damage. Each effect depends on the target's @Check[will|dc:26] save. On a critical hit, the target
+    // treats its save result as one degree worse." then a list of effects — and Cherub's Arrow — "The arrow inflicts no damage on a hit, and instead has
+    // one of the following effects, chosen by the cherub. … they can never pick the same effect twice in a row. A creature struck must succeed at a
+    // @Check[will|dc:16] save … (on a critical hit, the creature takes a –2 penalty to the saving throw)." → a way for each effect at the creature the
+    // arrow hits: a spell it names, cast at that DC (and rank); a basic save's damage; conditions, penalties or words on a failed save. The critical
+    // hit asked on the save (one degree worse, or –2); the cherub's ways never the same twice in a row.)
+    const pixie = /\bsprinkles pixie dust onto one of (?:his|her|its|their) arrows\b/i.test(said) && /\binflicts one of the following special effects\b[^.]*\binstead of dealing damage\b/i.test(said);
+    const cherub = /\barrow inflicts no damage on a hit, and instead has one of the following effects\b/i.test(said) && /\bcan never pick the same effect twice in a row\b/i.test(said);
+    if (pixie || cherub) {
+        const openingDc = Number(/@Check\[will\|dc:(\d+)/i.exec(opening)?.[1] ?? /\bDC (\d+) Will save\b/i.exec(said)?.[1]) || null;
+        const worse = pixie && /\bOn a critical hit, the target (?:treats its save result as|gets a result) one degree worse\b/i.test(said);
+        const minus = cherub ? Number(/\bon a critical hit, the creature takes a [–-](\d+) penalty to the saving throw\b/i.exec(said)?.[1]) || null : null;
+        const raw = pixie ? [...html.matchAll(/<li>([\s\S]*?)<\/li>/gi)].map((found) => found[1]) : ways.map((way) => `<strong>${way[1]}</strong> ${way[2]}`);
+        if (raw.length < 2) return null;
+        const targeting = { target: "the creature the arrow hits", range: null, area: null };
+        const adjust = worse ? { degreeAdjustment: { predicate: { kind: "gm-confirmed", question: "Was the arrow a critical hit? (Its save is one degree worse.)" }, map: { criticalSuccess: "success", success: "failure", failure: "criticalFailure", criticalFailure: "criticalFailure" } } } : minus ? { attackAdjustment: { question: "Was the arrow a critical hit?", choices: [{ value: 0, label: "No" }, { value: -minus, label: `Yes: –${minus} to the save` }] } } : {};
+        const crit = worse ? "On a critical hit with the arrow, its save is one degree worse — adjust the spell's result by hand." : minus ? `On a critical hit with the arrow, –${minus} to its save — add it by hand.` : null;
+        const modes = [];
+        for (const text of raw) {
+            const named = /^\s*<strong>([^<]+)<\/strong>\s*/i.exec(text) ?? /^\s*([A-Z][\w' -]*?)\s+(?=\(|@Check)/.exec(text);
+            if (!named) return null;
+            let body = text.slice(named[0].length);
+            const own = /@Check\[will\|dc:(\d+)[^\]]*\]/i.exec(body);
+            const dc = Number(own?.[1]) || openingDc;
+            if (!dc) return null;
+            const basic = /@Check\[will\|dc:\d+\|basic\b/i.test(body) || /\bbasic (?:Will|Fortitude) save\b/i.test(words(body));
+            body = body.replace(/^\s*(?:\([^)]*\)\s*|@Check\[[^\]]*\](?:\{[^}]*\})?\s*)+/, "");
+            const name = named[1].trim();
+            const plain = words(body.replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{([^}]*)\})?/g, (all, label) => label ?? readDamage(inlineTags(all, "Damage")[0] ?? "")));
+            const spell = /@UUID\[(Compendium\.pf2e\.spells-srd\.Item\.\w{16})\]\{([^}]+)\}/.exec(body);
+            const rank = /\b(\d+)(?:st|nd|rd|th)-rank\b/i.exec(plain);
+            const damage = inlineTags(body, "Damage").map(readDamage);
+            let plan = null;
+            if (spell) plan = { builtin: "cast-spell", source: { name: `${item.name} (${name})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null }, spell: { uuid: spell[1], name: spell[2] }, rank: rank ? Number(rank[1]) : null, dc, attack: null, tradition: null, self: false, notes: [plain, ...(crit ? [crit] : [])] };
+            else if (damage.length === 1 && basic) {
+                plan = inlineSave(withDescription(item, `<p>The target takes @Damage[${damage[0]}] damage (@Check[will|dc:${dc}|basic] save).</p>`), actor);
+                if (/\bbasic Fortitude save\b/i.test(plain)) plan = plan && { ...plan, notes: [...(plan.notes ?? []), "Its words say a basic Fortitude save; its own save tag and the ability's opening say Will — Will is used."] };
+            } else {
+                const main = sentencesOf(body).find((sentence) => tableRow(sentence).read);
+                const lasts = main ? /\b(for \d+ (?:round|minute|hour|day)s?|until the (?:start|end) of [^.]*?\bnext turn)\b/i.exec(words(main))?.[1] : null;
+                let row = main ? tableRow(main, { duration: lasts ? readDuration(lasts) : null }) : null;
+                if (row?.read && main) {
+                    const rest = words(body).replace(words(main), "").trim();
+                    const extra = /\bby a second\b|\binstead\b|\bonly\b/i.test(words(main)) ? [words(main)] : [];
+                    for (const key of ["failure", "criticalFailure"]) if (extra.length || rest) row[key].manualInstructions = [...(row[key].manualInstructions ?? []), ...extra.map((line) => `{target}: ${line}`), ...(rest ? [`{target}: ${rest}`] : [])];
+                } else {
+                    const phrase = /^The target (?:is [^.]*? and )?(takes an? [–-]\d+ (?:status|circumstance) penalty to [^.]+)\.$/i.exec(plain)?.[1];
+                    const read = phrase ? inlineSave(withDescription(item, `<p>The target must succeed at a @Check[will|dc:${dc}] save or ${phrase.replace(/^takes/i, "take")}.</p>`), actor) : null;
+                    if (read?.resolution?.outcomes?.failure && (read.resolution.outcomes.failure.modifiers?.length || read.resolution.outcomes.failure.effects?.length)) row = { failure: read.resolution.outcomes.failure, criticalFailure: read.resolution.outcomes.criticalFailure };
+                    else {
+                        const failed = /^On a failed Will save, (.+)$/i.exec(plain)?.[1] ?? plain;
+                        const by = { ...none(), manualInstructions: [`{target}: ${failed}`] };
+                        row = { failure: by, criticalFailure: by };
+                    }
+                }
+                plan = saveOf({ statistic: "will", dc }, row, name, targeting);
+                // (A spell it names without its link, "the effects of a 4th-rank confusion spell": that spell's results by this save's degree, by hand.)
+                if (!row.failure.effects?.length && !row.failure.modifiers?.length && /\b(?:suffers|has) the (?:effects?|result) of an? (?:\d+(?:st|nd|rd|th)-rank )?[\w' -]+ spell\b/i.test(plain)) {
+                    const spelled = { ...none(), manualInstructions: [`{target}: ${plain.replace(/^The target /i, "").replace(/\.$/, "")} — that spell's result for this save's degree, by hand.`] };
+                    plan.resolution.outcomes = { criticalSuccess: spelled, success: spelled, failure: spelled, criticalFailure: spelled };
+                }
+            }
+            if (!plan) return null;
+            if (plan.resolution) plan = { ...plan, ...base(item), targeting, trigger: { event: "use" }, recipient: { count: 1, living: false, within: null }, source: { ...base(item).source, name: `${item.name} (${name})` }, resolution: { ...plan.resolution, ...adjust } };
+            modes.push({ name, plan });
+        }
+        const notes = [
+            pixie ? "Use it, then make the arrow Strike before its next turn; on a hit, pick the effect here at the creature hit — the arrow deals no damage (don't apply its damage roll)." : "Pick the effect here at the creature the arrow hits (within 30 feet); the arrow deals no damage (don't apply its damage roll).",
+            ...(cherub ? ["Never the same effect twice in a row — the card refuses the last one picked."] : [])
+        ];
+        return { builtin: "modes", actions, showNotes: true, modes, notes, ...(cherub ? { history: { noRepeat: "use" } } : {}) };
+    }
+    // (Follow-up audit C1, Eye Ray: "makes a ranged eye ray Strike against an enemy within 60 feet. On a hit, the retriever chooses one of the four
+    // options listed below. The retriever cannot use the same effect in consecutive rounds. Once the retriever has used all four options, the eye ray
+    // Strike can't be used for 1d4 rounds." → a way for each option: its damage on the eye ray Strike's hit (doubled on a critical hit), or the spell
+    // it names cast at that rank and DC; the card refuses last round's option, and after all four the 1d4 rounds start.)
+    const ray = /^(?:The [\w' -]+?|It) makes a ranged ([\w' -]+?) Strike against an enemy within (\d+) feet\. On a hit, (?:the [\w' -]+?|it) chooses one of the (\w+) options listed below\. (?:The [\w' -]+?|It) cannot use the same effect in consecutive rounds\. Once (?:the [\w' -]+?|it) has used all \3 options, the \1 Strike can['’]t be used for (\d+d\d+) rounds\.$/i.exec(words(/<p>([\s\S]*?)<\/p>/i.exec(html)?.[1] ?? ""));
+    if (ray) {
+        const listed = [...html.matchAll(/<li>\s*<strong>([^<]+)<\/strong>\s*([\s\S]*?)<\/li>/gi)];
+        const count = { two: 2, three: 3, four: 4, five: 5 }[ray[3].toLowerCase()];
+        if (listed.length !== count) return null;
+        const strike = ray[1].toLowerCase();
+        const modes = [];
+        for (const [, name, body] of listed) {
+            const damage = inlineTags(body, "Damage").map(readDamage);
+            const spell = /@UUID\[(Compendium\.pf2e\.spells-srd\.Item\.\w{16})\]\{([^}]+)\}/.exec(body);
+            const rank = /\b(\d+)(?:st|nd|rd|th)-rank\b/i.exec(words(body));
+            const dc = inlineTags(body, "Check").map(readCheck).find((check) => check?.dc)?.dc ?? null;
+            if (damage.length === 1 && /^The enemy takes @Damage\[[^\]]*\]\]? damage\.?$/i.test(body.trim().replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\]/, "@Damage[x]]"))) modes.push({ name: name.trim(), plan: { builtin: "strike-activity", actions, strides: 0, strike, attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, onHit: { conditions: [], critical: null, push: null, damage: [damage[0]], save: null, size: null }, notes: [`Its ${ray[1]} Strike at an enemy within ${ray[2]} feet; on a hit, ${damage[0]} (doubled on a critical hit).`] } });
+            else if (spell && dc) modes.push({ name: name.trim(), plan: { builtin: "cast-spell", source: { name: `${item.name} (${name.trim()})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null }, spell: { uuid: spell[1], name: spell[2] }, rank: rank ? Number(rank[1]) : null, dc: Number(dc), attack: null, tradition: null, self: false, notes: [`Only on a hit with its ${ray[1]} Strike (within ${ray[2]} feet): roll the Strike first, then cast it at the creature hit.`] } });
+            else return null;
+        }
+        return { builtin: "modes", actions, showNotes: true, modes, history: { noRepeat: "round", cycle: { count, recharge: ray[4] } }, notes: [`Pick the option first, then roll its ${ray[1]} Strike — a hit gets its damage card; for a spell, roll the Strike, then cast it at the creature hit.`, "Not last round's option — the card refuses it.", `After all ${ray[3]} options have been used, its ${ray[1]} Strike can't be used for ${ray[4]} rounds — the card starts them.`] };
+    }
+    // (Follow-up audit C1, Focused Apotheosis: "attacks a single target with all of their black spore knives. The demon makes a black spore knife Strike
+    // … This counts toward … multiple attack penalty as a number of attacks equal to the number of back spore knives … used. … can use her apotheosis
+    // knife in place of one … Critical Success … an additional 2d6 void damage for each knife beyond the first … and takes 4d6 persistent void damage.
+    // Success … an additional 2d6 void damage for each knife beyond the first. Failure … deals the damage their black flame knife Strike normally deals
+    // on a hit." → a way for each count of knives (up to the four hands its Black Spore Knives fill), with the black spore knife or the apotheosis
+    // knife: that many attacks toward its multiple attack penalty, the extra void dice on a hit (doubled on a critical hit), the persistent void on a
+    // critical hit, the knife's own damage on a failure.)
+    const knives = /\battacks a single target with all of (?:their|its|his|her) ([\w' -]+?) knives\. The demon makes a \1 knife Strike with the following additional effects\. This counts toward [\w' -]+? multiple attack penalty as a number of attacks equal to the number of [\w' -]+? knives [\w' -]+? used\./i.exec(words(html));
+    if (knives) {
+        const lower = (text) => String(text ?? "").toLowerCase();
+        const melee = [...(actor?.items ?? [])].filter((entry) => entry?.type === "melee");
+        const spore = melee.find((entry) => lower(entry.name) === `${lower(knives[1])} knife`);
+        const swap = /\bcan use (?:her|his|its|their) ([\w' -]+? knife) in place of one of (?:her|his|its|their) [\w' -]+? knives\b/i.exec(words(html))?.[1];
+        const apotheosis = swap ? melee.find((entry) => lower(entry.name) === lower(swap)) : null;
+        const hands = /\bin (\w+) of (?:her|his|its|their) hands\b/i.exec(words(String([...(actor?.items ?? [])].find((entry) => /\bKnives$/i.test(entry?.name ?? "") && entry.type === "action")?.system?.description?.value ?? "")))?.[1];
+        const most = { two: 2, three: 3, four: 4, five: 5, six: 6 }[lower(hands)] ?? null;
+        const each = /\ban additional (\d+d\d+) (\w+) damage for each knife beyond the first\b/i.exec(words(html));
+        const critical = /<strong>Critical Success<\/strong>[\s\S]*?<\/p>/i.exec(html)?.[0] ?? "";
+        const lasting = inlineTags(critical, "Damage").map(readDamage).find((formula) => /persistent/.test(formula));
+        const failed = /<strong>Failure<\/strong>\s*(?:The [\w' -]+?|It) deals the damage (?:their|its|his|her) [\w' -]+? Strike normally deals on a hit\./i.test(html);
+        if (!spore || !most || !each || !lasting || !failed) return null;
+        const [dice, die] = each[1].split("d").map(Number);
+        const sheet = (entry) => Object.values(entry.system?.damageRolls ?? {}).map((roll) => `${roll.damage}[${[roll.category === "persistent" ? "persistent" : null, roll.damageType].filter(Boolean).join(",")}]`);
+        const way = (entry, count) => ({ name: `${count} ${count === 1 ? "knife" : "knives"}${entry === apotheosis ? ` (${swap} in place of one)` : ""}`, plan: { builtin: "strike-activity", actions, strides: 0, strike: lower(entry.name), attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, countsAs: count, onHit: { conditions: [], critical: null, push: null, damage: count > 1 ? [`${dice * (count - 1)}d${die}[${each[2].toLowerCase()}]`] : [], criticalDamage: [lasting], missDamage: sheet(entry), save: null, size: null }, notes: [`One ${entry.name} Strike at a single target, counting as ${count} attack${count === 1 ? "" : "s"} toward its multiple attack penalty.`, ...(count > 1 ? [`On a hit, ${dice * (count - 1)}d${die} extra ${each[2].toLowerCase()} damage (doubled on a critical hit).`] : []), `On a critical hit, ${lasting} too. On a failure, its ${entry.name} Strike's damage on a hit.`] } });
+        const modes = [];
+        for (let count = most; count >= 1; count--) modes.push(way(spore, count));
+        if (apotheosis) for (let count = most; count >= 1; count--) modes.push(way(apotheosis, count));
+        return { builtin: "modes", actions, showNotes: true, modes, notes: [`All its knives: usually ${most}; fewer only if it holds fewer.`] };
+    }
+    // Trick Item.
+    const trick = /\battempts to trick (?:his|her|its|their) staff or a scroll by attempting an? (\w+) check against the item['’]s Trick DC\b/i.exec(words(html));
+    const listed = trick ? [...html.matchAll(/<li>\s*<strong>([^<]+)<\/strong>\s*(@Check\[[^\]]*\])\s*<\/li>/gi)] : [];
+    if (trick && listed.length >= 2) {
+        const degree = (label) => words(new RegExp(String.raw`<p>\s*<strong>${label}</strong>\s*([\s\S]*?)</p>`, "i").exec(html)?.[1] ?? "");
+        const success = degree("Success"), failure = degree("Failure"), critical = degree("Critical Failure");
+        if (!success || !failure || !critical) return null;
+        const statistic = trick[1].toLowerCase();
+        const note = (text) => ({ ...none(), manualInstructions: [text] });
+        const modes = [];
+        for (const [, name, tag] of listed) {
+            const check = inlineTags(tag, "Check").map(readCheck)[0];
+            if (!check || check.statistic !== statistic || !Number(check.dc)) return null;
+            modes.push({ name: name.trim(), plan: { ...base(item), targeting: { target: "self", range: null, area: null }, lockTargets: true, trigger: { event: "use" }, resolution: { kind: "check", check: { roll: "skill", statistic, against: { dc: "fixed", value: Number(check.dc) } }, sharedDamage: null, outcomes: { criticalSuccess: note(success), success: note(success), failure: note(failure), criticalFailure: note(critical) } }, source: { ...base(item).source, name: `${item.name} (${name.trim()})` } } });
+        }
+        return { builtin: "modes", actions, showNotes: true, modes };
+    }
+    return null;
+}
+
 // Wicked Bite (2026-10-11, batch 51; the user's choice: a GM button for each way, the simulator the better one): "Requirements The
 // urdefhan damaged a creature with a jaws Strike on their last action Effect … The target must succeed at a @Check[fortitude|dc:22] save
 // or be affected by drain blood or drain vitality (the urdefhan's choice). If the jaws Strike was a critical hit, the creature is
@@ -5582,6 +5805,25 @@ function randomTable(item, actor, options = {}) {
         }
         // (Recheck 46: its one adjacent living creature checked before the draw; a /gmr draw the GMs'.)
         return { builtin: "modes", actions, random: { formula: `1d${suit[1]}`, times: 1, ...(/\/gmr\b/i.test(suit[0]) ? { gm: true } : {}) }, recipient: { count: 1, living: true, within: 5 }, modes, notes: ["Its hands full or unable to act, it still draws."] };
+    }
+    // (Follow-up audit C1, Inflict Lesser Warpwave: "inflicts a lesser warpwave on a creature within 30 feet (@Check[fortitude|dc:22] save to resist)."
+    // then its own d8 table, "<td>1</td><td>Clumsy 1(Clumsy 2 on a critical failure)</td>" … — the die picks the row (rolled when it's used), the row's
+    // conditions on a failed save; row 2's Hit Points regained, told; how long they last isn't printed — the GM's, told.)
+    const lesser = /\binflicts a lesser warpwave on a creature within (\d+) feet \(@Check\[(?:type:)?(fortitude|reflex|will)\|dc:(\d+)[^\]]*\](?:\{[^}]*\})? save to resist\)\./i.exec(htmlToPlainText(html).replace(/\s+/g, " "));
+    const cells = lesser ? [...html.matchAll(/<tr>\s*<td>\s*(\d+)\s*<\/td>\s*<td>([\s\S]*?)<\/td>\s*<\/tr>/gi)] : [];
+    const lesserDie = lesser ? /\[\[\/(?:r|gmr|br) 1d(\d+)\b[^\]]*\]\]/i.exec(html)?.[1] : null;
+    if (lesser && lesserDie && cells.length === Number(lesserDie) && cells.every((cell, index) => Number(cell[1]) === index + 1)) {
+        const check = { statistic: lesser[2].toLowerCase(), dc: Number(lesser[3]) };
+        const targeting = { target: "1 creature", range: `${lesser[1]} feet`, area: null };
+        const modes = [];
+        for (const [, face, text] of cells) {
+            const healed = /\bgains? @Damage\[\(?(\d+d\d+(?:\+\d+)?)\)?\[healing\]\](?:\{[^}]*\})? Hit Points\b/i.exec(text);
+            const row = tableRow(healed ? text.replace(healed[0], "") .replace(/\s+and\s*$/i, "") : text);
+            if (!row.read) return null;
+            if (healed) for (const key of ["failure", "criticalFailure"]) row[key].manualInstructions = [...(row[key].manualInstructions ?? []), `{target} also regains ${healed[1]} Hit Points — roll ${healed[1]} and heal it by hand.`];
+            modes.push({ name: `${face}: ${short(text)}`, faces: [Number(face)], plan: saveOf(check, targeting, row, face) });
+        }
+        return { builtin: "modes", actions, showNotes: true, random: { formula: `1d${lesserDie}`, times: 1 }, modes, notes: ["The d8 is rolled when it's used; its row matters only on a failed save.", "How long a lesser warpwave lasts isn't printed — the GM ends it."] };
     }
     // Inflict Warpwave: PF2e's warpwave table on a failed save.
     const warp = /\binflicts a warpwave on a creature within (\d+) feet \(@Check\[(?:type:)?(fortitude|reflex|will)\|dc:(\d+)[^\]]*\](?:\{[^}]*\})? save to resist\)\.$/i.exec(htmlToPlainText(html).replace(/\s+/g, " ").trim());
@@ -11958,7 +12200,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     }
     if (slug === "engulf") return engulf(item, actor);
     // Used in one of several ways (two breath weapons): a plan for each.
-    const modes = wickedBite(item) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
+    const modes = wickedBite(item) ?? chosenWays(item, actor) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
     if (modes) return modes;
     // Damage by the number of actions spent (a troop's attacks): one plan, the damage for each count.
     const byActions = actionCountSave(item, actor) ?? flurryByActions(item, actor);
