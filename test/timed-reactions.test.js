@@ -101,7 +101,11 @@ async function run(t, mode, { per = null } = {}) {
    if(p.builtin==='negate-condition'){src.actor.items.set('cond',cond);await api.onConditionGained(cond)}
    if(p.builtin==='save-reroll')await api.saveAnswers(save,{statistic:'reflex',outcome:'failure'},scene,combat,src)
    if(p.builtin==='crit-downgrade')await api.defend({},{outcome:'criticalSuccess',target:{token:src.uuid},type:'attack-roll',options:[]},scene,combat,ally)
-   if(p.builtin==='withdraw')await api.onDamaged(src.actor,5)
+   if(p.builtin==='withdraw'){
+    const from={fromFar:far,fromSelf:src}[mode]
+    game.messages.contents=from?[{id:'dmg'+(++runs),timestamp:Date.now(),speaker:{token:from.id},flags:{pf2e:{context:{type:'damage-roll',target:{token:src.uuid}}}},rolls:[{instances:[{type:'slashing',total:5}]}]}]:[]
+    await api.onDamaged(src.actor,5)
+   }
    const off=posted.slice(n).find(m=>m.flags?.[ID]?.reaction)
    if(off)off.update=async d=>{if(d['flags.'+ID+'.reaction'])off.flags[ID].reaction=d['flags.'+ID+'.reaction'];return off}
    return off
@@ -109,10 +113,22 @@ async function run(t, mode, { per = null } = {}) {
   const off=await trigger(1000); if(!off){out.none=true;return}
   out.text=clean(off)
   if(mode==='missing')removed=true
+  if(mode==='character'){item.actor={uuid:'Actor.pc',type:'character',name:'PC'}}
   if(mode==='stale')freq.value=0
   await api.press(off).catch(e=>{out.error=e.message})
   Object.assign(out,{status:off.flags[ID].reaction.status,count:freq.value,timer:flags.timedUse,marks:src.actor.itemTypes.effect.length,removed:!src.actor.items.has('cond'),rerolls:rerolled})
-  if(!['base','gmVeto','gmVetoNoPre'].includes(mode))return
+  if(!['base','gmVeto','gmVetoNoPre','cancelled','respend'].includes(mode))return
+  if(mode==='cancelled'){
+   // A GM edit whose preUpdate ran but which was then cancelled: the timer stands and refills at its time.
+   rx.onPreItemUpdate(item,{'system.frequency.value':1},{})
+  }
+  if(mode==='respend'){
+   // Restored by the GM and spent again by the module at the same world time: the new timer is its own.
+   game.time.worldTime=1000;await item.update({'system.frequency.value':1})
+   src.actor.itemTypes.effect.length=0;combat.round=5
+   const again=await trigger(1000);if(again)await api.press(again)
+   out.respent=freq.value===0&&!!flags.timedUse
+  }
   if(mode.startsWith('gmVeto')){game.time.worldTime=1040;await item.update({'system.frequency.value':1});game.time.worldTime=1055;await item.update({'system.frequency.value':0})}
   src.actor.itemTypes.effect.length=0;combat.round=10;out.early=!!await trigger(1000+seconds-1);combat.round=11;out.due=!!await trigger(1000+seconds)
  })
@@ -123,11 +139,18 @@ async function run(t, mode, { per = null } = {}) {
 for (const t of fixtures) test(`${t.actor}'s ${t.name} (${t.frequency.per}): spent once, back at its time; missing refused; GM's count stands`, async () => {
  const seconds={PT1M:60,PT1H:3600}[t.frequency.per]
  const base=await run(t,'base')
- assert.deepEqual([base.status,base.count,base.timer,base.early,base.due],['used',0,{at:1000,value:0},false,true])
+ assert.deepEqual([base.status,base.count,{...base.timer,id:typeof base.timer?.id},base.early,base.due],['used',0,{at:1000,value:0,id:'string'},false,true])
  const missing=await run(t,'missing')
  assert.deepEqual([missing.status,missing.marks,missing.count,missing.rerolls],['open',0,1,0])
  assert.match(missing.error,/isn't on Guardian any more/)
  if (t.name==='Dogged Persistence') assert.equal(missing.removed,false)
+ const cancelled=await run(t,'cancelled')
+ assert.deepEqual([cancelled.early,cancelled.due],[false,true],'a cancelled edit leaves the timer')
+ const respend=await run(t,'respend')
+ assert.deepEqual([respend.respent,respend.early,respend.due],[true,false,true],'two debits at one time are two timers')
+ const character=await run(t,'character')
+ assert.deepEqual([character.status,character.marks],['open',0])
+ assert.match(character.error,/isn't on Guardian any more/)
  const stale=await run(t,'stale')
  assert.deepEqual([stale.status,stale.marks],['open',0])
  // The GM's own write clears the timer (preUpdateItem); where only the hook runs and its cleanup is refused, the exact timer is still void, one warning.
@@ -139,6 +162,13 @@ for (const t of fixtures) test(`${t.actor}'s ${t.name} (${t.frequency.per}): spe
  if (['withdraw','crit-downgrade'].includes(planOf(t).builtin)) assert.equal(day.count,1,'a day use of these stays the GM\'s')
  assert.equal(day.timer,undefined)
  if (t.name==='Putrid Evanescence') {
+  // (Recheck 98) Not known who dealt it: nobody named, the GM asked; a matched roll's source of any side named; its own damage, no offer.
+  assert.doesNotMatch(base.text,/Ally/)
+  assert.match(base.text,/Only if another creature dealt the damage/)
+  const far=await run(t,'fromFar')
+  assert.match(far.text,/Far damaged it \(5\)/)
+  assert.doesNotMatch(far.text,/Only if another creature/)
+  assert.equal((await run(t,'fromSelf')).none,true)
   assert.doesNotMatch(base.text,/Strike|beside another creature/)
   assert.match(base.text,new RegExp(`up to ${t.frequency.per==='PT1H'?30:100} feet to an unoccupied space it can see`))
   assert.match(base.text,/Invisible until the end of its next turn or until it uses a hostile action/)

@@ -143,7 +143,9 @@ const readBack = (item) => globalThis.fromUuidSync?.(item.uuid) ?? item;
 const warnedOnce = new Set();
 // (Recheck 97) Timers voided by a count change the module didn't make — "uuid:at" — never refill, even if their flag couldn't be removed.
 const voidedTimers = new Set();
-const timerKey = (item, timer) => `${item?.uuid}:${timer?.at}`;
+// (Recheck 98: each debit's timer has its own id — two at the same world time are still two.)
+const timerKey = (item, timer) => `${item?.uuid}:${timer?.id ?? timer?.at}`;
+const newTimerId = () => globalThis.foundry?.utils?.randomID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 const countChanged = (changes) => Boolean(changes && (Object.prototype.hasOwnProperty.call(changes, "system.frequency.value") || (changes.system?.frequency && "value" in changes.system.frequency)));
 const warnOnce = (key, text) => { if (warnedOnce.has(key)) return; warnedOnce.add(key); ui.notifications?.warn?.(text); };
 
@@ -151,14 +153,14 @@ const warnOnce = (key, text) => { if (warnedOnce.has(key)) return; warnedOnce.ad
 // the same write where it can (preUpdateItem, on the writer's client), the exact timer marked void at once, and its removal checked after.)
 export function onPreItemUpdate(item, changes, options = {}) {
     if (options?.[OWN_WRITE] || !countChanged(changes)) return;
-    const timer = timerOf(item);
-    if (!timer) return;
-    voidedTimers.add(timerKey(item, timer));
+    if (!timerOf(item)) return;
+    // (Recheck 98: nothing marked void here — the write may yet be cancelled; the deletion rides in it.)
     if (Object.prototype.hasOwnProperty.call(changes, "system.frequency.value")) changes[`flags.${MODULE_ID}.-=timedUse`] = null;
     else { changes.flags ??= {}; changes.flags[MODULE_ID] = { ...(changes.flags[MODULE_ID] ?? {}), "-=timedUse": null }; }
 }
 export async function onItemUpdate(item, changes, options = {}) {
     if (options?.[OWN_WRITE] || !countChanged(changes)) return;
+    // (Recheck 98: the committed edit left a timer behind — that exact one, by its own id, void here at once.)
     const timer = timerOf(item);
     if (!timer) return;
     voidedTimers.add(timerKey(item, timer));
@@ -201,7 +203,7 @@ async function spendUse(item, name) {
     const seconds = timedSeconds(item);
     const now = game.time?.worldTime;
     const left = Number(item?.system?.frequency?.value);
-    const timer = seconds && typeof now === "number" ? { at: now, value: Math.max(0, left - 1) } : null;
+    const timer = seconds && typeof now === "number" ? { at: now, value: Math.max(0, left - 1), id: newTimerId() } : null;
     let recorded = false;
     let timed = false;
     try {
@@ -211,7 +213,7 @@ async function spendUse(item, name) {
         // (Recheck 93: only a real number read back counts — null or a blank isn't a recorded 0.)
         recorded = typeof raw === "number" && Number.isFinite(raw) && Number.isFinite(left) && raw <= left - 1;
         const kept = timerOf(back);
-        timed = !timer || (kept?.at === timer.at && kept?.value === timer.value);
+        timed = !timer || (kept?.at === timer.at && kept?.value === timer.value && kept?.id === timer.id);
     } catch { recorded = false; }
     if (!recorded) {
         unrecordedUse.add(item.uuid);
@@ -221,9 +223,13 @@ async function spendUse(item, name) {
 }
 
 // (Recheck 96) Its use at the queued Use: refilled if its time has passed; none left, or an unrecorded one, refused before anything happens.
+// (Recheck 98) The ability resolved again in the queue: still on that creature, or refused before anything is done or decided.
+function stillOwned(item, name, owner) {
+    if (!item || (item.actor?.uuid ?? item.parent?.uuid) !== owner?.uuid) throw new Error(`${name} isn't on ${owner?.name ?? "the creature"} any more; nothing was done and the reaction isn't spent.`);
+}
 // (Recheck 97: with owner — the ability resolved again in the queue must still be on that creature; gone or another's, refused before anything.)
 async function useLeft(item, name, { owner = null } = {}) {
-    if (owner && (!item || (item.actor?.uuid ?? item.parent?.uuid) !== owner.uuid)) throw new Error(`${name} isn't on ${owner.name ?? "the creature"} any more; nothing was done and the reaction isn't spent.`);
+    if (owner) stillOwned(item, name, owner);
     if (!item || !Number.isFinite(Number(item.system?.frequency?.value))) return;
     await refillTimed(item, name);
     if (Number(item.system.frequency.value) <= 0 || unrecordedUse.has(item.uuid)) throw new Error(`${name} has no use left; the reaction isn't spent.`);
@@ -1401,9 +1407,13 @@ async function onDamaged(actor, amount, { tempHit = false } = {}) {
         // (Batch 136, Crumble: any foe's damage, and where it must be, for the GM.)
         const off = mine?.reactions.find(({ plan }) => plan.builtin === "withdraw" && plan.on === "damaged");
         if (off) {
-            const foe = attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) ? attacker : null;
+            // (Recheck 98, Putrid Evanescence: "damaged by another creature" — the source of the roll matched to this damage, of any side; its own
+            // damage, no offer; not known, the GM confirms another creature dealt it, nobody named.)
+            const matched = off.plan.byCreature && aimed.sure ? tokenOf(aimed.source) : null;
+            const ownDamage = off.plan.byCreature && matched?.id === token.id;
+            const foe = off.plan.byCreature ? matched : attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) ? attacker : null;
             const move = withdrawMove(off.plan);
-            await offer({ kind: "move", item: off.item, monster: token, actor, target: foe, trigger: foe ? `damaged it (${amount})` : `It took ${amount} damage`, note: [off.plan.byCreature ? (foe ? null : "Only if another creature dealt the damage.") : off.plan.hostile ? `Only damage from a hostile source${off.plan.while ? `, while ${off.plan.while}` : ""}.` : `Only if the damage came from a${off.plan.melee ? " melee" : ""} Strike.`, move.note, ...(off.plan.byCreature ? off.plan.notes ?? [] : [])].filter(Boolean).join(" "), move: { label: move.label } });
+            if (!ownDamage) await offer({ kind: "move", item: off.item, monster: token, actor, target: foe, trigger: foe ? `damaged it (${amount})` : `It took ${amount} damage`, note: [off.plan.byCreature ? (foe ? null : "Only if another creature dealt the damage.") : off.plan.hostile ? `Only damage from a hostile source${off.plan.while ? `, while ${off.plan.while}` : ""}.` : `Only if the damage came from a${off.plan.melee ? " melee" : ""} Strike.`, move.note, ...(off.plan.byCreature ? off.plan.notes ?? [] : [])].filter(Boolean).join(" "), move: { label: move.label } });
         }
         // Liquefy, Chipping Scales (batch 71): its resistance against that damage, given back as Hit Points (the GM checks the type);
         // an enemy's damage only when it says so; while it has a use left.
@@ -1843,8 +1853,9 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         // (Batch 98: where it goes is the GM's.)
         // (Recheck 96, Putrid Evanescence: its use checked at the queued Use and spent, verified.)
         const used = await fromUuid(state.ability.uuid);
+        stillOwned(used, state.ability.name, actor);
         const paid = timedSeconds(used) ? used : null;
-        if (paid || !used) await useLeft(used, state.ability.name, { owner: actor });
+        if (paid) await useLeft(paid, state.ability.name);
         result = `${state.monster.name} uses ${state.ability.name}: ${state.note ?? "move its token."}`;
         if (paid && Number.isFinite(Number(paid.system?.frequency?.value))) await spendUse(paid, state.ability.name);
     } else if (state.kind === "skill") {
@@ -2101,8 +2112,9 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             // (Recheck 96, Twist Fate: its use checked at the queued Use and spent, verified — not Shell Game's resistance note or a choice.)
             if (paysUse("flat", state.attack)) {
                 const used = await fromUuid(state.ability.uuid);
+                stillOwned(used, state.ability.name, actor);
                 const paid = timedSeconds(used) ? used : null;
-                if (paid || !used) await useLeft(used, state.ability.name, { owner: actor });
+                if (paid) await useLeft(paid, state.ability.name);
                 if (paid && Number.isFinite(Number(paid.system?.frequency?.value))) await spendUse(paid, state.ability.name);
             }
             if (state.attack.collapse) for (const slug of ["immobilized", "off-guard"]) if (!actor.hasCondition?.(slug)) await actor.increaseCondition(slug);

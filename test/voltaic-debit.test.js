@@ -172,7 +172,7 @@ test("a spent once-per-minute use returns after a minute of world time", async (
  await testing.withPlan(p, async (api) => {
   const strike = async () => { const n = posted.length; await api.ownStrike({ outcome: 'criticalSuccess', target: { token: ally.uuid }, options: [] }, scene, combat, src); const off = posted.slice(n).find((m) => m.flags?.[ID]?.reaction); if (off) off.update = async (d) => { if (d['flags.' + ID + '.reaction']) off.flags[ID].reaction = d['flags.' + ID + '.reaction']; return off }; return off }
   const first = await strike(); await api.press(first)
-  assert.deepEqual([item.system.frequency.value, item.flags[ID].timedUse], [0, { at: 1000, value: 0 }])
+  assert.deepEqual([item.system.frequency.value, item.flags[ID].timedUse.at, item.flags[ID].timedUse.value], [0, 1000, 0])
   game.time.worldTime = 1054; combat.round = 10; src.actor.itemTypes.effect.length = 0
   assert.equal(await strike(), undefined, '54 s later: none')
   game.time.worldTime = 1060; combat.round = 11
