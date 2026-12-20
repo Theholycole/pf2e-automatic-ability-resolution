@@ -26,3 +26,24 @@ test("Medic!: an adjacent creature heals 5d8+20; immune for a day only after the
     assert.deepEqual(p.resolution.outcomes.success.effects, [{ kind: "heal", formula: "5d8+20" }]);
     assert.deepEqual([p.trigger.immunity.duration, p.trigger.immunity.afterHeal], [{ value: 1, unit: "days" }, true]);
 });
+
+test("Blood Draining Bites: a success halves the piercing only; a failure takes both and drained 1 — no doubling", () => {
+    const r = plan(528).resolution;
+    assert.deepEqual(r.sharedDamage.components.map((c) => c.formula), ["1d6[piercing]", "1d6[persistent,bleed]"]);
+    assert.deepEqual([r.outcomes.success.damage.multiplier, r.outcomes.success.damage.sourceComponentIds, r.outcomes.criticalSuccess.damage.multiplier], [0.5, ["0"], 0.5]);
+    assert.deepEqual([r.outcomes.criticalFailure.damage.multiplier, r.outcomes.criticalFailure.damage.sourceComponentIds, r.outcomes.failure.effects[0].slug], [1, ["0", "1"], "drained"]);
+});
+
+test("Umbral Veil: Will 23 negates; blinded 1 round, 1 minute on a critical failure; greater darkvision a GM note", () => {
+    const p = plan(534);
+    const blind = (degree) => p.resolution.outcomes[degree].effects.map((e) => [e.slug, e.duration.value, e.duration.unit]);
+    assert.deepEqual([blind("failure"), blind("criticalFailure"), blind("success")], [[["blinded", 1, "rounds"]], [["blinded", 1, "minutes"]], []]);
+    assert.match(p.requires, /successful melee Strike/);
+    assert.match(p.notes.join(" "), /greater darkvision/);
+});
+
+test("Destructive Croak: one 4d6 sonic roll, no save; frightened adds twice its value; boggards left out", () => {
+    const p = plan(541);
+    assert.deepEqual([p.resolution.check, p.exceptTrait, p.resolution.outcomes.success.extraByCondition], [{ roll: "automatic" }, "boggard", { slug: "frightened", times: 2, type: "sonic" }]);
+    assert.deepEqual(p.trigger.recharge, { formula: "1d4", unit: "rounds" });
+});

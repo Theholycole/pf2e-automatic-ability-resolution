@@ -123,11 +123,36 @@
   ],
   "html": "<p>The hunters bandage an adjacent creature. The target regains @Damage[(5d8+20)[healing]] Hit Points, after which the target is immune to this ability for 1 day.</p>"
  },
+ "528": {
+  "name": "Blood Draining Bites",
+  "type": "action",
+  "actions": 1,
+  "traits": [],
+  "html": "<p>Each creature in the swarm's space takes @Damage[1d6[piercing],1d6[bleed]]{1d6 piercing damage plus 1d6 persistent bleed} damage and is @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1}. A successful @Check[reflex|dc:20] save reduces the piercing damage by half and negates the bleed damage and drained condition.</p>"
+ },
  "530": {
   "name": "Luminous Pattern",
   "type": "action",
   "actions": 2,
   "traits": [],
   "html": "<p>The sprites glow brightly, flying in a shifting pattern of light. All creatures within @Template[emanation|distance:20]{20 feet} become @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled} for 1 minute (@Check[will|dc:16|options:area-effect,inflicts:dazzled] negates).</p>"
+ },
+ "534": {
+  "name": "Umbral Veil",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "darkness"
+  ],
+  "html": "<p><strong>Requirements</strong> The assassin's last action was a successful melee Strike</p>\n<hr />\n<p><strong>Effect</strong> The assassin extends a tendril of shadow to obscure the target's vision, @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{blinding} them for 1 round (@Check[will|dc:23] negates). On a critical failure, they're blind for 1 minute. Creatures with greater darkvision are immune to this ability.</p>"
+ },
+ "541": {
+  "name": "Destructive Croak",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "sonic"
+  ],
+  "html": "<p>Zungur utters a powerful croak that deals @Damage[4d6[sonic]|options:area-damage] damage to any non-boggard within a @Template[type:emanation|distance:15]. Any creature with the frightened condition takes additional sonic damage equal to twice the value of its frightened condition. Zungur can't use Destructive Croak again for [[/gmr 1d4 #Recharge Destructive Croak]]{1d4 rounds}.</p>"
  }
 }

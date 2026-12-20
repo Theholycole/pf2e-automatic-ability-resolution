@@ -265,6 +265,12 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     const parts = partImmunities(plan, item?.name);
     const partly = parts.flatMap((part) => tokens.filter((token) => token?.actor && partImmuneTo(immunityFlags(token.actor), part, sourceActor.uuid)).map((token) => `${token.name} ${partWords(part, item.name)}`));
     if (partly.length) warning = [warning, `${partly.join("; ")}.`].filter(Boolean).join(" ");
+    // (Pilot: "any non-boggard" — that kind left off the card, and said; a plan's notes for the GM on its card when it asks.)
+    if (plan.exceptTrait) {
+        const left = tokens.filter((token) => (token?.actor?.system?.traits?.value ?? []).includes(plan.exceptTrait));
+        if (left.length) { tokens = tokens.filter((token) => !left.includes(token)); warning = [warning, `${left.map((token) => token.name).join(", ")} left out (${plan.exceptTrait}).`].filter(Boolean).join(" "); }
+    }
+    if (plan.showNotes && plan.notes?.length) warning = [warning, ...plan.notes].filter(Boolean).join(" ");
     const record = Number.isFinite(Number(item?.level)) ? itemRecord({ type: "consumable", ...item, level: Number(item.level) }) : await itemRecordOf(item?.uuid);
     const state = createCard({
         plan,
@@ -1728,6 +1734,15 @@ async function applyCardNow(message) {
     const done = [];
     const missingNamed = new Set();
     const stages = new Map();
+    // (Pilot, Destructive Croak: "Any creature with the frightened condition takes additional sonic damage equal to twice the value of its
+    // frightened condition" — each creature's own, from its condition as it is now.)
+    for (const target of state.targets) {
+        const extra = target.degree ? state.plan?.resolution?.outcomes?.[target.degree]?.extraByCondition : null;
+        if (!extra) continue;
+        const { actor } = await targetOf(state, target.id);
+        const value = Number(actor?.getCondition?.(extra.slug)?.value ?? actor?.itemTypes?.condition?.find?.((condition) => condition.slug === extra.slug)?.value ?? 0) || 0;
+        if (value > 0) result.changes.push({ op: "damage", target: target.id, instances: [{ type: extra.type, category: null, amount: extra.times * value }] });
+    }
     for (const change of result.changes) {
         const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");
         const { actor: present } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);

@@ -15,7 +15,42 @@ const base = (item, actions) => ({ modelVersion: 13, source: { name: item.name, 
 export function pilotReading(item) {
     if (item?.system?.actionType?.value !== "action") return null;
     const html = String(item.system?.description?.value ?? "");
-    return areaNegates(item, html) ?? rubbleHeal(item, html) ?? healThenImmune(item, html);
+    return areaNegates(item, html) ?? rubbleHeal(item, html) ?? healThenImmune(item, html) ?? spaceBites(item, html) ?? blindingTendril(item, html) ?? croak(item, html);
+}
+
+// (Blood Draining Bites: "Each creature in the swarm's space takes 1d6 piercing plus 1d6 persistent bleed and is Drained 1. A successful DC 20
+// Reflex save reduces the piercing damage by half and negates the bleed damage and drained condition." — as printed: no doubling.)
+function spaceBites(item, html) {
+    const match = /^Each creature in the swarm's space takes @Damage\[(\d+d\d+)\[(\w+)\],(\d+d\d+)\[bleed\]\](?:\{[^}]*\})? damage and is @UUID\[Compendium\.pf2e\.conditionitems\.Item\.\w+\]\{Drained (\d)\}\. A successful @Check\[(reflex|fortitude|will)\|dc:(\d+)\] save reduces the \2 damage by half and negates the bleed damage and drained condition\.$/i.exec(plain(html.replace(/@UUID\[([^\]]*)\]\{([^}]*)\}/g, "@UUID[$1]{$2}")).replace(/^/, "")) ?? /Each creature in the swarm's space takes @Damage\[(\d+d\d+)\[(\w+)\],(\d+d\d+)\[bleed\]\](?:\{[^}]*\})? damage and is @UUID\[Compendium\.pf2e\.conditionitems\.Item\.\w+\]\{Drained (\d)\}\. A successful @Check\[(reflex|fortitude|will)\|dc:(\d+)\] save reduces the \2 damage by half and negates the bleed damage and drained condition\./i.exec(html);
+    if (!match) return null;
+    const [, dice, type, bleed, drained, statistic, dc] = match;
+    const shared = { rollOnce: true, components: [{ id: "0", formula: `${dice}[${type}]`, type: null, category: null }, { id: "1", formula: `${bleed}[persistent,bleed]`, type: null, category: null }] };
+    const passed = { damage: { mode: "shared", multiplier: 0.5, sourceComponentIds: ["0"] }, effects: [] };
+    const failed = () => ({ damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0", "1"] }, effects: [{ kind: "condition", slug: "drained", value: Number(drained), duration: null }] });
+    return { ...base(item), targeting: { target: "each creature in its space", range: null, area: null }, trigger: { event: "use" }, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: shared, outcomes: { criticalSuccess: passed, success: { ...passed }, failure: failed(), criticalFailure: failed() } } };
+}
+
+// (Umbral Veil: "blinding them for 1 round (DC 23 Will negates). On a critical failure, they're blind for 1 minute. Creatures with greater
+// darkvision are immune to this ability." — after its last action was a successful melee Strike: the GM's; greater darkvision a reminder.)
+function blindingTendril(item, html) {
+    const text = plain(html);
+    const match = /Requirements? (The [\w' -]+?'s last action was a successful melee Strike) Effect [^.@]*?blinding (?:them|it) for (\d+) (round|minute)s? \(@Check\[(will|fortitude|reflex)\|dc:(\d+)\] negates\)\. On a critical failure, (?:they're|it's) blind(?:ed)? for (\d+) (round|minute)s?\. (Creatures with greater darkvision are immune to this ability)\.$/i.exec(text);
+    if (!match) return null;
+    const [, requires, time, unit, statistic, dc, critTime, critUnit, immune] = match;
+    const blind = (value, u) => ({ kind: "condition", slug: "blinded", value: null, duration: { mode: "fixed", value: Number(value), unit: UNITS[u.toLowerCase()], expiry: "turn-start" } });
+    return { ...base(item), targeting: { target: "the creature it just hit", range: null, area: null }, trigger: { event: "use" }, requires, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [blind(time, unit)] }, criticalFailure: { ...none(), effects: [blind(critTime, critUnit)], manualInstructions: [] } } }, notes: [`${immune}: the GM leaves them out.`], showNotes: true };
+}
+
+// (Destructive Croak: "deals 4d6 sonic damage to any non-boggard within a 15-foot emanation. Any creature with the frightened condition takes
+// additional sonic damage equal to twice the value of its frightened condition." — no save: one roll for all; the frightened extra each
+// creature's own; boggards left out by the GM.)
+function croak(item, html) {
+    const match = /deals @Damage\[(\d+d\d+)\[(\w+)\][^\]]*\] damage to any non-([\w-]+) within a @Template\[(?:type:)?(emanation|burst)\|distance:(\d+)\]\. Any creature with the frightened condition takes additional \2 damage equal to twice the value of its frightened condition\./i.exec(html);
+    if (!match) return null;
+    const [, dice, type, kin, area, distance] = match;
+    const hit = { damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0"] }, effects: [], extraByCondition: { slug: "frightened", times: 2, type } };
+    const recharge = /\[\[\/gmr (\d+d\d+) #Recharge/i.exec(html)?.[1];
+    return { ...base(item), targeting: { target: null, range: null, area: { type: area.toLowerCase(), value: Number(distance) } }, trigger: { event: "use", ...(recharge ? { recharge: { formula: recharge, unit: "rounds" } } : {}) }, resolution: { kind: "save", check: { roll: "automatic" }, sharedDamage: { rollOnce: true, components: [{ id: "0", formula: `${dice}[${type}]`, type: null, category: null }] }, outcomes: { criticalSuccess: hit, success: { ...hit }, failure: { ...hit }, criticalFailure: { ...hit } } }, exceptTrait: kin.toLowerCase(), showNotes: true, notes: [`Not ${kin}s: they're left off the card.`, `A frightened creature takes ${type} damage equal to twice its frightened value besides.`] };
 }
 
 function areaNegates(item, html) {
