@@ -245,7 +245,7 @@ export const immunityFlags = (actor) => (actor?.itemTypes?.effect ?? []).filter(
 
 // (2026-10-25, for the item module: moveFrom — a token uuid its pushes and pulls are measured from instead of the source's: Dispersing
 // Bullet's from the creature its Strike hit.)
-export async function postCard({ plan, item, sourceActor, sourceToken, tokens, rider = null, cause = null, aura = null, warning = null, moveFrom = null, zone = null, gmOnly = false, sourceHidden = false }) {
+export async function postCard({ plan, item, sourceActor, sourceToken, tokens, rider = null, cause = null, aura = null, warning = null, moveFrom = null, zone = null, gmOnly = false, sourceHidden = false, stageOf = null }) {
     const check = cardCheck(plan);
     if (!check) return null;
     // (2026-10-20: a temporary immunity — trigger.immunity —: the creatures already immune left out, and the card says so; none left, a
@@ -284,6 +284,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
     const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
     if (secret) state.gmOnly = true;
+    if (stageOf) state.stageOf = stageOf;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
     if (hiddenSource) state.sourceHidden = true;
     const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
@@ -1753,10 +1754,12 @@ async function applyCardNow(message) {
     result.changes = done;
     // (Recheck 4: a stage not delivered — its card not made, a recipient's token gone — kept on the card for the GM to post, or roll by hand.)
     const pendingStages = [];
+    let stageIndex = 0;
     for (const { plan, targets } of stages.values()) {
-        const sent = await postFollowUp(state, plan, targets).catch((error) => ({ lines: [`Couldn't post the next save's card: ${error.message}`], missing: targets }));
+        const stageId = `${state.applicationId ?? message.id}:${stageIndex++}`;
+        const sent = await postFollowUp(state, plan, targets, { parent: message.id, stageId }).catch((error) => ({ lines: [`Couldn't post the next save's card: ${error.message}`], missing: targets }));
         lines.push(...sent.lines);
-        if (sent.missing.length) pendingStages.push({ plan, targets: sent.missing });
+        if (sent.missing.length) pendingStages.push({ plan, targets: sent.missing, stageId });
     }
     if (pendingStages.length) state.pendingStages = pendingStages;
     lines.push(...(await grantImmunity(state)));
@@ -2127,7 +2130,11 @@ export async function applyChange(change, state) {
 
 // (First save review: one stage's card for every creature that must roll it — postCard's audience handling decides who sees it.)
 // (Recheck 4: the earlier card's hidden source carried; the card's id checked; each recipient accounted for. → { lines, missing: [target ids] })
-async function postFollowUp(state, plan, targetIds) {
+// (Recheck 5: a stage with a recipient missing waits whole — its damage rolled once, for all of them, when the GM posts it; a stage already
+// delivered — its card tagged with this parent and stage — found, not posted again.)
+const STAGES_POSTED = new Map();
+const deliveredStage = (stageOf) => (stageOf ? (STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`) && game.messages?.get?.(STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`)) !== null ? { id: STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`) } : null) ?? [...(game.messages?.contents ?? game.messages?.values?.() ?? [])].find((entry) => { const tag = entry.flags?.[MODULE_ID]?.[FLAG]?.stageOf; return tag?.parent === stageOf.parent && tag.stageId === stageOf.stageId; }) ?? null : null);
+async function postFollowUp(state, plan, targetIds, stageOf = null) {
     const check = plan?.resolution?.check;
     const what = check ? `${statisticLabel(check.statistic)} save (DC ${check.against?.value ?? "?"})` : "next save";
     const nameOf = (id) => state.targets.find((entry) => entry.id === id)?.name ?? "a creature";
@@ -2143,9 +2150,11 @@ async function postFollowUp(state, plan, targetIds) {
         const token = target?.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
         if (token) { tokens.push(token.object ?? token); present.push(id); } else gone.push(id);
     }
-    const lines = gone.length ? [`${gone.map(nameOf).join(", ")}: no token on the scene for the ${what} — press Post the next save once it's back, or the GM rolls it by hand.`] : [];
-    if (!tokens.length) return { lines, missing: gone };
-    const card = await postCard({ plan, item: item ?? { name: state.ability?.name ?? plan.source?.name ?? "Follow-up", uuid: null }, sourceActor, sourceToken, tokens, sourceHidden: Boolean(state.sourceHidden || hiddenTokenOf(sourceToken)) }).catch(() => null);
+    if (gone.length) return { lines: [`${gone.map(nameOf).join(", ")}: no token on the scene for the ${what}, so it waits for all of ${targetIds.map(nameOf).join(", ")} (one damage roll) — press Post the next save once it's back, or the GM rolls it by hand.`], missing: targetIds };
+    const lines = [];
+    if (deliveredStage(stageOf)) return { lines: [`${present.map(nameOf).join(", ")}: the ${what} card was already posted.`], missing: [] };
+    const card = await postCard({ plan, item: item ?? { name: state.ability?.name ?? plan.source?.name ?? "Follow-up", uuid: null }, sourceActor, sourceToken, tokens, sourceHidden: Boolean(state.sourceHidden || hiddenTokenOf(sourceToken)), stageOf }).catch(() => null);
+    if (card?.id && stageOf) STAGES_POSTED.set(`${stageOf.parent}|${stageOf.stageId}`, card.id);
     if (!card?.id) return { lines: [...lines, `${present.map(nameOf).join(", ")}: the ${what} card couldn't be posted — press Post the next save, or the GM rolls it by hand.`], missing: [...gone, ...present] };
     return { lines: [...lines, `${present.map(nameOf).join(", ")}: the ${what} card follows.`], missing: gone };
 }
@@ -2155,14 +2164,20 @@ async function postPendingStages(message, state) {
     if (!pending.length) return null;
     const lines = [];
     const left = [];
-    for (const { plan, targets } of pending) {
-        const sent = await postFollowUp(state, plan, targets).catch((error) => ({ lines: [`Couldn't post the next save's card: ${error.message}`], missing: targets }));
+    for (const stage of pending) {
+        const stageOf = { parent: message.id, stageId: stage.stageId ?? `${message.id}:pending` };
+        const sent = await postFollowUp(state, stage.plan, stage.targets, stageOf).catch((error) => ({ lines: [`Couldn't post the next save's card: ${error.message}`], missing: stage.targets }));
         lines.push(...sent.lines);
-        if (sent.missing.length) left.push({ plan, targets: sent.missing });
+        if (sent.missing.length) left.push({ ...stage, targets: sent.missing, stageId: stageOf.stageId });
     }
-    const next = { ...state, results: [...(state.results ?? []), ...lines] };
+    // (The earlier "couldn't be posted" lines replaced by what happened now; the update read back.)
+    const kept = (state.results ?? []).filter((line) => !/press Post the next save/.test(line));
+    const next = { ...state, results: [...kept, ...lines] };
     if (left.length) next.pendingStages = left; else delete next.pendingStages;
-    return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...(left.length ? {} : { [`flags.${MODULE_ID}.${FLAG}.-=pendingStages`]: null }) });
+    await Promise.resolve(message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...(left.length ? {} : { [`flags.${MODULE_ID}.${FLAG}.-=pendingStages`]: null }) })).catch(() => null);
+    const after = stateOf(game.messages?.get?.(message.id) ?? message);
+    if ((after?.pendingStages?.length ?? 0) !== left.length) throw new Error("the next save's card is posted, but this card couldn't record it; pressing again won't post a second one.");
+    return null;
 }
 
 // A condition that lasts "until the end of the monster's next turn" and the

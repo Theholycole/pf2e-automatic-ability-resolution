@@ -380,6 +380,11 @@ async function pressNow(message, action, slug, targetUuids = null, fromUser = nu
         }
         return settle({ status: "used", result });
     }
+    // (Recheck 5: the GM ends a volley stopped partway — what wasn't rolled is said, nothing rolled.)
+    if (action === "end-volley") {
+        if (!state.partial) return null;
+        return settle({ partial: null, result: [state.result, `${state.partial.label} at ${state.partial.names.join(", ") || "no one"}; ended before ${state.partial.left.join(", ")}`].filter(Boolean).join("; ") });
+    }
     // The turn card: a Strike at the creatures in its Regions, or the GM's targets — only while it's that turn, and the hazard active.
     if (["disabled", "destroyed", "spent"].includes(now.status)) return settle({ status: "stale", result: `${hazard.name} is ${now.status}.` });
     const combat = state.at?.combat ? game.combats?.get?.(state.at.combat) : null;
@@ -391,23 +396,41 @@ async function pressNow(message, action, slug, targetUuids = null, fromUser = nu
     const chosen = forwarded ? (await Promise.all(targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : [...game.user.targets].map((token) => token.document ?? token);
     // (Recheck 3: every creature sent must still be there — none dropped quietly.)
     if (!inItsRegions(hazard).length && forwarded && chosen.length !== targetUuids.length) throw new Error("A creature you targeted isn't there any more; nothing was rolled.");
-    const all = inRegions.length ? inRegions : chosen;
-    if (!all.length) throw new Error("Target creatures first.");
-    // (Recheck 4: a volley cancelled partway — the ones already rolled kept on the card; the next press rolls only those left. A finished
-    // volley clears it, so a later press is a fresh attack at all of them.)
+    // (Recheck 4/5: a volley cancelled partway — its own recipients and who's rolled kept on the card, read back; the next press rolls only
+    // its recipients still left, whatever is selected now. A recipient gone: the GM ends that volley. Its progress not saved: no automatic
+    // continuation — the GM is told what's left. A finished or ended volley clears it, so a later press is a fresh attack.)
     const partial = state.partial?.slug === slug ? state.partial : null;
+    let recipients;
+    if (partial) {
+        const near = [...inRegions, ...chosen];
+        recipients = await Promise.all(partial.recipients.map(async (uuid) => (await fromUuid(uuid).catch(() => null)) ?? near.find((token) => token.uuid === uuid) ?? null));
+        const missing = partial.recipients.filter((uuid, index) => !recipients[index] && !partial.rolled.includes(uuid));
+        if (missing.length) throw new Error(`${partial.label}: a creature still to be rolled at isn't there any more; roll by hand, or press End that volley`);
+    } else {
+        recipients = inRegions.length ? inRegions : chosen;
+        if (!recipients.length) throw new Error("Target creatures first.");
+    }
     const done = new Set(partial?.rolled ?? []);
-    const targets = all.filter((token) => !done.has(token.uuid));
+    const targets = recipients.filter((token) => token && !done.has(token.uuid));
     if (!targets.length) throw new Error("Target creatures first.");
-    const rolledNow = [];
-    const keep = async (target) => { rolledNow.push(target); done.add(target.uuid); const kept = { slug, rolled: [...done], names: [...(partial?.names ?? []), ...rolledNow.map((token) => token.name)] }; await Promise.resolve(message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, partial: kept } })).catch(() => null); };
+    const names = [...(partial?.names ?? [])];
+    const recipientUuids = partial?.recipients ?? recipients.map((token) => token.uuid);
+    const leftNames = () => recipients.filter((token) => token && !done.has(token.uuid)).map((token) => token.name);
+    let unsaved = false;
+    const keep = async (target) => {
+        done.add(target.uuid);
+        names.push(target.name);
+        const kept = { slug, label: strike.label, recipients: recipientUuids, rolled: [...done], names: [...names], left: leftNames() };
+        await Promise.resolve(message.update({ content: render({ ...state, partial: kept }), [`flags.${MODULE_ID}.${FLAG}`]: { ...state, partial: kept } })).catch(() => null);
+        const saved = (game.messages?.get?.(message.id) ?? message).flags?.[MODULE_ID]?.[FLAG]?.partial;
+        if (!saved?.rolled?.includes(target.uuid)) { unsaved = true; throw Object.assign(new Error("unsaved"), { cancelled: true }); }
+    };
     try { await strikeAt(hazard.actor, strike, targets, keep); }
     catch (error) {
         if (!error.cancelled) throw error;
-        const names = [...(partial?.names ?? []), ...rolledNow.map((token) => token.name)];
-        const left = all.filter((token) => !done.has(token.uuid)).map((token) => token.name);
-        throw new Error(`${strike.label}${names.length ? ` already rolled at ${names.join(", ")}` : ""}; not rolled at ${left.join(", ")} — press it again to roll only ${left.length > 1 ? "those" : "that one"}, or roll by hand`);
+        const left = leftNames();
+        if (unsaved) throw new Error(`${strike.label} rolled at ${names.join(", ")}, but the card couldn't record it — so it won't continue on its own: roll ${left.join(", ") || "nothing more"} by hand`);
+        throw new Error(`${strike.label}${names.length ? ` already rolled at ${names.join(", ")}` : ""}; not rolled at ${left.join(", ")} — press it again to roll only ${left.length > 1 ? "those" : "that one"}, roll by hand, or press End that volley`);
     }
-    const names = [...(partial?.names ?? []), ...rolledNow.map((token) => token.name)];
     return settle({ result: [state.result, `${strike.label} at ${names.join(", ")}`].filter(Boolean).join("; "), partial: null });
 }

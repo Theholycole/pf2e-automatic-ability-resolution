@@ -51,7 +51,14 @@ export function promptHTML(state) {
 
 // The GM's card at a complex hazard's turn. state: { hazard, routine (plain text), strikes: [{ slug, label }],
 // targets: [{ name }], fromRegions, status, result }.
+// (Recheck 5: a volley stopped partway — who's left, and the GM's way to end it instead.)
 export function turnHTML(state) {
+    return turnBody(state).replace(/<\/section>$/, `${volleyLeft(state)}</section>`);
+}
+function volleyLeft(state) {
+    return state.partial?.left?.length ? `<p class="aar-hint">${escape(state.partial.label ?? "Strike")} still to roll at ${escape(state.partial.left.join(", "))}.</p><footer class="aar-controls"><button type="button" data-aar-hazard="end-volley">End that volley</button></footer>` : "";
+}
+function turnBody(state) {
     const names = state.targets.map((target) => escape(target.name)).join(", ");
     const at = state.fromRegions ? `In its area: ${names}` : "At your targets";
     const buttons = state.strikes.map((strike) => `<button type="button" data-aar-hazard="strike" data-slug="${escape(strike.slug)}">${escape(strike.label)}</button>`).join("");
