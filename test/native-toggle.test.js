@@ -166,3 +166,27 @@ test("tokenless with two active encounters: no unmarked end-of-turn effect, a GM
     assert.match(notes.at(-1).content, /use it from its token/);
     game.combats = undefined;
 });
+
+// (State family) Stone Throes: a card putting Petrified on itself, the printed words for the GM; a near miss not taken.
+test("Stone Throes: Petrified on itself on Apply; other stone words not taken", async () => {
+    const { selfPetrify } = await import("../src/compiler/save-assist.js");
+    const stone = selfPetrify(action("Stone Throes", "<p>Thessekka turns her own body into solid stone like a statue and immediately becomes Petrified. Any creature grabbed or restrained by her becomes Immobilized; to get free, the creature must succeed at a @Check[acrobatics|dc:36] check to Escape.</p>", []));
+    assert.deepEqual([stone.targeting.target, stone.resolution.outcomes.success.effects.map((effect) => effect.slug), stone.privateWords], ["self", ["petrified"], true]);
+    assert.equal(selfPetrify(action("Stone Skin", "<p>The golem turns its skin to stone, gaining resistance 5.</p>", [])), null);
+    assert.equal(selfPetrify(action("Stone Throes", "<p>It turns its own body into solid stone like a statue and immediately becomes Petrified.</p>", [], { type: "reaction" })), null);
+});
+
+// (State family) A Change Shape into a damaging swarm: the change the GM's, the swarm's damage its own basic Reflex save card.
+test("Change Shape into a swarm: two ways, the change by hand and the swarm's basic save", async () => {
+    const { compileAbility } = await import("../src/compiler/index.js");
+    const html = "<p>Vikandian transforms into a swarm of rats. He gains a land Speed of 30 feet. Each enemy in his space takes @Damage[2d10[piercing]] damage (@Check[reflex|dc:26|basic] save). A creature that fails the save is exposed to plague of ancients.</p><p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>";
+    const plan = compileAbility(action("Change Shape", html, [], { traits: ["polymorph"] }), {});
+    assert.equal(plan.builtin, "modes");
+    assert.deepEqual(plan.modes.map((mode) => mode.name), ["Change shape", "Swarm damage"]);
+    assert.equal(plan.modes[0].plan.builtin, "no-effect");
+    const check = plan.modes[1].plan.resolution.check;
+    assert.deepEqual([check.statistic, check.basic, check.against.value], ["reflex", true, 26]);
+    assert.ok(plan.modes[1].plan.notes.some((note) => /plague of ancients/.test(note)));
+    const plainShape = compileAbility(action("Change Shape", "<p>It takes the shape of a wolf.</p><p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>", [], { traits: ["polymorph"] }), {});
+    assert.equal(plainShape.builtin, "no-effect");
+});

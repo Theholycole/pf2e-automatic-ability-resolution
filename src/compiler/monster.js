@@ -20,7 +20,7 @@ import { creatureRules } from "./creature-rules.js";
 import { readNeeds, requirementText } from "./needs.js";
 import { htmlToPlainText } from "../../../pf2e-resolution-core/src/text/plain-text.js";
 import { pilotReading } from "./pilot.js";
-import { nativeToggle, saveAssist, selfRecovery, strikeAssist } from "./save-assist.js";
+import { nativeToggle, saveAssist, selfPetrify, selfRecovery, strikeAssist } from "./save-assist.js";
 
 // (2026-12-20, saves audit "Save assist": an ability with one printed save no reading plays is offered as that save — never one the user kept
 // the GM's by name (gm-decided.js), nor one behind a state, a form or copies the simulator can't see; an adventure creature's otherwise.)
@@ -31,7 +31,7 @@ function assistOrGM(item, options) {
     if (item?.type === "action" && gmDecided((options.actor ?? item.actor ?? item.parent)?.name, item.name)) return fallback;
     // (State family: a requirement the module can't see — "state" — is the GM's confirmation at use; only the native switch takes it.)
     if (fallback.gm === "state") return nativeToggle(item) ?? fallback;
-    return nativeToggle(item) ?? saveAssist(item) ?? selfRecovery(item) ?? strikeAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
+    return nativeToggle(item) ?? selfPetrify(item) ?? saveAssist(item) ?? selfRecovery(item) ?? strikeAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
 }
 import { OTHER_WAY, STAGE_CONDITIONS, degreeSections, immunityDetails, inlineTags, modernInline, readCheck, readConditions, readDamage, readDuration, readImmunity, readLinger, readPush, readRange, readRecharge, readTemplate, readableText, sentencesOf, unconditional, conditionalDamage, noteUnread } from "./inline.js";
 import { compileSkillAction, readPenalties, readSkillCheck } from "./checks.js";
@@ -10817,6 +10817,31 @@ function trailingNotes(item, options) {
     }
     return null;
 }
+// (Saves audit, "State" family: a Change Shape into a swarm whose swarm deals damage to the enemies in its space with a basic Reflex save —
+// Biting Flies, the nosferatu's rats — two ways: the change itself, the GM's (the user's choice for form shifts), and that damage as its own
+// save card at the GM's targets; what else it carries (plague exposure, Drink Blood) a note.)
+function swarmShape(item, options) {
+    const html = String(item.system?.description?.value ?? "");
+    const damages = html.match(/@Damage\[[^\]]*\]\]?/g) ?? [];
+    const checks = html.match(/@Check\[reflex\|[^\]]*\]/gi) ?? [];
+    if (damages.length !== 1 || checks.length !== 1 || !/\bbasic\b/.test(checks[0]) || !/\btransforms? into a swarm\b/i.test(html)) return null;
+    const damage = /@Damage\[(?:[^\[\]]|\[[^\[\]]*\])*\]/.exec(html)?.[0];
+    const named = /<strong>([^<]+)<\/strong>\s*(?:<span class="action-glyph">\d<\/span>)?\s*Each creature that shares a space with/i.exec(html)?.[1]?.trim();
+    const after = htmlToPlainText(html.replace(/@\w+\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\{([^}]*)\})?/g, "$1")).replace(/\s+/g, " ");
+    const rest = after.split(/(?<=[.!?])\s+/).filter((sentence) => /\b(?:fails?|critical failure)\b/i.test(sentence)).map((sentence) => sentence.trim());
+    let plan = null;
+    try {
+        plan = compileMonsterAbility({ type: "action", name: named ?? "Swarm damage", system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, description: { value: `<p>Each enemy in its space takes ${damage} damage (${checks[0]} save).</p>` }, rules: [] } }, options);
+    } catch {
+        plan = null;
+    }
+    if (!plan?.resolution?.sharedDamage?.components?.length) return null;
+    return { builtin: "modes", actions: Number(item.system?.actions?.value) || 1, modes: [
+        { name: "Change shape", plan: { builtin: "no-effect" }, notes: ["The change itself is the GM's: its Speeds, size and Strikes from the ability's text."] },
+        { name: named ?? "Swarm damage", plan: { ...plan, notes: [...(plan.notes ?? []), "To each enemy in its space: the GM's targets.", ...rest] } }
+    ] };
+}
+
 // (A card that does something: damage, a condition or other effect, PF2e's effect, healing.)
 function playsSomething(plan) {
     const resolution = plan.resolution;
@@ -10833,6 +10858,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
         const strike = slug === "rend" ? htmlToPlainText(item.system?.description?.value ?? "").split(/\n/)[0].trim() : null;
         return { builtin: slug, ...(strike ? { strike } : {}) };
     }
+    if (slug === "change-shape") { const swarm = swarmShape(item, { basicActions, actor }); if (swarm) return swarm; }
     if (NO_EFFECT.has(slug)) return { builtin: "no-effect" };
     // Aquatic Ambush (the glossary's; batch 38): from hiding in the water, a move and a Strike at a creature off-guard to it; once a
     // fight, as it starts hidden.

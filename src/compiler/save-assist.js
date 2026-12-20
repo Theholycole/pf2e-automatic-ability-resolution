@@ -255,3 +255,27 @@ export function nativeToggle(item) {
         gmText: text, privateWords: true
     };
 }
+
+// (Saves audit, "State" family: Stone Throes — "… turns her own body into solid stone like a statue and immediately becomes Petrified." — a
+// card putting PF2e's Petrified on itself when the GM applies it; what happens to the creature it holds (Immobilized, the Escape DC) and how it
+// ends, the GM's, from the printed words whispered to them.)
+export function selfPetrify(item) {
+    if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
+    const html = String(item.system?.description?.value ?? "");
+    if (/@Damage\[/.test(html)) return null;
+    const text = plain(html.replace(/<\/p>\s*<p>/g, " ")).replace(/\s+/g, " ").trim();
+    if (!/^(?:The [\w' -]+?|[A-Z][\w'-]+(?: [A-Z][\w'-]+)?) turns (?:its|his|her|their) own body into solid stone like a statue and immediately becomes Petrified\./.test(text)) return null;
+    const petrified = { damage: { mode: "none", multiplier: 0, sourceComponentIds: [] }, effects: [{ kind: "condition", slug: "petrified", value: null, duration: null }] };
+    return {
+        modelVersion: 13,
+        source: { name: item.name, slug: item.system?.slug ?? null, uuid: item.uuid ?? null, type: "action" },
+        rank: 1,
+        traits: [...(item.system?.traits?.value ?? [])],
+        activation: { time: `${item.system?.actions?.value ?? 1}`, traits: [] },
+        automation: { level: "automatic" },
+        targeting: { target: "self", range: null, area: null },
+        trigger: { event: "use" },
+        resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: petrified, failure: none(), criticalFailure: none() } },
+        gmText: text, privateWords: true
+    };
+}

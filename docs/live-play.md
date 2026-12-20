@@ -2261,6 +2261,11 @@ Four Battlezoo dragon abilities, eight copies each; their own words stay out of 
 - **What the switch doesn't do** (a Speed penalty, "can't cast spells", a Frightened rule) is the GM's: the printed words are whispered to the GMs at use, and the effect links the ability. Arcane Cascade's temporary Hit Points on entering are granted once by the effect; PF2e's own rule gives the turn-start ones. A version whose temporary Hit Points need a condition (Sappil's two-handed grip) stays manual.
 - **Left manual:** a form (Change Shape), one chosen foe or zone, an activity with a check, one weapon or bomb printed with a switch for every Strike or bomb (Sticky Poison, Fiendish Infusion, Wind Touch), a per-Strike choice (Break Bottle), and endings PF2e can't see (Wolf Stance's knockout, "until it moves", "its next hit").
 
+## Stone Throes and swarm Change Shapes (2026-12-20, State family part 2)
+
+- **Stone Throes:** "… turns her own body into solid stone like a statue and immediately becomes Petrified." → a card with no roll, on itself; Apply gives it PF2e's Petrified. The creatures it holds (Immobilized, the Escape DC) and how it ends are the GM's, from the printed words whispered to the GMs.
+- **Change Shape into a damaging swarm** (Ezio's Biting Flies, the nosferatus' and Vikandian's rats): two ways. "Change shape" stays the GM's, as every form change. The swarm's damage is its own basic Reflex save card at the GM's targets (the enemies in its space), with what a failed or critically failed save adds (plague exposure, Drink Blood) as notes.
+
 ## Self-effects with no time of their own, live (2026-10-12, batch 235)
 
 - **Live:**
