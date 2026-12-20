@@ -830,13 +830,13 @@ async function onTurnEnd(combat) {
     const self = reactors(scene, combat).find((entry) => entry.token.id === token.id);
     const ownEnd = self?.reactions.find(({ plan }) => plan.trigger?.event === "own-turn-end");
     const hp = token.actor.system?.attributes?.hp;
-    if (ownEnd && (!ownEnd.plan.trigger.wounded || Number(hp?.value) < Number(hp?.max))) await offer({ kind: "card", item: ownEnd.item, monster: token, actor: token.actor, target: null, trigger: "its turn ends" });
+    if (ownEnd && (!ownEnd.plan.trigger.wounded || Number(hp?.value) < Number(hp?.max))) await offer({ kind: "card", item: ownEnd.item, monster: token, actor: token.actor, target: null, trigger: "its turn ends" , encounter: combat });
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         if (monster.id === token.id || !isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("turn-end-adjacent"));
         if (!entry || feetBetween(monster, token, grid) > 5) continue;
         const strikes = meleeStrikes(actor, `(${entry.plan.strike} only)`);
-        if (strikes.length) await offer({ kind: "strike", item: entry.item, monster, actor, target: token, strikes, penalty: entry.plan.penalty ?? 0, trigger: "ended its turn beside it" });
+        if (strikes.length) await offer({ kind: "strike", item: entry.item, monster, actor, target: token, strikes, penalty: entry.plan.penalty ?? 0, trigger: "ended its turn beside it" , encounter: combat });
     }
 }
 
@@ -853,18 +853,18 @@ async function onTurnStart(combat) {
         if (!entry) continue;
         const distance = feetBetween(monster, token, grid);
         const strikes = meleeStrikes(actor, `(${entry.plan.strike} only)`).filter((strike) => distance <= strike.reach);
-        if (strikes.length) await offer({ kind: "strike", item: entry.item, monster, actor, target: token, strikes, penalty: entry.plan.penalty ?? 0, trigger: "started its turn in its reach", free: !!entry.plan.free });
+        if (strikes.length) await offer({ kind: "strike", item: entry.item, monster, actor, target: token, strikes, penalty: entry.plan.penalty ?? 0, trigger: "started its turn in its reach", free: !!entry.plan.free , encounter: combat });
     }
     // Its own free action as its turn begins (Shrieking Frenzy, Sudden Surge; batch 26).
     const self = reactors(scene, combat).find((entry) => entry.token.id === token.id);
     const own = self?.reactions.find(({ plan }) => plan.trigger?.event === "own-turn-start");
-    if (own) await offer({ kind: "card", item: own.item, monster: token, actor: token.actor, target: null, trigger: "its turn begins", free: true, ownTurn: true });
+    if (own) await offer({ kind: "card", item: own.item, monster: token, actor: token.actor, target: null, trigger: "its turn begins", free: true, ownTurn: true , encounter: combat });
     const living = !["undead", "construct"].some((trait) => token.actor.traits?.has?.(trait));
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "turn-start" && (!plan.trigger.living || living));
         if (!entry || feetBetween(monster, token, grid) > entry.plan.trigger.within) continue;
-        await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: `starts its turn within ${entry.plan.trigger.within} feet`, free: !!entry.plan.trigger.free });
+        await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: `starts its turn within ${entry.plan.trigger.within} feet`, free: !!entry.plan.trigger.free , encounter: combat });
     }
 }
 
@@ -878,17 +878,19 @@ async function onConditionGained(item) {
     const scene = token?.parent;
     if (!scene) return;
     if (slug === "prone") await mishapAnswers(scene, token, "fell prone");
-    const mine = reactors(scene, game.combat).find((entry) => entry.token.id === token.id);
+    // (Recheck 77: the affected token's own encounter, whichever one is in view.)
+    const combat = encounterOf(token) ?? runningCombat(scene);
+    const mine = reactors(scene, combat).find((entry) => entry.token.id === token.id);
     // (Batch 289, Quick Escape: a card offered as it gains the condition — its Escape as it's grabbed.)
     const gained = mine?.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "condition-gained" && (plan.trigger.slugs ?? []).includes(slug));
-    if (gained) await offer({ kind: "card", item: gained.item, monster: token, actor: mine.actor, target: null, trigger: `became ${item.name}`, note: gained.plan.notes?.join(" ") || null });
+    if (gained) await offer({ kind: "card", item: gained.item, monster: token, actor: mine.actor, target: null, trigger: `became ${item.name}`, note: gained.plan.notes?.join(" ") || null , encounter: combat });
     const entry = mine?.reactions.find(({ plan }) => plan.builtin === "negate-condition" && (!plan.conditions || plan.conditions.includes(slug)));
     if (!entry) return;
     const left = Number(entry.item.system?.frequency?.value);
     if (Number.isFinite(left) && left <= 0) return;
     // (Batch 226, Fearless Rush: the condition 1 lower, then a Stride toward an enemy — the GM's move.)
     const reduceBy = Number(entry.plan.reduceBy) || 0;
-    await offer({ kind: "negate", item: entry.item, monster: token, actor: mine.actor, target: null, trigger: `it would be ${item.name}`, negate: { itemId: item.id, name: item.name, ...(reduceBy ? { reduceBy, slug } : {}), ...(Number(entry.plan.flat) > 0 ? { flat: Number(entry.plan.flat) } : {}) }, note: entry.plan.stride ? "Then it Strides toward an enemy: move its token." : null });
+    await offer({ kind: "negate", item: entry.item, monster: token, actor: mine.actor, target: null, trigger: `it would be ${item.name}`, negate: { itemId: item.id, name: item.name, ...(reduceBy ? { reduceBy, slug } : {}), ...(Number(entry.plan.flat) > 0 ? { flat: Number(entry.plan.flat) } : {}) }, note: entry.plan.stride ? "Then it Strides toward an enemy: move its token." : null , encounter: combat });
 }
 
 // A failed save in an encounter (batch 53): the saver's own Cat's Luck (that kind of save; a reroll keeping the better, while it has a use
@@ -1037,13 +1039,14 @@ async function onConditionLost(item) {
     if (!slug || !scene) return;
     const grid = gridOf(scene);
     // (Batch 227, Tail Sweep: Prone ending on the creature's own turn is its Stand — the reaction Strikes that name it.)
-    const combat = game.combat;
+    // (Recheck 77: the creature's own encounter.)
+    const combat = encounterOf(token) ?? runningCombat(scene);
     if (slug === "prone" && combat?.started && combat.combatant?.tokenId === token.id) await reachTrigger(scene, combat, token, "stood up", "stand", { own: true });
-    for (const { token: monster, actor, reactions } of reactors(scene, game.combat)) {
+    for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         if (monster.id === token.id) continue;
         const entry = reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "condition-lost" && plan.trigger.condition === slug);
         if (!entry || (entry.plan.trigger.within && feetBetween(monster, token, grid) > entry.plan.trigger.within)) continue;
-        await offer({ kind: "card", item: entry.item, monster, actor, target: null, trigger: `${token.name} is no longer ${slug}`, free: !!entry.plan.trigger.free });
+        await offer({ kind: "card", item: entry.item, monster, actor, target: null, trigger: `${token.name} is no longer ${slug}`, free: !!entry.plan.trigger.free , encounter: combat });
     }
 }
 
