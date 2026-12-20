@@ -166,16 +166,19 @@ test("Heat Beam in an encounter: DC 20, then 16, then 12 in the same round; a ne
 
 test("Heat Beam: a dead creature or a hazard isn't counted; outside an encounter the picker checks first and again on choosing", async () => {
     reset(); const count = posted.length;
-    const corpse = token("Corpse", 100); corpse.y = 100; corpse.actor.system.attributes.hp.value = 0;
+    const corpse = token("Corpse", 100); corpse.y = 100; corpse.actor.system.attributes.hp.value = 0; corpse.actor.isDead = true;
+    const dying = token("Dying", 100); dying.y = 200; dying.actor.system.attributes.hp.value = 0; dying.actor.isDead = false;
     const trap = token("Trap", 100); trap.y = -100; trap.actor.isOfType = (type) => type !== "creature";
-    scene.tokens.push(corpse, trap);
+    scene.tokens.push(corpse, trap, dying);
     game.combat = { id: "c3", started: true, round: 1, turn: 0 };
     try {
         await play(11, [corpse]);
         await play(11, [trap]);
-        await play(11, [ally]);
-        const dcs = posted.slice(count).filter((m) => m.flags?.[ID]?.card).map((m) => m.flags[ID].card.plan.resolution.check.against.value);
-        assert.deepEqual(dcs, [20]);
+        await play(11, [dying]);
+        await play(11, [ally, ally]);
+        const cards = posted.slice(count).filter((m) => m.flags?.[ID]?.card);
+        assert.deepEqual(cards.map((m) => m.flags[ID].card.plan.resolution.check.against.value), [20, 16], "a dying creature at 0 HP is alive; a repeated creature is one");
+        assert.equal(cards[1].flags[ID].card.targets.length, 1);
         delete game.combat;
         const before = posted.length;
         await play(11, [ally, far]);
@@ -187,7 +190,7 @@ test("Heat Beam: a dead creature or a hazard isn't counted; outside an encounter
         ally.x = 100;
         await live.asGM(picker, "mode", null, { mode: 0 });
         assert.equal(picker.flags[ID].card.check.dc ?? picker.flags[ID].card.plan.resolution.check.against.value, 20);
-    } finally { delete game.combat; scene.tokens.splice(scene.tokens.indexOf(corpse), 2); }
+    } finally { delete game.combat; scene.tokens.splice(scene.tokens.indexOf(corpse), 3); }
 });
 
 test("Heat Beam: one living creature within 30 feet, checked before a use counts and on retarget; a card that didn't post isn't counted", async () => {

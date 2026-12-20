@@ -541,7 +541,8 @@ async function rollsToChat(item, sourceToken, rolls, lines) {
 // player had, which it records on the message).
 export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Recheck 8: Foundry's UserTargets is a Set — one array for every check below.)
-    const chosenTargets = [...(targets ?? game.user.targets ?? [])];
+    // (Recheck 14: each creature once, however it was passed.)
+    const chosenTargets = [...new Map([...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id ?? token, token])).values()];
     // (Recheck 9: any other ability it uses comes between — a "last action was a Strike that hit" no longer holds.)
     if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
     // (2026-10-27: a card turned back, plan.reflect — reflectCard, at the user's own targets.)
@@ -977,7 +978,10 @@ function recipientRefusal(plan, name, source, tokens) {
         // (Recheck 13: a creature — not a hazard or an object — and not dead.)
         if (!actor || (typeof actor.isOfType === "function" && !actor.isOfType("creature"))) return `${name}: ${token.name ?? to.name ?? "that"} isn't a creature.`;
         const hp = actor.system?.attributes?.hp;
-        if (actor.isDead || (Number(hp?.max) > 0 && Number(hp?.value) <= 0)) return `${name}: ${token.name ?? to.name} is dead.`;
+        // (Recheck 14: PF2e's own isDead where it says — a dying or unconscious creature at 0 Hit Points is still alive; only without it, 0 Hit
+        // Points and neither dying nor unconscious.)
+        const dead = typeof actor.isDead === "boolean" ? actor.isDead : Number(hp?.max) > 0 && Number(hp?.value) <= 0 && !["dying", "unconscious"].some((slug) => actor.hasCondition?.(slug));
+        if (dead) return `${name}: ${token.name ?? to.name} is dead.`;
         const mode = actor?.modeOfBeing;
         const traits = actor?.system?.traits?.value ?? [];
         if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
