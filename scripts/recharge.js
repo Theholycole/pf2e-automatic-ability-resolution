@@ -46,7 +46,7 @@ export function rechargeWarning(actor, name) {
 
 // Rolls the recharge and starts it, replacing one still running. Returns the card's line.
 // (Batch 262: shares, another ability's name that recharges with it — a reshaped Breath Weapon is its Breath Weapon too: the same rounds on both.)
-export async function startRecharge({ actor, item, formula, tokenUuid = null, shares = null, rounds: given = null }) {
+export async function startRecharge({ actor, item, formula, tokenUuid = null, shares = null, rounds: given = null, encounter = undefined }) {
     // (Recheck 73: rounds already rolled by the caller, kept.)
     const rounds = Number.isFinite(given) ? given : Math.max(1, (await new Roll(formula).evaluate()).total);
     const other = shares ? actor.items.find((entry) => entry.name === shares && entry !== item) : null;
@@ -54,7 +54,9 @@ export async function startRecharge({ actor, item, formula, tokenUuid = null, sh
     const old = abilities.flatMap((ability) => recharging(actor, ability.name));
     if (old.length) await actor.deleteEmbeddedDocuments("Item", old.map((effect) => effect.id));
     // Counted on the monster's own turns, whoever's turn the GM applies it on.
-    const combatant = game.combat?.started ? game.combat.combatants.find((entry) => (tokenUuid && entry.token?.uuid === tokenUuid) || entry.actor?.uuid === actor.uuid) : null;
+    // (Recheck 74: the creature's own encounter when the caller knows it.)
+    const inCombat = encounter !== undefined ? (encounter?.started ? encounter : null) : game.combat?.started ? game.combat : null;
+    const combatant = inCombat ? inCombat.combatants.find((entry) => (tokenUuid && entry.token?.uuid === tokenUuid) || entry.actor?.uuid === actor.uuid) : null;
     await actor.createEmbeddedDocuments("Item", abilities.map((ability) => rechargeEffect(MODULE_ID, { ability: { name: ability.name, img: ability.img }, rounds, formula, time: { worldTime: game.time.worldTime, initiative: combatant?.initiative ?? null } })));
     return [rechargeLine(item.name, rounds, formula), ...(other ? [`${other.name} recharges with it.`] : [])].join(" ");
 }

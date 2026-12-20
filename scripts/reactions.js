@@ -1559,10 +1559,11 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
     if (state.kind === "strike" && state.target && !(await fromUuid(state.target.tokenUuid).catch(() => null))) throw new Error(`${state.target.name} isn't there any more; nothing was rolled and the reaction isn't spent.`);
     await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "using" } });
     if ((game.messages?.get?.(message.id) ?? message).flags?.[MODULE_ID]?.[FLAG]?.status !== "using") throw new Error("This offer couldn't be marked in use; nothing was rolled.");
-    try { return await useClaimed(message, state, actor, monster, slug); }
+    // (Recheck 74: the offer's own encounter, for its reaction mark and recharge.)
+    try { return await useClaimed(message, state, actor, monster, slug, windowCombat?.started ? windowCombat : undefined); }
     catch (error) { await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "open" } }).catch(() => null); throw error; }
 }
-async function useClaimed(message, state, actor, monster, slug) {
+async function useClaimed(message, state, actor, monster, slug, encounter = undefined) {
     let result;
     // (Recheck 59: the ability compiled once, for the card branches that dispatch on its kind.)
     const builtKind = state.kind === "card" ? (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.builtin : undefined;
@@ -1906,14 +1907,18 @@ async function useClaimed(message, state, actor, monster, slug) {
             let recharged = "";
             if (state.attack.recharge) {
                 // (Recheck 73: its rounds rolled here, before anything is written — a failed write still tells the GM that number.)
-                const rounds = Math.max(1, (await new Roll(state.attack.recharge).evaluate()).total);
+                // (Recheck 74: the d4 inside the recovery too — if it can't be rolled, the GM rolls only it.)
+                let rounds = null;
                 let line = null;
                 try {
-                    line = await startRecharge({ actor, item: ability, formula: state.attack.recharge, rounds, tokenUuid: monster.uuid ?? null });
+                    rounds = Math.max(1, (await new Roll(state.attack.recharge).evaluate()).total);
+                    line = await startRecharge({ actor, item: ability, formula: state.attack.recharge, rounds, tokenUuid: monster.uuid ?? null, encounter });
                 } catch (error) {
                     console.warn(`${MODULE_ID} | recharge`, error);
                 }
-                recharged = line && rechargeWarning(actor, ability.name) ? ` ${line}` : ` Its recharge (${rounds} rounds, rolled on ${state.attack.recharge}) couldn't be recorded — mark ${rounds} rounds by hand; the check above stands.`;
+                recharged = line && rechargeWarning(actor, ability.name) ? ` ${line}`
+                    : Number.isFinite(rounds) ? ` Its recharge (${rounds} rounds, rolled on ${state.attack.recharge}) couldn't be recorded — mark ${rounds} rounds by hand; the check above stands.`
+                    : ` Its recharge couldn't be rolled — roll ${state.attack.recharge} rounds and mark it by hand; the check above stands.`;
             }
             result = (roll.total >= state.attack.dc ? `${roll.total}: ${state.attack.success ?? "success. The critical hit becomes a normal hit; apply the attack's normal damage."}` : `${roll.total}: ${state.attack.failure ?? "failure. The critical hit stands."}`) + recharged;
         }
@@ -1937,7 +1942,7 @@ async function useClaimed(message, state, actor, monster, slug) {
         result = `${state.monster.name} stays at ${actor.system?.attributes?.hp?.value ?? 1} HP${rule.wounded ? `; wounded ${actor.getCondition?.("wounded")?.value ?? 1}` : ""}.`;
         if (state.free) return settle(message, state, "used", result);
     }
-    await markUsed(actor, monster, state.ability?.name ?? null);
+    await markUsed(actor, monster, state.ability?.name ?? null, encounter);
     return settle(message, state, "used", result);
 }
 
