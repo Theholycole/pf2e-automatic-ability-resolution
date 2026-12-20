@@ -126,8 +126,15 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
     // caller is told which scene to view. Zones that are made where they are — round a creature, at a snare — still are.)
     const probe = zoneRegion({ name: item.name, zone, token: place, grid: { size: scene.grid.size, distance: scene.grid.distance }, moduleId: MODULE_ID, flags, visibility: CONST.REGION_VISIBILITY?.ALWAYS ?? 2 });
     // (Placed already on its user's client — pickZone: made where they put it, on that scene.)
-    const spot = plan.zoneSpot?.sceneId === scene.id && Array.isArray(plan.zoneSpot.shapes) && plan.zoneSpot.shapes.length ? plan.zoneSpot : null;
-    if (probe?.place && !spot && (canvas.scene?.id !== scene.id || !canvas.regions?.placeRegion)) {
+    // (2026-12-20, Astra's batch-5 review: checked before choosing how to make it — a spot that isn't this area's, kind and size, is no spot.)
+    const offered = plan.zoneSpot?.sceneId === scene.id && Array.isArray(plan.zoneSpot.shapes) && plan.zoneSpot.shapes.length ? plan.zoneSpot : null;
+    const spot = offered && probe?.place && movedShapes(probe.data.shapes, offered.shapes) ? offered : null;
+    const gmPlaces = canvas.scene?.id === scene.id && !!canvas.regions?.placeRegion;
+    if (offered && !spot && !gmPlaces) {
+        ui.notifications?.warn?.(`${item.name}: the area placed doesn't match it; place it again.`);
+        return { regions: [], message: null, refused: "the area placed doesn't match it; place it again" };
+    }
+    if (probe?.place && !spot && !gmPlaces) {
         const where = scene.name ?? scene.id;
         ui.notifications?.warn?.(`${item.name}: view ${where} to place its area.`);
         return { regions: [], message: null, offScene: where };
@@ -153,6 +160,9 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
                 return false;
             } : undefined;
             region = await canvas.regions.placeRegion(built.data, { create: true, ...(onMove ? { onMove } : {}) }).catch(() => null);
+        } else if (built.place) {
+            // (An area to place with nowhere to place it: never made at its starting spot.)
+            break;
         } else {
             // (2026-12-20, Astra's batch-4 review: one that fails after others were made keeps those, for the caller to settle.)
             [region] = await scene.createEmbeddedDocuments("Region", [built.data]).catch((error) => {
