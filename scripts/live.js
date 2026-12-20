@@ -2679,7 +2679,9 @@ export async function applyChange(change, state) {
                 // Its dice ("1d4 bleed" rolls each round), unless a basic save halved or doubled the rolled amount.
                 const dice = change.damage?.dice?.length && !change.damage?.multiplier ? instanceFormula(change.damage) : null;
                 const roll = await new DamageRoll(`(${change.damage?.formula ?? dice ?? change.damage?.amount ?? 1})[${["persistent", change.damage?.type ?? "untyped", ...(change.damage?.materials ?? [])].join(",")}]`).evaluate();
-                await actor.applyDamage({ damage: roll, token: token ?? undefined });
+                // (Recheck 52: its first application with the card's damage options — an area's "area-damage" — as the damage change gets them.)
+                const { rollOptions, ...ignores } = damageExtras(state.plan);
+                await actor.applyDamage({ damage: roll, token: token ?? undefined, ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores });
                 return null;
             }
             // Already slowed (batch 75): "a failed save causes it to be Petrified permanently" — the worse condition, for its time or for good.

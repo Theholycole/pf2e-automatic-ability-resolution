@@ -23,7 +23,7 @@ test("Stir the Spores: a Fortitude save around it, Sickened on a failure, its re
 
 test("Spore Cloud: persistent poison on each adjacent living creature but fungi", () => {
     const p = make("Spore Cloud", "<p><strong>Trigger</strong> The Tanglebriar isqulug is hit by a melee attack</p><hr /><p><strong>Effect</strong> The Tanglebriar isqulug unleashes a cloud of toxic spores that burrow into the skin of any living nonfungus creature that is adjacent to them. The spores deal @Damage[2d6[persistent,poison]] damage, and as long as the damage persists, the creature is @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} from the numbness caused by the spores.</p>");
-    assert.deepEqual([p.trigger.event, p.targeting.living, p.targeting.notTraits, p.resolution.outcomes.success.effects], ["hit-by", true, ["fungus"], [{ kind: "condition", slug: "persistent-damage", damage: { formula: "2d6", type: "poison" } }]]);
+    assert.deepEqual([p.trigger.event, p.targeting.living, p.targeting.notTraits, p.resolution.outcomes.success.damage.formulas], ["hit-by", true, ["fungus"], [{ formula: "2d6[persistent,poison]" }]]);
 });
 
 test("Share Pain and Splatter: what it took, sent back with a basic save", () => {
@@ -46,7 +46,7 @@ test("Brimstone Defense: resistance 8 to the fire; the burn back on a touch, a n
 
 test("Profane Whispers: persistent mental on every living creature around it; the fever save and its day, notes", () => {
     const p = compileAbility({ type: "action", name: "Profane Whispers", system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: ["auditory", "mental", "occult"] }, rules: [], description: { value: "<p>The ghoul whispers profane secrets of undeath. Living creatures within @Template[emanation|distance:10]{10 feet} of the ghoul take @Damage[2d8[persistent,mental]|options:area-damage] damage. Those with ghoul fever must also succeed at a @Check[will|dc:29|options:area-effect] save or have the disease advance one step. The profane ghoul can't use Profane Whispers again for 24 hours.</p>" } }, actor: { name: "G", items: [] } }, { actor: { name: "G", items: [] } });
-    assert.deepEqual([p.targeting.area, p.targeting.living, p.resolution.outcomes.success.effects, p.damageOptions], [{ type: "emanation", value: 10 }, true, [{ kind: "condition", slug: "persistent-damage", damage: { formula: "2d8", type: "mental" } }], ["area-damage"]]);
+    assert.deepEqual([p.targeting.area, p.targeting.living, p.resolution.outcomes.success.damage.formulas, p.damageOptions], [{ type: "emanation", value: 10 }, true, [{ formula: "2d8[persistent,mental]" }], ["area-damage"]]);
     assert.match(p.notes.join(" "), /DC 29 Will save.*24 hours/);
 });
 
@@ -54,4 +54,10 @@ test("Blood Accusation: its Demoralize at a creature within 30 feet taking persi
     const p = make("Blood Accusation", "<p><strong>Trigger</strong> A creature within 30 feet of the corrupted blade spirit takes persistent bleed damage</p>\n<hr />\n<p><strong>Effect</strong> The corrupted blade spirit shapes the spilled blood into words that remind the bleeding creature of their fears, mistakes, and shames. The corrupted blade spirit Demoralizes the creature, additionally dealing @Damage[1d6[mental]] damage on a critical success.</p>");
     assert.deepEqual([p.builtin, p.triggers, p.within, p.skill], ["reaction-strike", ["bleeding"], 30, "demoralize"]);
     assert.match(p.note, /critical success.*1d6 mental/);
+});
+
+test("Scorching Gaze: a weapon attack on it or an ally within 30 feet; 4d8 fire on the attacker unless it lets go, the GM asks", () => {
+    const p = make("Scorching Gaze", "<p><strong>Trigger</strong> A creature within 30 feet targets the sanzuwu or one of their allies with a weapon attack</p>\n<hr />\n<p><strong>Effect</strong> The sanzuwu focuses their gaze on the triggering creature&#39;s weapon, heating it to a burning temperature for an instant. The creature takes @Damage[4d8[fire]] damage unless the creature Releases the weapon as a free action.</p>");
+    assert.deepEqual([p.trigger.event, p.trigger.allies, p.trigger.weapon, p.trigger.within, p.targeting.target, p.resolution.outcomes.success.damage.formulas[0].formula], ["attacked", true, true, 30, "the triggering creature", "4d8[fire]"]);
+    assert.match(p.trigger.confirm, /Release/);
 });
