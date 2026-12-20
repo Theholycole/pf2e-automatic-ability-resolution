@@ -214,7 +214,7 @@ The user's decisions:
 - **Spent until reset:** a simple hazard that fired stops prompting until "Reset" on its sheet. A complex one that fired is in the encounter and stops prompting too.
 - **A Disable check's critical failure** brings the GM the Fire card, aimed at whoever tried.
 - **Out of the fight:** disabled, or smashed to 0 HP, the hazard is defeated in the encounter, and its Regions stop prompting.
-- **Who sees what:** the prompt and the turn card are whispered to the GM; the cards once it fires are public.
+- **Who sees what:** the prompt and the turn card are whispered to the GM; the cards once it fires are public, except when the hazard is hidden or a hidden creature is on the card: then the card is the GMs', and the players whose characters are on it get their own save rows on a companion.
 
 How it works (`scripts/hazards.js`, `src/live/hazards.js`):
 - **State on the hazard's token** (`flags.pf2e-automatic-ability-resolution.hazard`): its Regions, its status (armed, active, spent, disabled, destroyed) and its Disable progress.

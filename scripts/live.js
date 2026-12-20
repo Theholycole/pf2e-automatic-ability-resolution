@@ -337,7 +337,8 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     // (Recheck standards 1: an incapacitation save's effect level, worked out here as PF2e does — a spell's twice its rank, an item's level,
     // else its source's — and carried as a number only, so the owner's roll is adjusted without naming the source.)
     const check = { ...state.check };
-    if (check.incapacitation) {
+    // (Recheck 27: a cast card's effect level, set from its cast rank, kept.)
+    if (check.incapacitation && !(Number.isFinite(state.castRank) && Number.isFinite(check.effectLevel))) {
         const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null);
         const sourceActor = state.source.actorUuid ? await fromUuid(state.source.actorUuid).catch(() => null) : null;
         const level = item?.isOfType?.("spell") ? 2 * Number(item.rank) : Number.isFinite(Number(item?.level)) && item?.isOfType?.("physical") ? Number(item.level) : Number.isFinite(Number(state.ability.item?.level)) ? Number(state.ability.item.level) : Number(sourceActor?.level);
@@ -981,13 +982,19 @@ async function hazardCast(message, state, { rank, dc }) {
     if (!tokens.length) throw new Error("Target the creatures first.");
     const next = createCard({ plan, ability: { name: `${state.ability.name} (${state.spell.name})`, uuid: state.ability.uuid }, source: state.source, targets: tokens.map((token) => targetEntry(token, cardCheck(plan))), warning: state.warning });
     next.castRank = rank;
+    // (Recheck 27, Cursed Metamorphosis: an incapacitation spell's effect level is twice the rank it's cast at — 14 at rank 7, not the hazard's
+    // own 12 — on the GM's roll and the owner's alike.)
+    if (next.check?.incapacitation) next.check = { ...next.check, effectLevel: 2 * rank };
     // (Recheck 26: a hidden creature among the targets makes it the GMs' in the same write that names it — the source still named unless
     // it is hidden; the players' visible creatures keep their own rows on a companion.)
     const privacy = await castPrivacy(state, tokens);
     if (privacy.sourceHidden) next.sourceHidden = true;
     if (privacy.gmOnly) next.gmOnly = true;
     const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...castAudience(privacy) });
-    if (privacy.gmOnly && next.check?.kind === "save") await postSaveMirror(updated ?? message, next, tokens, castAudience(privacy).whisper, privacy.sourceHidden).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+    // (Recheck 27: a refused write leaves the cast prompt as it was — no companion for a save card that doesn't exist; the GM casts again.)
+    const saved = updated ? stateOf(updated) : null;
+    if (!saved || saved.kind === "cast") throw new Error("the save card wasn't saved; nothing was posted — press Cast again.");
+    if (privacy.gmOnly && saved.check?.kind === "save") await postSaveMirror(updated, saved, tokens, castAudience(privacy).whisper, privacy.sourceHidden).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
     return updated;
 }
 
@@ -1656,7 +1663,9 @@ async function rollTarget(message, target) {
     const state = stateOf(message);
     const actor = await fromUuid(target.actorUuid);
     const source = state.source.actorUuid ? await fromUuid(state.source.actorUuid) : null;
-    const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
+    // (Recheck 27: a spell a hazard cast — its incapacitation at the cast rank's level, a stand-in, not the hazard's own action.)
+    const castLevel = Number.isFinite(state.castRank) && Number.isFinite(state.check.effectLevel);
+    const item = (castLevel ? null : itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null)) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
     const secret = state.check.secret ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
