@@ -645,11 +645,13 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             const hold = chosenTargets.length === 1 && holder ? holdState(holder, chosenTargets[0]) : "no";
             if (hold === "other") { ui.notifications?.warn?.(`${item.name}: ${chosenTargets[0].name} is held by another creature.`); return; }
             if (hold === "no") { ui.notifications?.warn?.(`${item.name}: target the one creature ${sourceToken?.name ?? item.actor.name} has Grabbed (Grabbed or Restrained, on its Level).`); return; }
+            // (Recheck 38/39: the card bound to that hold — its Grabbed or Restrained and this holder's grab Effect, taken before any question and
+            // checked after, so a new one made meanwhile isn't taken for it.)
+            const binding = holdBinding(chosenTargets[0], hold, holder.actor?.uuid);
             if (hold === "unknown" && !(await confirmHold(item, sourceToken, chosenTargets[0], plan))) return;
             if (plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
-            if (holdState(holder, chosenTargets[0]) !== hold) { ui.notifications?.warn?.(`${item.name}: ${chosenTargets[0].name}'s hold changed — use it again.`); return; }
-            // (Recheck 38: the card bound to that hold — its Grabbed or Restrained as it is now, and who held it — so a new one isn't taken for it.)
-            plan = { ...plan, heldBinding: holdBinding(chosenTargets[0], hold) };
+            if (!heldStill(holder, chosenTargets[0], binding)) { ui.notifications?.warn?.(`${item.name}: ${chosenTargets[0].name}'s hold changed — use it again.`); return; }
+            plan = { ...plan, heldBinding: binding };
         }
         // (Recheck 37: a move through creatures up to a size — a known bigger one refused; its Strike against each first where it says so.)
         if (plan.targeting?.trample?.size) {
@@ -950,17 +952,18 @@ function holdState(holder, other) {
 }
 
 // (Recheck 38) What a held card's creature is held by when it's posted: its Grabbed/Restrained condition ids, and the holder its grab Effect names.
-function holdBinding(target, hold) {
+function holdBinding(target, hold, holderUuid = null) {
     const actor = (target?.document ?? target)?.actor ?? target?.actor;
     const conditions = (actor?.itemTypes?.condition ?? []).filter((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.active !== false).map((entry) => entry.id ?? null).filter(Boolean);
-    const effects = (actor?.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug)).map((effect) => effect.id ?? null).filter(Boolean);
-    return { hold, conditions, effects };
+    // (Recheck 39: this holder's grab Effects only — another's surviving one isn't this hold.)
+    const effects = (actor?.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug) && (!holderUuid || effect.flags[MODULE_ID].timedCondition.sourceActorUuid === holderUuid)).map((effect) => effect.id ?? null).filter(Boolean);
+    return { hold, conditions, effects, holder: holderUuid };
 }
 function heldStill(holder, target, binding) {
     const now = holdState(holder, target);
     if (now === "no" || now === "other") return false;
     if (!binding) return true;
-    const current = holdBinding(target, now);
+    const current = holdBinding(target, now, binding.holder ?? holder.actor?.uuid ?? null);
     // (The same Grabbed or Restrained it had — not a new one in its place; a known holder's grab Effect still there; an unknown hold still unknown.)
     if (binding.conditions.length && !binding.conditions.some((id) => current.conditions.includes(id))) return false;
     if (binding.hold === "known" && (now !== "known" || (binding.effects.length && !binding.effects.some((id) => current.effects.includes(id))))) return false;

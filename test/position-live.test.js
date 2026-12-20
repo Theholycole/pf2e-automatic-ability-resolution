@@ -109,3 +109,29 @@ test("Gulping Charge: confirmed creatures fixed; empty refused", async () => {
     assert.doesNotMatch(card.content, /Use my targets/);
     await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Free"] }), /fixed/);
 });
+
+// (Recheck 39) A hold of unknown source replaced while the GM is asked: not posted. Another holder's surviving Effect isn't this hold.
+test("held: replaced during the question refused; another holder's Effect doesn't keep an old card good", async () => {
+    posted.length = 0;
+    const u = token("Unknown", { held: true });
+    u.actor.itemTypes.condition[0].id = "old";
+    tokens.set(u.uuid, u);
+    const confirm = foundry.applications.api.DialogV2.confirm;
+    foundry.applications.api.DialogV2.confirm = async () => { u.actor.itemTypes.condition[0] = { slug: "grabbed", active: true, id: "new" }; return true; };
+    try { await live.playAbility(gnaw, plan, worm, [u]); } finally { foundry.applications.api.DialogV2.confirm = confirm; }
+    assert.equal(posted.filter((m) => m.flags?.[ID]?.card).length, 0);
+    assert.match(warns.at(-1), /hold changed/);
+    const both = token("Both", { held: true, by: "Actor.Bergworm" });
+    both.actor.itemTypes.condition[0].id = "cA";
+    both.actor.itemTypes.condition.push({ slug: "grabbed", active: true, id: "cB" });
+    both.actor.itemTypes.effect[0].id = "eA";
+    both.actor.itemTypes.effect.push({ id: "eB", flags: { [ID]: { timedCondition: { slug: "grabbed", sourceActorUuid: "Actor.Bergworm" } } } });
+    tokens.set(both.uuid, both);
+    await live.playAbility(gnaw, plan, worm, [both]);
+    const card = posted.find((m) => m.flags?.[ID]?.card);
+    assert.deepEqual(card.flags[ID].card.plan.heldBinding.effects, ["eA", "eB"]);
+    // (Released and grabbed anew: new ids for this holder's Effect and condition; nothing of the posted hold left.)
+    both.actor.itemTypes.condition.splice(0, 2, { slug: "grabbed", active: true, id: "cC" });
+    both.actor.itemTypes.effect.splice(0, 2, { id: "eC", flags: { [ID]: { timedCondition: { slug: "grabbed", sourceActorUuid: "Actor.Bergworm" } } } });
+    await assert.rejects(live.asGM(card, "apply", null, {}), /as it was/);
+});
