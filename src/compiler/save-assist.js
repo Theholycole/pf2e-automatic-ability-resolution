@@ -5,7 +5,9 @@
 const plain = (html) => String(html ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, stat, dc, label) => label ?? `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`).replace(/\[\[\/gmr ([^\]#]+?)\s*(?:#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Template\[(?:type:)?(\w+)\|distance:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, type, distance, label) => label ?? `${distance}-foot ${type}`).replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const DEGREES = ["criticalSuccess", "success", "failure", "criticalFailure"];
 // (Only these, by name, applied by the card: "must succeed at a DC 21 Will save or become Sickened 1 (Sickened 2 on a critical failure)".)
-const CONDITIONS = new Set(["blinded", "clumsy", "confused", "dazzled", "deafened", "doomed", "drained", "enfeebled", "fascinated", "fatigued", "flat-footed", "frightened", "off-guard", "sickened", "slowed", "stunned", "stupefied"]);
+const CONDITIONS = new Set(["blinded", "clumsy", "confused", "dazzled", "deafened", "doomed", "drained", "enfeebled", "fascinated", "fatigued", "frightened", "off-guard", "sickened", "slowed", "stunned", "stupefied"]);
+// (Recheck 16: any other sentence naming a condition — these and the ones the card doesn't apply — or changing a creature keeps it the GM's.)
+const ELSEWHERE = new RegExp(String.raw`\b(?:${[...CONDITIONS, "flat-footed", "grabbed", "prone", "restrained", "immobilized", "quickened", "paralyzed", "petrified", "unconscious", "controlled", "fleeing"].join("|")}|immune|can't|cannot|unable|instead|until|curse|AC|bonus|penalty|damage)\b`, "i");
 const CONDS = String.raw`[A-Z][a-z-]+(?: \d)?(?: and [A-Z][a-z-]+(?: \d)?)*`;
 const SHAPES = [
     new RegExp(String.raw`^(?:[^.]*?; )?[A-Za-z][^.;]*? must (?:immediately )?succeed at a DC \d+ \w+ save or (?:become|be) (${CONDS})(?: from [^.(]+?)?(?: for (\d+) (round|minute)s?)?(?: \((${CONDS}) on a critical failure\))?\.$`),
@@ -20,11 +22,6 @@ const conditionsOf = (words, time, unit) => {
 const none = () => ({ damage: { mode: "none", multiplier: 0, sourceComponentIds: [] }, effects: [] });
 
 export function saveAssist(item) {
-    const result = saveAssistInner(item);
-    if (result && globalThis.process?.env?.SA_LOG) console.error("SA", item?.name);
-    return result;
-}
-function saveAssistInner(item) {
     // (An action only: a reaction's or free action's save waits on its trigger's own reading.)
     if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
     const html = String(item.system?.description?.value ?? "");
@@ -44,21 +41,34 @@ function saveAssistInner(item) {
     // Hit Points it takes or gives — those wait for their own readings.)
     if (/spells-srd\./.test(html) || /\bspells?\b|\bmind reading\b|\bdream|\bHit Points\b|\bRequirements?\b[^.]*\bStrike\b/i.test(`${item.name}. ${plain(html)}`)) return null;
     const about = sentences.filter((sentence) => sentence === asked || /\b(?:critical(?:ly)? (?:success|failure)|On a (?:failure|success|failed save))\b/i.test(sentence)).join(" ");
+    // (Recheck 16: a save rolled another way — a bonus only sometimes, whichever creature is better, automatic for some — the GM's.)
+    if (/\b(?:bonus|penalty|whichever|automatically|otherwise)\b/i.test(about)) return null;
     if (/\b(?:Strikes?|hits?|flurry)\b|\b(?:Strides?|Steps?|Fly|Flies|Swims?|Burrows?|moved?|moves|pushed|pulled|Shoved?|Trample[ds]?|teleport(?:s|ed)?|knocked|Grab(?:bed)?|Restrained|swallowed|Engulf(?:ed)?|struck|damage|Immobilized|suffocat\w*|Speed|Escapes?|adjacent|wraps?|swap\w*|unwilling)\b|\bHit Points\b|\bHP\b|\btemporary\b/i.test(about)) return null;
     const said = [asked, ...sentences.filter((sentence) => sentence !== asked).filter((sentence) => /\b(?:critical(?:ly)? (?:success|failure|succeeds?|fails?)|succe(?:ss|eds?|ssful)|fail(?:s|ed|ure)?|negates?|resists?|unaffected|Otherwise)\b/i.test(sentence))].slice(0, 4);
     // (Explicit degrees in one plain sentence, nothing else in its words that changes a creature: applied by the card.)
     const outcomes = Object.fromEntries(DEGREES.map((degree) => [degree, none()]));
     // (Its recharge — "can't Flick Oil for 1d4 rounds" — is the card's own, not another effect.)
-    const recharge = /\[\[\/gmr (\d+d\d+) #Recharge/i.exec(html)?.[1] ?? /\bcan't [^.<]*? for \[\[\/gmr (\d+d\d+)[^\]]*\]\]/i.exec(html)?.[1] ?? null;
-    const others = sentences.filter((sentence) => sentence !== asked && !(recharge && /\bcan't [^.]*?(?:again )?for \d+d\d+ rounds\b/i.test(sentence)));
+    // (Recheck 16: only a recharge from its use — "can't Flick Oil for 1d4 rounds"; one from when something ends — Inhabit Object's "At this point
+    // … can't Inhabit an Object again" — is the GM's, said in the GM's text.)
+    const rechargeSentence = sentences.find((sentence) => /\bcan't [^.]*?(?:again )?for \d+d\d+ rounds\b/i.test(sentence)) ?? null;
+    const fromUse = rechargeSentence && !/\b(?:At this point|when|after|ends?|leaves?|destroyed)\b/i.test(rechargeSentence);
+    const recharge = fromUse ? /\[\[\/gmr (\d+d\d+) #Recharge/i.exec(html)?.[1] ?? /\bcan't [^.<]*? for \[\[\/gmr (\d+d\d+)[^\]]*\]\]/i.exec(html)?.[1] ?? null : null;
+    const requirement = /\b(?:Requirements?|Prerequisites?|Trigger)\b/.test(text);
+    const others = sentences.filter((sentence) => sentence !== asked && !(recharge && sentence === rechargeSentence));
     const shaped = SHAPES.map((shape) => shape.exec(asked)).find(Boolean);
     const failed = shaped && conditionsOf(shaped[1], shaped[2], shaped[3] ?? "");
     const worse = shaped && (shaped[4] ? conditionsOf(shaped[4], shaped[2], shaped[3] ?? "") : failed);
-    const applied = Boolean(failed && worse && !others.some((sentence) => /\b(?:immune|can't|cannot|unable|instead|until|curse|Blinded|Clumsy|Confused|Dazzled|Deafened|Doomed|Drained|Enfeebled|Fascinated|Fatigued|Frightened|Sickened|Slowed|Stunned|Stupefied|Grabbed|Prone|Restrained|Quickened|AC|bonus|penalty|damage)\b/.test(sentence)));
+    // (Recheck 16: and nothing it needs first — Remove Face's "impersonating a creature with a face" — the card can't see.)
+    const applied = Boolean(failed && worse && !requirement && !others.some((sentence) => ELSEWHERE.test(sentence)));
     if (applied) { outcomes.failure.effects = failed; outcomes.criticalFailure.effects = worse; }
-    const notes = applied ? [] : [`The GM applies its results by hand${said.length ? ":" : "."}`, ...said];
+    // (Recheck 16: the printed words go to the GMs alone — they may name what's to come — and whole; the card says only that the GM applies them.)
+    const notes = applied ? [] : ["The GM applies its results by hand."];
+    const gmText = applied ? null : text;
     const area = /@Template\[(?:type:)?(emanation|burst|cone|line)\|distance:(\d+)/i.exec(html);
-    const range = /\bwithin (\d+) feet\b/i.exec(text)?.[1];
+    // (Recheck 16: the range its save is at — Siren's "Creatures within 30 feet who fail", not how far it's heard.)
+    const ranges = [...text.matchAll(/\bwithin (\d+) feet\b/gi)].map((match) => Number(match[1]));
+    const range = /\bwithin (\d+) feet\b/i.exec(asked)?.[1] ?? (new Set(ranges).size === 1 ? ranges[0] : null);
+    const single = !area && !/\b(?:each|all|any)\b[^.]*?\bcreatures?\b|\bcreatures\b/i.test(asked);
     return {
         modelVersion: 13,
         source: { name: item.name, slug: item.system?.slug ?? null, uuid: item.uuid ?? null, type: "action" },
@@ -66,10 +76,13 @@ function saveAssistInner(item) {
         traits: [...(item.system?.traits?.value ?? [])],
         activation: { time: item.system?.actionType?.value === "action" ? `${item.system?.actions?.value ?? 1}` : item.system.actionType.value, traits: [] },
         automation: { level: applied ? "automatic" : "assisted" },
-        targeting: { target: area ? null : /\b(?:each|all|any)\b[^.]*?\bcreatures?\b|\bcreatures\b/i.test(asked) ? "each creature it names" : "1 creature", range: !area && range ? `${range} feet` : null, area: area ? { type: area[1].toLowerCase(), value: Number(area[2]) } : null },
+        targeting: { target: area ? null : single ? "1 creature" : "each creature it names", range: !area && range ? `${range} feet` : null, area: area ? { type: area[1].toLowerCase(), value: Number(area[2]) } : null },
+        // (Recheck 16: a card for one creature holds to one in reach, on posting and on retarget.)
+        ...(single && range ? { recipient: { count: 1, living: false, within: Number(range) } } : {}),
         trigger: { event: "use", ...(recharge ? { recharge: { formula: recharge, unit: "rounds" } } : {}) },
         resolution: { kind: "save", check: { roll: "save", statistic, basic, against: { dc: "fixed", value: dc } }, sharedDamage: null, outcomes },
         notes,
+        ...(gmText ? { gmText } : {}),
         showNotes: !applied,
         assist: !applied
     };

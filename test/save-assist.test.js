@@ -14,20 +14,32 @@ test("Join Us!: its DC 24 Will save offered, the revelry table left to the GM in
     assert.equal(p.assist, true);
     assert.deepEqual([p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.check.basic], ["will", 24, false]);
     assert.ok(Object.values(p.resolution.outcomes).every((row) => !row.effects.length));
-    assert.match(p.notes.join(" "), /GM applies[\s\S]*On a failed save, roll 1d6/);
+    assert.deepEqual(p.notes, ["The GM applies its results by hand."]);
+    assert.match(p.gmText, /On a failed save, roll 1d6[\s\S]*Eating/, "the whole printed text, for the GMs");
     assert.equal(p.showNotes, true);
 });
 
-test("Remove Face and Flick Oil: one plain sentence of conditions, applied by degree; Flick Oil's area and recharge", () => {
+test("Remove Face: what it needs first (impersonating a creature with a face) keeps it the GM's; one creature within 30 feet", () => {
     const face = plan(487);
-    assert.equal(face.assist, false);
-    assert.deepEqual([face.resolution.outcomes.failure.effects.map((e) => [e.slug, e.value]), face.resolution.outcomes.criticalFailure.effects.map((e) => [e.slug, e.value])], [[["frightened", 1]], [["frightened", 2]]]);
+    assert.deepEqual([face.assist, face.recipient], [true, { count: 1, living: false, within: 30 }]);
+    assert.ok(Object.values(face.resolution.outcomes).every((row) => !row.effects.length));
+});
+
+test("Flick Oil: one plain sentence of conditions, applied by degree, with its area and recharge", () => {
     const oil = plan(513);
-    assert.deepEqual([oil.targeting.area, oil.trigger.recharge], [{ type: "cone", value: 30 }, { formula: "1d4", unit: "rounds" }]);
+    assert.deepEqual([oil.assist, oil.targeting.area, oil.trigger.recharge], [false, { type: "cone", value: 30 }, { formula: "1d4", unit: "rounds" }]);
     assert.deepEqual(oil.resolution.outcomes.criticalFailure.effects.map((e) => [e.slug, e.value, e.duration.value, e.duration.unit]), [["clumsy", 2, 1, "minutes"], ["sickened", 2, 1, "minutes"]]);
 });
 
-test("left to the GM: a save at the end of each turn, one each day, a reaction's, and any rulebook creature's", () => {
-    for (const id of [470, 284, 583]) assert.notEqual(plan(id)?.assist, true, texts[id].name);
+test("Inhabit Object's cooldown is at the possession's end, not its use; Siren's save at 30 feet, not 500; Spray Pollen keeps its recharge", () => {
+    assert.equal(plan(168).trigger.recharge, undefined);
+    assert.match(plan(168).gmText, /can't Inhabit an Object again/);
+    assert.deepEqual([plan(302).targeting.range, plan(302).targeting.target], ["30 feet", "each creature it names"]);
+    assert.deepEqual(plan(459).trigger.recharge, { formula: "1d6", unit: "rounds" });
+});
+
+test("left to the GM: a save at the end of each turn, one each day, a reaction's, one rolled another way, and any rulebook creature's", () => {
+    // (Recheck 16: a save rolled another way — Pleasant Voices' +4 only sometimes, Command Zombie's automatic control or the better creature.)
+    for (const id of [470, 284, 583, 229, 532]) assert.notEqual(plan(id)?.assist, true, texts[id].name);
     assert.notEqual(plan(124, { name: "Core", items: [], _stats: { compendiumSource: "Compendium.pf2e.pathfinder-monster-core.Actor.x" } })?.assist, true);
 });

@@ -27,7 +27,7 @@ import { saveAssist } from "./save-assist.js";
 function assistOrGM(item, options) {
     const fallback = gmFallback(item, options);
     // (Nothing said by the fallback: the later readings run first — the save assist is at the end of those.)
-    if (!fallback || fallback.gm !== "adventure") return fallback;
+    if (!fallback || fallback.gm !== "adventure" || compileDepth > 1) return fallback;
     if (item?.type === "action" && gmDecided((options.actor ?? item.actor ?? item.parent)?.name, item.name)) return fallback;
     return saveAssist(item) ?? fallback;
 }
@@ -10527,7 +10527,17 @@ function fillMissingDCs(source, actor) {
 // A plan for an NPC ability, { builtin } for rules the simulator plays itself,
 // or null. basicActions: the compiled basic actions ({ grapple, trip, shove, … }), for riders.
 // actor: the creature, when the item has none (pack data), for Trample's Strike.
+// (Recheck 16: how deep in its own compiling it is — a way or another ability it reads on the way (Wicked Bite's) isn't offered as a save assist.)
+let compileDepth = 0;
 export function compileMonsterAbility(source, options = {}) {
+    compileDepth += 1;
+    try {
+        return compileMonsterAbilityAt(source, options);
+    } finally {
+        compileDepth -= 1;
+    }
+}
+function compileMonsterAbilityAt(source, options = {}) {
     if (!source || (source.type !== "action" && source.type !== "feat")) return null;
     // (2026-10-13: the user's own choices come first — an ability they kept the GM's stays so, whatever a later reading makes of it.)
     const decided = source.type === "action" ? gmDecided((options.actor ?? source.actor ?? source.parent)?.name, source.name) : null;

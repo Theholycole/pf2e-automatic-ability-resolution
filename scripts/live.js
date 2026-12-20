@@ -312,6 +312,12 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
         flags: { [MODULE_ID]: { [FLAG]: state } }
     });
     if (secret && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, Boolean(state.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+    // (Recheck 16, save assist: the printed words, whole, to the GMs alone — beside the card, never on it.)
+    if (card?.id && plan.gmText) {
+        const words = String(plan.gmText).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+        const gmIds = gms?.length ? gms : (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+        await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item?.name ?? plan.source?.name ?? "")}</strong>, as printed — for the GM:</p><p>${words}</p>`, speaker: { alias: "GM" }, whisper: gmIds })).catch(() => null);
+    }
     return card;
 }
 
@@ -545,6 +551,12 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     const chosenTargets = [...new Map([...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => [token?.document?.uuid ?? token?.uuid ?? token?.id ?? token, token])).values()];
     // (Recheck 9: any other ability it uses comes between — a "last action was a Strike that hit" no longer holds.)
     if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
+    // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first. Recheck 16: any plan that holds to one creature in
+    // reach.)
+    if (plan?.recipient && (plan.builtin === "modes" || plan.resolution)) {
+        const refused = recipientRefusal(plan, item.name, sourceToken, chosenTargets);
+        if (refused) { ui.notifications?.warn?.(refused); return; }
+    }
     // (2026-10-27: a card turned back, plan.reflect — reflectCard, at the user's own targets.)
     if (plan?.reflect) {
         await reflectCard({ plan, item, userToken: sourceToken, targets: [...(chosenTargets ?? [])] });
@@ -644,11 +656,6 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Recheck 12: its one living creature in reach first, before a use is counted; the uses read from the cards in chat — each card posted this
     // round of this encounter for this creature's ability — so a card that failed to post isn't counted, and a reload or another GM counts the
     // same; one at a time per ability on this client.)
-    // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first.)
-    if (plan?.builtin === "modes" && plan.recipient) {
-        const refused = recipientRefusal(plan, item.name, sourceToken, chosenTargets);
-        if (refused) { ui.notifications?.warn?.(refused); return; }
-    }
     if (plan?.builtin === "modes" && plan.byUse && game.combat?.started) {
         const combat = game.combat;
         const key = `${item.actor.uuid}|${item.id ?? item.name}`;
@@ -2080,7 +2087,8 @@ async function applyCardNow(message) {
     const next = { ...state, status: "applied", results: [...changeLines(result.changes, names), ...lines] };
     // (Save assist: each creature's degree, for the GM to apply the printed result by hand.)
     const DEGREE_WORDS = { criticalSuccess: "critical success", success: "success", failure: "failure", criticalFailure: "critical failure" };
-    if (!next.results.length && next.plan?.assist) next.results = [...next.targets.filter((target) => target.degree).map((target) => `${target.name}: ${DEGREE_WORDS[target.degree] ?? target.degree} — the GM applies its printed result.`)];
+    // (Recheck 16: beside any other lines — a recharge — not only when there are none.)
+    if (next.plan?.assist) next.results = [...next.results, ...next.targets.filter((target) => target.degree).map((target) => `${target.name}: ${DEGREE_WORDS[target.degree] ?? target.degree} — the GM applies its printed result.`)];
     if (!next.results.length) next.results = ["Nothing to apply."];
     // (2026-10-25, for other modules' follow-ups — the item module's space-picking card after Roc-Shaft Arrow's failed save: each target's
     // token and degree, on the client that applied the card.)

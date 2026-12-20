@@ -136,6 +136,30 @@
   "html": "<p>The ghostly guest Flies over to a space adjacent to a creature, then extends their arms in an invitation to join the ghost in whatever form of revelry it appears to be engaged in at the moment, be it dancing, drinking, or eating. The target must attempt a @Check[will|dc:24] save to resist the invitation. On a failed save, roll [[/gmr 1d6#Revelry]] to determine what the ghost's current revelry is and what effect the creature endures. If the target fails its save against Join Us! while already enduring a condition inflicted by a previous failed save, the new condition replaces the old condition, and the change in condition leaves the character @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} for 1 round from the disorienting sensations.</p>\n<p><strong>1–2 Dancing</strong> The creature suddenly feels as if they've been dancing the night away. Aches and pains settle into their bodies, and they become @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 1} (@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 2} on a critical failure) for 1 hour.</p>\n<p><strong>3–4 Drinking</strong> The creature suddenly feels dizzy and drunk and becomes @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure) for 1 hour.</p>\n<p><strong>5–6 Eating</strong> The creature suddenly feels bloated and overfull and becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} (@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} on a critical failure) for 1 hour.</p>",
   "actor": "Ghostly Guest"
  },
+ "126": {
+  "name": "Mirror Gaze",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "emotion",
+   "fear",
+   "mental",
+   "primal"
+  ],
+  "html": "<p>Madam Skerzana holds aloft her antique silver mirror and gazes through it into the past or future of a creature within 30 feet, infusing its thoughts with visions of their helplessness as a new-born baby or of a potential death from violence or peril in the future. Madam Skerzana chooses if she's showing the past or the future when she uses Mirror Gaze. The targeted creature must attempt a @Check[will|dc:26] save or become affected as indicated below, depending on which vision Madam Skerzana chose to impart.</p>\n<p><strong>The Past</strong> A glowing green eye momentarily opens on the right side of Madam Skerzana's face, and the target creature becomes @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure) as their mind reverts to a limited infantile intellect. At the end of the character's turn, the value of this stupefied condition decreases by 1.</p>\n<p><strong>The Future</strong> A glowing blue eye momentarily opens on the left side of Madam Skerzana's face, and the target creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure) as their mind reels from a harrowing vision of their imminent death. Describe this death vision to the PC briefly, choosing one of the Arudoras that the party has yet to encounter and defeat. When that PC encounters that Arudora later in the campaign, they must attempt a new @Check[will|dc:26|options:inflicts:frightened] save to avoid becoming frightened 1 (frightened 2 on a critical failure) all over again.</p>",
+  "actor": "Madam Skerzana"
+ },
+ "168": {
+  "name": "Inhabit Object",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "occult",
+   "possession"
+  ],
+  "html": "<p>Lyrt possesses an object of size Large or smaller within 20 feet, making it an animated object. This animated object's level can be no higher than Lyrt's level -2. If the target object is being held by a creature, the bearer can attempt a @Check[will|dc:34] save to prevent the possession.</p>\n<p>This possession ends when the object is destroyed or Lyrt leaves it. At this point, Lyrt reappears in the object's square and can't Inhabit an Object again for [[/gmr 1d4 #Recharge Inhabit an Object]]{1d4 rounds}.</p>\n<p><em>Note: A DC was not provided for this ability by Paizo. The DC present here is a moderate DC for the creature level according to the Gamemastery Guide creature building Tables.</em></p>",
+  "actor": "Lyrt Cozurn"
+ },
  "186": {
   "name": "Rebuild",
   "type": "action",
@@ -156,6 +180,19 @@
   ],
   "html": "<p>The hunters bandage an adjacent creature. The target regains @Damage[(5d8+20)[healing]] Hit Points, after which the target is immune to this ability for 1 day.</p>"
  },
+ "229": {
+  "name": "Pleasant Voices",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "auditory",
+   "concentrate",
+   "emotion",
+   "mental"
+  ],
+  "html": "<p><strong>Requirements</strong> The bdellavritra isn't possessing a host</p><hr /><p><strong>Effect</strong> One of the bdellavritra's mouths sings to a living creature within 30 feet. Unless the target succeeds at a @Check[will|dc:37] save (with a +4 circumstance bonus if the devil or their allies recently threatened the target), they can't use hostile actions against the bdellavritra for 1 round. The bdellavritra can Sustain this effect for up to 1 hour; each time they do, they can affect an additional target (maximum four targets). Each affected target can attempt a new saving throw to end the effect whenever they can't hear the bdellavritra for 1 round or the devil uses a hostile action against one of them.</p>",
+  "actor": "Bdellavritra"
+ },
  "284": {
   "name": "Designate Quarry",
   "type": "action",
@@ -166,6 +203,26 @@
   ],
   "html": "<p>The eumenid designates a single creature as their quarry and focuses their attention on that creature. The eumenid must be able to see or hear the creature, or they must be tracking it. As long as the eumenid has the creature as their quarry, the eumenid gains telepathy with that creature with unlimited range, even between planes. Each day, the quarry can attempt a @Check[will|dc:24] save; a success breaks the connection and makes the creature immune to that eumenid's Designate Quarry for 24 hours. The eumenid can only have one quarry at any given time.</p>",
   "actor": "Eumenid"
+ },
+ "302": {
+  "name": "Siren",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>The clockwork handler emits a loud noise (such as a bell or high- pitched mechanical scream) that can be easily heard by anyone within 500 feet. Creatures within 100 feet take a -2 circumstance penalty to Perception checks that are hearing-based. Creatures within 30 feet who fail a @Check[fortitude|dc:14] save can't hear anything but the siren, critically fail Perception checks that require hearing, and are immune to auditory effects. This effect lasts until the creature leaves the area and for 1 round afterward.</p>",
+  "actor": "Gold Tank Broker"
+ },
+ "459": {
+  "name": "Spray Pollen",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "arcane",
+   "plant",
+   "poison"
+  ],
+  "html": "<p>The marshy snapdrake breathes a blast of pollen in a @Template[type:cone|distance:40] Creatures caught in the blast must succeed at a @Check[reflex|dc:25|options:area-effect] save or be exposed to marshy snapdrake pollen The marshy snapdrake can't use Spray Pollen again for [[/gmr 1d6 #Recharge Spray Pollen]] rounds.</p>",
+  "actor": "Marshy Snapdrake"
  },
  "467": {
   "name": "Bolster the Wounded",
@@ -223,6 +280,18 @@
   "actions": 2,
   "traits": [],
   "html": "<p>The sprites glow brightly, flying in a shifting pattern of light. All creatures within @Template[emanation|distance:20]{20 feet} become @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled} for 1 minute (@Check[will|dc:16|options:area-effect,inflicts:dazzled] negates).</p>"
+ },
+ "532": {
+  "name": "Command Zombie",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "concentrate",
+   "divine",
+   "incapacitation"
+  ],
+  "html": "<p>The zombie lord intones blasphemous words to gain control over a zombie they can see within 100 feet. A zombie that is mindless and not under someone else's control falls under their control automatically; otherwise, the zombie or its controller can attempt a @Check[will|dc:22] save to avoid it being controlled (whichever has the higher modifier). The target zombie is temporarily immune for 24 hours if successful. The attempt fails if the zombie is the same level as the zombie lord or higher</p>\n<p>The zombie remains controlled by the zombie lord until either is destroyed. A zombie lord can control up to 8 zombies at a time. If the zombie lord would control a number of zombies over this limit, they choose which to release.</p>",
+  "actor": "Mumkuh"
  },
  "534": {
   "name": "Umbral Veil",
