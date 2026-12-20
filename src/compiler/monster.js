@@ -3663,8 +3663,23 @@ function disruptingSave(item) {
     // (Batch 269, a Battlezoo inventor's jinx: a creature near it doing something with the manipulate trait, worded as an action "with the … trait".)
     const trigger = castNear ? { event: "provoke", reaction: true, triggers: ["cast"], within: Number(castNear[2]), ...(castNear[1] ? { tradition: castNear[1].toLowerCase() } : {}) } : split ? readReactionTrigger(split[1].trim().replace(/^(A creature within \d+ feet) of (?:the [\w' -]+?|it) (?:performs|takes) an action with the (\w+) trait$/i, "$1 uses a $2 action")) : null;
     const check = inlineTags(html, "Check").map(readCheck).find((entry) => entry?.save && entry.dc);
+    // (Trigger family, Are You Sure About That?: "A creature within 30 feet who's visible to Granny Hu and who has been exposed to … says or does
+    // something that would be against Granny Hu's interests" — a trigger only the GM can judge: used by hand, at that creature, in that range.)
+    const judged = !trigger && split ? /^A creature within (\d+) feet (?:who|that)['’]?s? [^.]+$/i.exec(split[1].trim()) : null;
+    const said = split ? split[2].trim().replace(/\.?$/, ".") : "";
+    const reminded = judged && check ? /^(?:[^@]+?\. )?The creature must succeed at an? @C (?:save|saving throw) or the triggering action is disrupted\.( Regardless of the outcome, the creature then becomes temporarily immune to this ability for (24 hours|1 day|1 hour|1 minute)\.)?$/i.exec(said) : null;
+    if (reminded) {
+        const lost = { ...none(), manualInstructions: ["{target}'s triggering action is disrupted."] };
+        return {
+            ...base(item),
+            targeting: { target: "1 creature", range: `${judged[1]} feet`, area: null },
+            trigger: { event: "use" },
+            resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: lost, criticalFailure: structuredClone(lost) } },
+            showNotes: true,
+            notes: [`Its trigger is the GM's: ${split[1].trim().replace(/\.$/, "")}.`, ...(reminded[1] ? [`Either way, that creature is then immune to it for ${reminded[2]} (the GM's).`] : [])]
+        };
+    }
     if (!["provoke", "targeted-by"].includes(trigger?.event) || !check) return null;
-    const said = split[2].trim().replace(/\.?$/, ".");
     // (Batch 263: anything aimed at it — "The attacker must attempt a … save; on a failure, it decides its action is too much work and the triggering
     // action is lost. On a critical failure, the creature is also …, becoming Stunned until the start of its next turn"; a hostile spell — "The
     // caster must attempt a … save; on a failure, it promptly shuts its mouth …" — its spell lost.)

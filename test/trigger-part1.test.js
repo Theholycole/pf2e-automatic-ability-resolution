@@ -72,3 +72,9 @@ test("Raptor Jaw Disarm: on a melee miss; two ways — the limb (6d6 bludgeoning
     assert.deepEqual([p.modes[0].plan.lockTargets, p.modes[0].plan.recipient, p.trigger.strike, p.notes], [true, { count: 1, within: null }, true, ["Once per round (the GM's)."]]);
     assert.deepEqual(p.recipient, { count: 1, within: null });
 });
+
+test("Are You Sure About That?: the GM's trigger; a Will save at one creature within 30 feet, its action disrupted on a failure; the immunity, a note", () => {
+    const p = make("Are You Sure About That?", "<p><strong>Trigger</strong> A creature within 30 feet who's visible to Granny Hu and who has been exposed to Want to Try Me? in the past week says or does something that would be against Granny Hu's interests</p>\n<hr />\n<p><strong>Effect</strong> Granny Hu makes a subtle gesture, reminding the triggering creature of their secret. The creature must succeed at a @Check[will|dc:22] Save or the triggering action is disrupted. Regardless of the outcome, the creature then becomes temporarily immune to this ability for 24 hours.</p>");
+    assert.deepEqual([p.trigger.event, p.targeting.range, p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.outcomes.failure.manualInstructions], ["use", "30 feet", "will", 22, ["{target}'s triggering action is disrupted."]]);
+    assert.match(p.notes.join(" "), /GM's: A creature within 30 feet.*immune to it for 24 hours/);
+});
