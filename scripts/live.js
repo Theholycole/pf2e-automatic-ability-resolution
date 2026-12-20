@@ -184,6 +184,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     Hooks.on("deleteCombat", (combat) => { for (const [uuid, armed] of pendingNextHit) if (armed.combat?.id === combat.id) pendingNextHit.delete(uuid); });
     // (Recheck 30: the module's "until the end of its turn" effects, retired as that turn ends or the encounter does.)
     Hooks.on("updateCombat", (combat, changed) => { if (("turn" in changed || "round" in changed) && isActiveGM()) retireTurnEffects(combat).catch((error) => console.warn(`${MODULE_ID} | turn-end effects`, error)); });
+    Hooks.on("deleteCombatant", (combatant) => { if (isActiveGM() && combatant?.parent) retireTurnEffects(combatant.parent, true, combatant).catch((error) => console.warn(`${MODULE_ID} | turn-end effects`, error)); });
     Hooks.on("deleteCombat", (combat) => { if (isActiveGM()) retireTurnEffects(combat, true).catch((error) => console.warn(`${MODULE_ID} | turn-end effects`, error)); });
     Hooks.on("createChatMessage", (message) => {
         if (!isActiveGM()) return;
@@ -694,9 +695,10 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     if (plan?.builtin === "self-effect" && (plan.duration || plan.model) && (plan.damage?.length || plan.model?.modifiers?.length || plan.model?.resistances?.length || plan.model?.tempHp || plan.model?.regeneration || plan.model?.materials?.length || plan.model?.toggle || plan.model?.hitBack || plan.model?.fastHealing) && !/@UUID\[Compendium\.[\w-]+\.[\w-]*effects?\.Item\./i.test(item.system?.description?.value ?? "")) {
         // (State family: a requirement, trigger, frequency or cost the module can't see — the GM confirms on the printed words first.)
         if (plan.nativeToggle && plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
-        await strikeBuff(item, plan, sourceToken);
+        const made = await strikeBuff(item, plan, sourceToken);
+        // (Recheck 31: said on only when the effect was made.)
         // (Recheck 30: what PF2e's switch doesn't do — a Speed penalty, no spells, a Frightened rule — the GM's, from the printed words, whispered.)
-        if (plan.nativeToggle) await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item.name)}</strong> is on: PF2e's own switch, in an effect on it. Anything else printed is yours — as printed:</p><p>${htmlEscape(plan.gmText ?? "")}</p>`, speaker: { alias: "GM" }, whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) })).catch(() => null);
+        if (plan.nativeToggle && made === true) await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item.name)}</strong> is on: PF2e's own switch, in an effect on it. Anything else printed is yours — as printed:</p><p>${htmlEscape(plan.gmText ?? "")}</p>`, speaker: { alias: "GM" }, whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) })).catch(() => null);
         if (Number(plan.heal) > 0) {
             const actor = sourceToken?.actor ?? item.actor;
             const hp = actor.system?.attributes?.hp;
@@ -868,8 +870,9 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
 
 // (Recheck 30) Each combatant's module effects marked for the end of the turn they were used on: deleted once that turn is over (or the
 // encounter is gone); a manual switch, a later use, anything else untouched.
-export async function retireTurnEffects(combat, ended = false) {
-    for (const combatant of combat?.combatants ?? []) {
+export async function retireTurnEffects(combat, ended = false, only = null) {
+    // (Recheck 31: a combatant removed from the encounter — its own marks, by its actor, as it goes.)
+    for (const combatant of only ? [only] : combat?.combatants ?? []) {
         const actor = combatant.actor;
         const done = (actor?.itemTypes?.effect ?? []).filter((effect) => {
             const mark = effect.flags?.[MODULE_ID]?.turnEnd;
@@ -911,16 +914,20 @@ async function strikeBuff(item, plan, sourceToken) {
         // (Recheck 30: "until the end of its turn" — PF2e keeps a 0-round effect into the next turns; the module retires this one as the turn it
         // was used on ends, the round seam and the encounter's end included.)
         // (The encounter whose turn it is now — any started one, not just the viewed scene's game.combat.)
-        const tokenId = (sourceToken?.document ?? sourceToken)?.id ?? null;
-        const isMine = (combatant) => Boolean(combatant) && (combatant.actor === actor || (tokenId && combatant.token?.id === tokenId) || (tokenId && combatant.tokenId === tokenId));
-        const fight = [...(game.combats?.contents ?? game.combats ?? []), ...(combat ? [combat] : [])].find((entry) => entry?.started && isMine(entry.combatant));
+        // (Recheck 31: the source token's full uuid first — two tokens of one linked actor in two encounters; the actor only with no token
+        // identity, and only when one encounter's turn is its.)
+        const tokenUuid = (sourceToken?.document ?? sourceToken)?.uuid ?? null;
+        const fights = [...new Set([...(game.combats?.contents ?? game.combats ?? []), ...(combat ? [combat] : [])])].filter((entry) => entry?.started && entry.combatant);
+        const byActor = tokenUuid ? [] : fights.filter((entry) => entry.combatant.actor === actor);
+        const fight = tokenUuid ? fights.find((entry) => (entry.combatant.token?.uuid ?? null) === tokenUuid) : byActor.length === 1 ? byActor[0] : null;
         if (fight) data.system.start = { value: game.time.worldTime, initiative: fight.combatant.initiative ?? null };
         if (plan.model?.rounds === 0 && fight) data.flags[MODULE_ID].turnEnd = { combatId: fight.id, combatantId: fight.combatant.id, round: fight.round, turn: fight.turn };
     }
     // (Earlier copies of it end.)
     const old = actor.itemTypes.effect.filter((effect) => effect.flags?.[MODULE_ID]?.strikeBuff && effect.slug === data.system.slug).map((effect) => effect.id);
     if (old.length) await actor.deleteEmbeddedDocuments("Item", old);
-    await actor.createEmbeddedDocuments("Item", [data]);
+    const made = await actor.createEmbeddedDocuments("Item", [data]);
+    return Array.isArray(made) && made.length > 0;
 }
 
 // A spell an ability casts, with no rank given: half the creature's level rounded up (as its focus spells and cantrips), not

@@ -228,6 +228,8 @@ export function nativeToggle(item) {
     // Strike (Break Bottle's "can choose"), or endings PF2e can't see (Wolf Stance's knockout, leaving combat): manual.)
     const broad = rules.some((rule) => waits(rule) && (["strike-damage", "damage", "melee-strike-damage", "ranged-strike-damage"].some((selector) => [].concat(rule.selector ?? []).includes(selector)) || JSON.stringify(rule.predicate ?? []).includes("item:trait:bomb")));
     if (broad && /\b(?:the|that|this) (?:weapon|bomb)\b|\ba (?:weapon|bomb) (?:he|she|it|they)(?:['’]s| is| are)? (?:holding|wielding)\b/i.test(text)) return null;
+    // (Recheck 31, Sappil: temporary Hit Points only "if he's wielding a melee weapon in two hands" — PF2e's rule waits on the switch alone.)
+    if (text.split(/(?<=[.!?])\s+/).some((sentence) => /\btemporary (?:Hit Points|HP)\b/i.test(sentence) && /\bif\b/i.test(sentence))) return null;
     if (/\bcan choose\b|\bknocked out\b|\bno longer in combat\b|\bremains? in the stance until\b/i.test(text)) return null;
     if (/\buntil (?:it|they|he|she) moves?\b|\bends? when\b|\bnext (?:successful )?(?:[\w-]+ )?Strikes?\b|\bgoes out\b|\bdischarged\b|\bduring this (?:Stride|movement)\b/i.test(text)) return null;
     const subject = String.raw`(?:its|his|her|their|[A-Z][\w'-]+['’]s?)`;

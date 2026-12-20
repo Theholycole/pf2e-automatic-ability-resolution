@@ -89,7 +89,7 @@ test("an 'until the end of its turn' effect: linked and described, marked with i
     notes.length = 0;
     const effects = [];
     const actor = { uuid: "Actor.y", name: "Yobnobby", itemTypes: { melee: [], effect: effects }, async createEmbeddedDocuments(_type, data) { for (const entry of data) { const effect = { id: `e${effects.length + 1}`, ...entry }; effects.push(effect); created.push(entry); } return data; }, async deleteEmbeddedDocuments(_type, ids) { for (const id of ids) effects.splice(effects.findIndex((effect) => effect.id === id), 1); } };
-    const combatant = { id: "c1", actor, token: { id: "Token.y" } };
+    const combatant = { id: "c1", actor, token: { id: "Token.y", uuid: "Token.y" } };
     const combat = { id: "fight", started: true, round: 1, turn: 0, combatant, combatants: [combatant] };
     game.combat = combat;
     const claws = { ...action("Extend Claws", "<p>Granting her reach 10 feet until the end of her turn.</p>", [toggle("extend-claws"), { key: "ItemAlteration", predicate: ["extend-claws"] }]), uuid: "Item.claws", img: null, actor };
@@ -115,4 +115,40 @@ test("an 'until the end of its turn' effect: linked and described, marked with i
     await live.retireTurnEffects(combat, true);
     assert.equal(effects.some((entry) => entry.flags?.["pf2e-automatic-ability-resolution"]?.turnEnd), false);
     game.combat = null;
+});
+
+// (Recheck 31) Two tokens of one linked actor in two encounters: the turn of the token used; a removed combatant's own mark goes; no effect,
+// no "is on" whisper; Sappil's two-handed temporary Hit Points left manual, Ivarsa's kept.
+test("the using token's encounter, a removed combatant's mark, the whisper only on a made effect, conditional temporary HP manual", async () => {
+    notes.length = 0;
+    const effects = [];
+    const actor = { uuid: "Actor.y", name: "Yobnobby", itemTypes: { melee: [], effect: effects }, async createEmbeddedDocuments(_type, data) { for (const entry of data) effects.push({ id: `e${effects.length + 1}`, ...entry }); return data; }, async deleteEmbeddedDocuments(_type, ids) { for (const id of ids) effects.splice(effects.findIndex((effect) => effect.id === id), 1); } };
+    const a = { id: "ca", actor, token: { uuid: "Scene.s.Token.A" } };
+    const b = { id: "cb", actor, token: { uuid: "Scene.t.Token.B" } };
+    const fightA = { id: "A", started: true, round: 1, turn: 0, combatant: a, combatants: [a] };
+    const fightB = { id: "B", started: true, round: 3, turn: 0, combatant: b, combatants: [b] };
+    game.combats = { contents: [fightA, fightB] };
+    game.combat = fightA;
+    const claws = { ...action("Extend Claws", "<p>Granting her reach 10 feet until the end of her turn.</p>", [toggle("extend-claws"), { key: "ItemAlteration", predicate: ["extend-claws"] }]), uuid: "Item.claws", img: null, actor };
+    await live.playAbility(claws, nativeToggle(claws), { uuid: "Scene.t.Token.B", name: "Yobnobby", actor, document: { uuid: "Scene.t.Token.B" } }, []);
+    assert.deepEqual(effects.at(-1).flags["pf2e-automatic-ability-resolution"].turnEnd, { combatId: "B", combatantId: "cb", round: 3, turn: 0 });
+    fightB.turn = 1;
+    await live.retireTurnEffects(fightB);
+    assert.equal(effects.length, 0, "B's turn over: gone");
+    fightB.turn = 0;
+    await live.playAbility(claws, nativeToggle(claws), { uuid: "Scene.t.Token.B", name: "Yobnobby", actor, document: { uuid: "Scene.t.Token.B" } }, []);
+    effects.push({ id: "manual", flags: {} });
+    fightB.combatants = [];
+    await live.retireTurnEffects(fightB, true, b);
+    assert.deepEqual(effects.map((effect) => effect.id), ["manual"]);
+    game.combats = undefined;
+    game.combat = null;
+    notes.length = 0;
+    const empty = { ...actor, itemTypes: { melee: [], effect: [] }, async createEmbeddedDocuments() { return []; } };
+    const stance = { ...action("Red Ruin Stance", "<p>stance</p>", [toggle("rr"), { key: "Strike", predicate: ["rr"] }], { traits: ["stance"] }), uuid: "Item.rr", img: null, actor: empty };
+    await live.playAbility(stance, nativeToggle(stance), { uuid: "Token.e", name: "E", actor: empty, document: { uuid: "Token.e" } }, []);
+    assert.equal(notes.some((note) => /is on/.test(note.content)), false);
+    const hp = (html) => nativeToggle(action("Arcane Cascade", html, [toggle("ac"), { key: "TempHP", value: 1, predicate: ["ac"] }], { traits: ["stance"] }));
+    assert.equal(hp("<p>When he enters Arcane Cascade and at the start of each of his turns, if he's wielding a melee weapon in two hands, he gains 1 temporary HP.</p>"), null);
+    assert.ok(hp("<p>When she enters this stance and at the beginning of each of her turns while she's in it, Ivarsa gains 6 temporary Hit Points.</p>"));
 });
