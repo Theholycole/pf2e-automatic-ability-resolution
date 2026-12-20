@@ -200,3 +200,50 @@ export function strikeAssist(item, actor = item?.actor ?? item?.parent ?? null) 
         gmText: text
     };
 }
+
+// (Saves audit, "State" family: an adventure creature's stance or buff PF2e already holds as the ability's own switch — one toggleable
+// RollOption whose rules wait on it, Red Ruin Stance, Sticky Poison, Arcane Cascade — played as PF2e's effect turning that switch on for the
+// printed time, so it ends by itself: a stance until it's left, "for 1 minute", "until the end of its turn", "until the start of its next turn".
+// Not a form (Change Shape: the user's choice, the GM's), a check, a reaction, a choice of suboptions, or a time PF2e can't keep ("until it
+// moves", "its next successful Strike", a rolled number of rounds), one aimed at a chosen creature or zone, or an activity with a check. A requirement, trigger, frequency or cost it can't see: the GM confirms.)
+export function nativeToggle(item) {
+    const type = item?.system?.actionType?.value;
+    if (item?.type !== "action" || !["action", "free"].includes(type)) return null;
+    const traits = item.system?.traits?.value ?? [];
+    if (traits.includes("polymorph")) return null;
+    const rules = item.system?.rules ?? [];
+    const toggles = rules.filter((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
+    if (toggles.length !== 1 || toggles[0].suboptions?.length) return null;
+    const option = toggles[0].option;
+    const waits = (rule) => JSON.stringify(rule?.predicate ?? []).includes(JSON.stringify(option));
+    if (!rules.some((rule) => rule?.key !== "RollOption" && waits(rule))) return null;
+    const html = String(item.system?.description?.value ?? "");
+    if (/@Check\[|\[\[\/(?:r|gmr|br)\b|spells-srd\./i.test(html)) return null;
+    const text = plain(html.replace(/<\/p>\s*<hr\s*\/?>\s*<p>/g, ". ").replace(/<\/p>\s*<p>/g, " ")).replace(/\s+/g, " ").trim();
+    // (Not one aimed at a creature or a zone — Smite's chosen foe, Single Out, Warded Ground: PF2e's switch would apply it against everyone —
+    // nor an activity with a check or Strikes of its own, Sacrificial Takedown, Chopping Frenzy.)
+    if (/\b(?:designates?|chooses?|selects?) (?:one|a|an|up to|\d+)\b|\battempts?\b/i.test(text)) return null;
+    if (/\buntil (?:it|they|he|she) moves?\b|\bends? when\b|\bnext (?:successful )?(?:[\w-]+ )?Strikes?\b|\bgoes out\b|\bdischarged\b|\bduring this (?:Stride|movement)\b/i.test(text)) return null;
+    const subject = String.raw`(?:its|his|her|their|[A-Z][\w'-]+['’]s?)`;
+    const stance = traits.includes("stance");
+    const minutes = /\bfor (?:the next )?(\d+) minutes?\b/i.exec(text);
+    const rounds = stance ? null
+        : minutes ? 10 * Number(minutes[1])
+        : new RegExp(String.raw`\buntil the end of ${subject} turn\b`, "i").test(text) ? 0
+        : new RegExp(String.raw`\buntil the start of ${subject} next turn\b`, "i").test(text) ? 1
+        : undefined;
+    if (rounds === undefined) return null;
+    // (Any other time named — a stance with "for 1 minute", two times — kept the GM's.)
+    if ((text.match(/\b(?:for (?:the next )?\d+ (?:minutes?|rounds?)|until the (?:end|start) of)\b/gi) ?? []).length > (stance ? 0 : 1)) return null;
+    const requires = /\b(?:Requirements?|Trigger|Frequency|Cost)\b/.test(text);
+    return {
+        builtin: "self-effect",
+        actions: type === "free" ? 0 : Number(item.system?.actions?.value) || 1,
+        model: { name: item.name, rounds, modifiers: [], tempHp: 0, toggle: [option] },
+        damage: [], strike: null, melee: false,
+        ...(stance ? { stance: true } : {}),
+        nativeToggle: true,
+        ...(requires ? { confirmRequires: true } : {}),
+        gmText: text, privateWords: true
+    };
+}

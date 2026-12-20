@@ -689,6 +689,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Batch 39: a bonus to its AC for a while, Dueling Parry; a plan with its own time only, not a rage's, whose PF2e effect is linked.)
     // (Batch 235: with no time of its own, its model's rounds — Raise Shields, Blood Fury, a rage with no PF2e effect; its healing too.)
     if (plan?.builtin === "self-effect" && (plan.duration || plan.model) && (plan.damage?.length || plan.model?.modifiers?.length || plan.model?.resistances?.length || plan.model?.tempHp || plan.model?.regeneration || plan.model?.materials?.length || plan.model?.toggle || plan.model?.hitBack || plan.model?.fastHealing) && !/@UUID\[Compendium\.[\w-]+\.[\w-]*effects?\.Item\./i.test(item.system?.description?.value ?? "")) {
+        // (State family: a requirement, trigger, frequency or cost the module can't see — the GM confirms on the printed words first.)
+        if (plan.nativeToggle && plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
         await strikeBuff(item, plan, sourceToken);
         if (Number(plan.heal) > 0) {
             const actor = sourceToken?.actor ?? item.actor;
@@ -859,12 +861,24 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     if (formula) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null })].filter(Boolean));
 }
 
+// (State family) The printed words to the GM, "Can it do this now?": true to go on; no dialog or a no, a GM note and false.
+async function confirmPrinted(item, sourceToken, plan) {
+    const DialogV2 = foundry?.applications?.api?.DialogV2;
+    const printed = htmlEscape(plan.gmText ?? "");
+    if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>, as printed: ${printed} — turn it on from its sheet if it can.`]); return false; }
+    const yes = await DialogV2.confirm({ window: { title: item.name }, content: `<p>${printed}</p><p>Can it do this now?</p>` }).catch(() => false);
+    if (!yes) await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: not used — the GM said it can't now.`]);
+    return Boolean(yes);
+}
+
 // The effect of a self-buff on its Strikes (batch 37), on the monster the GM used it from; a GM note when it can't be made.
 async function strikeBuff(item, plan, sourceToken) {
     const actor = sourceToken?.actor ?? item.actor;
     const strikes = actor.itemTypes.melee.map((melee) => ({ name: melee.name, slug: melee.slug ?? null, isRanged: !!melee.isRanged }));
     // (Its own switch, when PF2e gives it one: turned on for its time.)
-    const toggles = (item.system?.rules ?? []).filter((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option).map((rule) => ({ domain: rule.domain ?? "all", option: rule.option }));
+    // (State family: only the switches the plan names, when it names them.)
+    const named = Array.isArray(plan.model?.toggle) ? new Set(plan.model.toggle) : null;
+    const toggles = (item.system?.rules ?? []).filter((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option && (!named || named.has(rule.option))).map((rule) => ({ domain: rule.domain ?? "all", option: rule.option }));
     const data = strikeBuffEffect(plan, { name: item.name, img: item.img, strikes, uuid: item.uuid, toggles });
     if (!data) return noteToGM(item.actor, sourceToken, [`${item.name}: add its extra damage to ${plan.strike ? `the ${plan.strike} Strikes` : "the Strikes"} by hand.`]);
     const combat = game.combat;
