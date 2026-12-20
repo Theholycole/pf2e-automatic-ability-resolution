@@ -129,3 +129,13 @@ test("the end op: already gone, and partly blocked", async () => {
     assert.deepEqual(c.ended, { removed: ["f1"], blocked: ["f2"] });
     assert.deepEqual(partly.itemTypes.condition.map((x) => x.id), ["f2", "b"]);
 });
+
+// (Recheck 115) A new one made as the old was deleted: still there, not "no longer".
+test("the end op: a replacement made during the deletion keeps the status", async () => {
+    const fire = (id) => ({ id, slug: "persistent-damage", system: { persistent: { damageType: "fire" } } });
+    const actor = { uuid: "Actor.replaced", itemTypes: { condition: [fire("f1")] }, deleteEmbeddedDocuments: async () => { actor.itemTypes.condition = [fire("new")]; } };
+    items.set(actor.uuid, actor);
+    const change = { op: "end", target: "t", what: { conditions: ["persistent-damage-fire"] } };
+    assert.equal(await live.applyChange(change, { source: { name: "Venexus" }, targets: [{ id: "t", actorUuid: actor.uuid, name: "Burning" }] }), "Burning is still taking persistent fire damage — a new one appeared as it was removed");
+    assert.deepEqual(change.ended, { removed: ["f1"], blocked: [], appeared: ["new"] });
+});

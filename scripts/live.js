@@ -3438,23 +3438,28 @@ export async function applyChange(change, state) {
             const found = matching();
             if (found.length) await actor.deleteEmbeddedDocuments("Item", found.map((condition) => condition.id));
             // (Recheck 112: read back — one a module or the GM's permissions kept is said, not counted as gone.)
-            const left = new Set(matching().map((condition) => condition.id));
+            const surviving = matching();
+            const left = new Set(surviving.map((condition) => condition.id));
             const gone = found.filter((condition) => !left.has(condition.id));
             const kept = found.filter((condition) => left.has(condition.id));
             const words = (condition) => (condition.slug === "persistent-damage" ? `taking persistent ${condition.system?.persistent?.damageType ?? ""} damage`.replace(/ {2,}/g, " ") : condition.slug);
             // (Recheck 114: each kind said once — gone only where none of it is left; one still there says how many of its own couldn't be removed.)
             const keptWords = [...new Set(kept.map(words))];
-            const goneWords = [...new Set(gone.map(words))].filter((word) => !keptWords.includes(word));
+            // (Recheck 115: what's there now decides the status — one made as another was deleted counts as still there; the ids stay the originals'.)
+            const newWords = [...new Set(surviving.filter((condition) => !found.some((entry) => entry.id === condition.id)).map(words))].filter((word) => !keptWords.includes(word));
+            const goneWords = [...new Set(gone.map(words))].filter((word) => !keptWords.includes(word) && !newWords.includes(word));
             const blockedWords = keptWords.map((word) => {
                 const of = found.filter((condition) => words(condition) === word).length, left = kept.filter((condition) => words(condition) === word).length;
                 return left < of ? `${word} — ${left} of its ${of} couldn't be removed` : `${word} — its removal was blocked`;
             });
+            blockedWords.push(...newWords.map((word) => `${word} — a new one appeared as it was removed`));
             const said = [goneWords.length ? `${target.name} is no longer ${goneWords.join(" or ")}` : null, blockedWords.length ? `${target.name} is still ${blockedWords.join("; still ")}` : null].filter(Boolean);
             // (Recheck 114: nothing there to end — gone before Apply — said, and not counted as done.)
             if (!found.length) throw Object.assign(new Error(`${target.name} already wasn't ${slugs.map((slug) => (/^persistent-damage-/.test(slug) ? `taking persistent ${slug.slice("persistent-damage-".length)} damage` : slug)).join(" or ")}; nothing to end`), { blocked: true });
             // (Recheck 113: nothing ended — not counted as done, so the applied hook doesn't report it; some ended — the change says which.)
             if (kept.length && !gone.length) throw Object.assign(new Error(said.join("; ")), { blocked: true });
-            if (kept.length) change.ended = { removed: gone.map((condition) => condition.id), blocked: kept.map((condition) => condition.id) };
+            const appeared = surviving.filter((condition) => !found.some((entry) => entry.id === condition.id)).map((condition) => condition.id);
+            if (kept.length || appeared.length) change.ended = { removed: gone.map((condition) => condition.id), blocked: kept.map((condition) => condition.id), ...(appeared.length ? { appeared } : {}) };
             return said.length ? said.join("; ") : null;
         }
         // Healing on the creature (batch 31: Drink Blood's "regains 10 Hit Points, gaining any excess as temporary Hit Points").
