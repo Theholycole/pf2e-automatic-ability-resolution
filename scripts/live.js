@@ -20,7 +20,7 @@ import { pickWays, strikesFor, withRow } from "../src/live/random.js";
 import { exposedAgain, pseudoAfflictionSource } from "../src/live/afflictions.js";
 import { startZone } from "./zones.js";
 import { startConjure } from "./conjure.js";
-import { markUsed, reactionAvailable, trapStrikes } from "./reactions.js";
+import { canReact, encounterOf, markUsed, trapStrikes } from "./reactions.js";
 import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
@@ -573,13 +573,26 @@ async function rollsToChat(item, sourceToken, rolls, lines, { secret = false } =
 export async function playAbility(item, plan, sourceToken, targets = null, { spend = false } = {}) {
     // (Recheck 64, Perverse Prayer's Sustain from the sheet: in an encounter it's the creature's reaction — the same queue and budget as its offers;
     // none left, nothing posted; spent only once its card is posted.)
-    if (!spend && plan?.trigger?.sustain && plan.trigger.reaction && game.combat?.started && item?.actor) {
+    // (Recheck 65: the encounter the source token itself is in; the targets as pressed, captured before the queue and found again inside it;
+    // the same eligibility as its offers — alive, above 0 HP, a reaction left.)
+    const encounter = !spend && plan?.trigger?.sustain && plan.trigger.reaction && item?.actor && sourceToken ? encounterOf(sourceToken) : null;
+    if (encounter) {
+        const pressed = [...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => token?.document?.uuid ?? token?.uuid).filter(Boolean);
         return serially(`reaction:${item.actor.uuid}`, async () => {
-            if (!reactionAvailable(item.actor, item.name)) {
-                ui.notifications?.warn?.(`${item.name}: ${sourceToken?.name ?? item.actor.name} has no reaction left this round.`);
+            if (!canReact(item.actor, item.name)) {
+                ui.notifications?.warn?.(`${item.name}: ${sourceToken?.name ?? item.actor.name} can't react now (no reaction left, or at 0 Hit Points).`);
                 return;
             }
-            return playAbility(item, plan, sourceToken, targets, { spend: true });
+            const found = [];
+            for (const uuid of pressed) {
+                const doc = await Promise.resolve(fromUuid(uuid)).catch(() => null);
+                if (doc) found.push(doc.object ?? doc);
+            }
+            if (found.length !== pressed.length) {
+                ui.notifications?.warn?.(`${item.name}: a creature it was aimed at isn't on the scene any more.`);
+                return;
+            }
+            return playAbility(item, plan, sourceToken, found, { spend: encounter });
         });
     }
     // (Recheck 8: Foundry's UserTargets is a Set — one array for every check below.)
@@ -758,7 +771,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { spe
             : [...chosenTargets];
         // (Batch 119: its notes for the GM on the card — Double Breath's second area, a lingering gas.)
         const posted = await postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens, warning: [warning, ...(plan.notes ?? [])].filter(Boolean).join(" ") || null });
-        if (spend && posted && sourceToken) await markUsed(item.actor, sourceToken.document ?? sourceToken, item.name);
+        if (spend && posted && sourceToken) await markUsed(item.actor, sourceToken.document ?? sourceToken, item.name, spend === true ? undefined : spend);
         return;
     }
     // A PF2e effect on itself, its allies or a target (Battle Cry, Fiery Rhetoric): the card applies it. Not its own

@@ -123,6 +123,14 @@ const reactionUsed = (actor, name = null) => !reactionOpen(allowances(actor), us
 // (Batch 302: how many reactions it has a round and has left — { total, left } — for a creature with more than one.)
 export const reactionsLeft = (actor) => reactionCount(allowances(actor), usedNames(actor));
 // (Batch 296: whether it can react now — for the reminders, scripts/reminders.js.)
+// (Recheck 65: the started encounter this token is in — its combatant matched by the token's full UUID; null otherwise.)
+export function encounterOf(token) {
+    const doc = token?.document ?? token;
+    if (!doc?.uuid) return null;
+    return game.combats?.find?.((combat) => combat.started && [...(combat.combatants ?? [])].some((combatant) => (combatant.token?.uuid ?? (combatant.sceneId && combatant.tokenId ? `Scene.${combatant.sceneId}.Token.${combatant.tokenId}` : null)) === doc.uuid)) ?? null;
+}
+// (Recheck 65: what reactors() asks of a creature before it's offered anything — alive, above 0 HP, a reaction left.)
+export const canReact = (actor, name = null) => Boolean(actor) && !actor.isDead && !(actor.hitPoints?.value <= 0) && reactionAvailable(actor, name);
 export const reactionAvailable = (actor, name = null) => !(blocksReactions(actor.conditions.active.map((condition) => condition.slug)) || reactionUsed(actor, name));
 
 // Monsters in the encounter on this scene that can react now: [{ token, actor, reactions }].
@@ -1896,8 +1904,9 @@ async function rollAimed(state, strike) {
 const settle = (message, state, status, result) => message.update({ content: offerHTML({ ...state, status, result }), [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status, result } });
 
 // "Reaction used" until the start of its next turn. name: the reaction (batch 301: one for that only, an Extra Reaction's, is spent first).
-export async function markUsed(actor, token, name = null) {
-    const combat = game.combat?.started ? game.combat : null;
+export async function markUsed(actor, token, name = null, encounter = undefined) {
+    // (Recheck 65: the creature's own encounter when the caller knows it — not whichever one is in view.)
+    const combat = encounter !== undefined ? encounter : game.combat?.started ? game.combat : null;
     const position = combat ? combat.turns.findIndex((entry) => entry.tokenId === token.id) : -1;
     const rounds = combat && position >= 0 ? reactionRounds(position, combat.turn) : 1;
     // (Batch 302: a creature with more than one a round — "Reaction used (2 of 3)".)
