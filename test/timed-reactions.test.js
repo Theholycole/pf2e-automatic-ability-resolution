@@ -103,8 +103,9 @@ async function run(t, mode, { per = null } = {}) {
    if(p.builtin==='save-reroll')await api.saveAnswers(save,{statistic:'reflex',outcome:'failure'},scene,combat,src)
    if(p.builtin==='crit-downgrade')await api.defend({},{outcome:'criticalSuccess',target:{token:src.uuid},type:'attack-roll',options:[]},scene,combat,ally)
    if(p.builtin==='withdraw'){
-    const from={fromFar:far,fromSelf:src,fromHazard:far}[mode]
-    far.actor.isOfType=k=>mode==='fromHazard'?k==='hazard':k==='creature'
+    const from={fromFar:far,fromSelf:src,fromHazard:far,fromNoActor:far}[mode]
+    if(mode==='fromNoActor'){far.__actor??=far.actor;far.actor=null}else if(far.__actor){far.actor=far.__actor}
+    if(far.actor)far.actor.isOfType=k=>mode==='fromHazard'?k==='hazard':k==='creature'
     game.messages.contents=from?[{id:'dmg'+(++runs),timestamp:Date.now(),speaker:{token:from.id},flags:{pf2e:{context:{type:'damage-roll',target:{token:src.uuid}}}},rolls:[{instances:[{type:'slashing',total:5}]}]}]:[]
     await api.onDamaged(src.actor,5)
    }
@@ -176,6 +177,10 @@ for (const t of fixtures) test(`${t.actor}'s ${t.name} (${t.frequency.per}): spe
   assert.equal((await run(t,'fromSelf')).none,true)
   // (Recheck 99) A hazard's matched damage: no offer. Not known: the GM's Yes spends once, No declines unspent, closing leaves it open unspent.
   assert.equal((await run(t,'fromHazard')).none,true)
+  // (Recheck 100) A matched token whose actor can't be read: not named, the GM asked.
+  const noActor=await run(t,'fromNoActor')
+  assert.doesNotMatch(noActor.text,/Far/); assert.match(noActor.confirm,/Did another creature/); assert.equal(noActor.asked,1)
+  const restored=await run(t,'fromFar'); assert.match(restored.text,/Far damaged it/)
   assert.match(base.confirm,/Did another creature deal this 5 damage to Guardian\?/)
   assert.deepEqual([base.asked,base.status,base.count],[1,'used',0])
   assert.equal(far.confirm,null)

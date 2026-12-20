@@ -1411,9 +1411,11 @@ async function onDamaged(actor, amount, { tempHit = false } = {}) {
             // damage, no offer; not known, the GM confirms another creature dealt it, nobody named.)
             const matched = off.plan.byCreature && aimed.sure ? tokenOf(aimed.source) : null;
             // (Recheck 99: a matched source that isn't a creature — a hazard, a vehicle — doesn't set it off.)
+            // (Recheck 100: named only when it's positively a creature; one whose actor or type can't be read goes to the GM's unnamed question.)
             const notCreature = (entry) => typeof entry?.actor?.isOfType === "function" && !entry.actor.isOfType("creature");
+            const isCreature = (entry) => typeof entry?.actor?.isOfType === "function" && entry.actor.isOfType("creature");
             const ownDamage = off.plan.byCreature && (matched?.id === token.id || notCreature(matched));
-            const foe = off.plan.byCreature ? matched : attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) ? attacker : null;
+            const foe = off.plan.byCreature ? (isCreature(matched) ? matched : null) : attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) ? attacker : null;
             const move = withdrawMove(off.plan);
             // (Recheck 99: not known who dealt it — the GM's Yes before anything is spent.)
             const askAnother = off.plan.byCreature && !foe ? { confirm: `Did another creature deal this ${amount} damage to ${token.name}?` } : {};
