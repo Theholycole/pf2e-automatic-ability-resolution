@@ -59,11 +59,11 @@ function areaNegates(item, html) {
     const [, area, distance, condition, value, time, unit, statistic, dc] = match;
     const effect = { kind: "condition", slug: condition.toLowerCase(), value: value ? Number(value) : null, duration: { mode: "fixed", value: Number(time), unit: UNITS[unit.toLowerCase()], expiry: "turn-start" } };
     const outcomes = Object.fromEntries(DEGREES.map((degree) => [degree, degree.endsWith("ailure") ? { ...none(), effects: [{ ...effect }] } : none()]));
-    return { ...base(item), targeting: { target: null, range: null, area: { type: area.toLowerCase(), value: Number(distance) } }, trigger: { event: "use" }, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes } };
+    return { ...base(item), targeting: { target: null, range: null, area: { type: area.toLowerCase(), value: Number(distance) }, around: true }, trigger: { event: "use" }, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes } };
 }
 
 function rubbleHeal(item, html) {
-    const match = /^(?:The [\w' -]+?|It) [^.@]*?\. It recovers @Damage\[\(?([^\]]*?)\)?\[healing\]\] Hit Points\. It can only use this ability if it is (near [^.]+)\.$/i.exec(plain(html).replace(/@Damage\[(\(?[^\]]*?\)?\[healing\])\]/, "@Damage[$1]"));
+    const match = /^(?:The [\w' -]+?|It) [^.@]*?\. It recovers @Damage\[\(?([^\]]*?)\)?\[healing\]\] Hit Points\. It can only use this ability if it is (near [^.]+)\.$/i.exec(plain(html));
     if (!match) return null;
     return { ...base(item), targeting: { target: "self", range: null, area: null }, trigger: { event: "use" }, resolution: { kind: "healing", native: { healing: { components: [{ id: "0", formula: match[1], kinds: ["healing"] }], recipients: "any" } } }, requires: `it is ${match[2]}`, confirmRequires: true };
 }
@@ -74,5 +74,5 @@ function healThenImmune(item, html) {
     const outcomes = Object.fromEntries(DEGREES.map((degree) => [degree, none()]));
     outcomes.success.effects = [{ kind: "heal", formula: match[1] }];
     outcomes.criticalSuccess.effects = [{ kind: "heal", formula: match[1] }];
-    return { ...base(item), targeting: { target: "1 adjacent creature", range: "touch", area: null }, trigger: { event: "use", immunity: { ...immunityDetails(`The target is ${match[2]}.`), afterHeal: true } }, resolution: { kind: "save", check: { roll: "automatic" }, sharedDamage: null, outcomes } };
+    return { ...base(item), targeting: { target: "1 adjacent creature", range: "touch", area: null, adjacent: true }, trigger: { event: "use", immunity: { ...immunityDetails(`The target is ${match[2]}.`), afterHeal: true } }, resolution: { kind: "save", check: { roll: "automatic" }, sharedDamage: null, outcomes } };
 }

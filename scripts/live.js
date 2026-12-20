@@ -582,7 +582,15 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         const area = plan.targeting?.allies && plan.targeting.area?.type === "emanation" ? Number(plan.targeting.area.value) || 0 : 0;
         // (Stoke the Flames, batch 52: its foes within its distance taking persistent damage of that type.)
         const taking = plan.targeting?.taking && sourceToken ? Number(plan.targeting.area?.value) || 0 : 0;
+        // (Recheck 7, Luminous Pattern: "all creatures within" its emanation — everyone around it, hidden ones included (their card the GMs').)
+        const around = plan.targeting?.around && sourceToken ? Number(plan.targeting.area?.value) || 0 : 0;
+        // (Recheck 7, Medic!: exactly one adjacent creature, refused before anything's rolled.)
+        if (plan.targeting?.adjacent && !(chosenTargets.length === 1 && sourceToken && adjacentTo(sourceToken, chosenTargets[0]))) {
+            ui.notifications?.warn?.(`${item.name}: target exactly one creature adjacent to ${sourceToken?.name ?? item.actor.name}${sourceToken ? "" : " (its token on the scene)"}.`);
+            return;
+        }
         const tokens = plan.targeting?.target === "self" ? (sourceToken ? [sourceToken.object ?? sourceToken] : [])
+            : around ? tokensAround(sourceToken, around, { hidden: true })
             : area && sourceToken ? tokensAround(sourceToken, area).filter((token) => (token.document ?? token).disposition === sourceToken.disposition)
             : taking ? tokensAround(sourceToken, taking).filter((token) => (token.document ?? token).disposition !== sourceToken.disposition && (token.actor?.itemTypes?.condition ?? []).some((condition) => condition.slug === "persistent-damage" && condition.system?.persistent?.damageType === plan.targeting.taking))
             : [...chosenTargets];
@@ -618,7 +626,9 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         // (Saves audit pilot, Rebuild: "only if it is near suitable rock or rubble" — the GM confirms first; no, and nothing is rolled.)
         if (formula && plan.confirmRequires && plan.requires) {
             const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
-            const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: item.name }, content: `<p>Only if ${String(plan.requires).replace(/[&<>"']/g, "")}. Is it?</p>` }).catch(() => false) : true;
+            // (Recheck 7: no dialog to ask — the GM's by hand, not assumed.)
+            if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: only if ${String(plan.requires).replace(/[&<>"']/g, "")} — roll its healing by hand if so.`]); return; }
+            const yes = await DialogV2.confirm({ window: { title: item.name }, content: `<p>Only if ${String(plan.requires).replace(/[&<>"']/g, "")}. Is it?</p>` }).catch(() => false);
             if (!yes) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: not used — the GM said it isn't ${String(plan.requires).replace(/^it is /, "").replace(/[&<>"']/g, "")}.`]); return; }
         }
         if (formula) {
@@ -626,7 +636,10 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             const roll = await new DamageRoll(`(${formula})[healing]`).evaluate();
             const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
             const lines = [plan.requires ? `Only if: ${plan.requires}.` : null, ...(plan.notes ?? [])].filter(Boolean).map(escape);
-            await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}` });
+            // (Recheck 7: a hidden creature's healing is the GMs' roll, the speaker unnamed.)
+            const secret = hiddenTokenOf(sourceToken);
+            const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+            await roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}`, ...(secret ? { whisper: gmIds, blind: true } : {}) }, secret ? { rollMode: "blindroll" } : {});
         }
         const recharge = rechargeFormula(item, plan);
         if (recharge) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
@@ -1265,11 +1278,21 @@ export const sameLevel = (a, b) => {
     const level = (token) => token?.level?.id ?? token?.level ?? token?._source?.level ?? null;
     return !level(a) || !level(b) || level(a) === level(b);
 };
-export function tokensAround(token, radius, { foes = false } = {}) {
+// (Recheck 7, Medic!: "an adjacent creature" — within 5 feet of its source, on its scene, Level and elevation.)
+export function adjacentTo(source, token) {
+    const a = source?.document ?? source;
+    const b = token?.document ?? token;
+    const scene = a?.parent;
+    const grid = scene ? gridOf(scene) : null;
+    if (!grid || !b || (b.parent !== scene && b.parent?.id !== scene.id) || (b.uuid ?? b.id) === (a.uuid ?? a.id)) return false;
+    return sameLevel(a, b) && distanceFeet(box(a, grid.size), box(b, grid.size), grid) <= 5;
+}
+
+export function tokensAround(token, radius, { foes = false, hidden = false } = {}) {
     const scene = token?.parent;
     const grid = scene ? gridOf(scene) : null;
     if (!grid || !radius) return [];
-    return scene.tokens.filter((other) => other.id !== token.id && sameLevel(token, other) && other.actor?.isOfType?.("creature") && !other.hidden && !(other.actor.isDead ?? false) && (!foes || other.disposition !== token.disposition) && distanceFeet(box(token, grid.size), box(other, grid.size), grid) <= radius).map((other) => other.object ?? other);
+    return scene.tokens.filter((other) => other.id !== token.id && sameLevel(token, other) && other.actor?.isOfType?.("creature") && (hidden || !other.hidden) && !(other.actor.isDead ?? false) && (!foes || other.disposition !== token.disposition) && distanceFeet(box(token, grid.size), box(other, grid.size), grid) <= radius).map((other) => other.object ?? other);
 }
 
 // A Strike activity's results on the creature its Strike hit: the activity's save to roll, or its results by the Strike's own
@@ -1526,6 +1549,10 @@ async function press(message, action, targetId, data = {}) {
         const presser = (data.fromUser ? game.users.get(data.fromUser) : null) ?? game.user;
         const tokens = Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
         if (!tokens.length) throw new Error(Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
+        if (state.plan?.targeting?.adjacent) {
+            const from = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+            if (!(tokens.length === 1 && from && adjacentTo(from, tokens[0]))) throw new Error(`${state.ability.name} is for exactly one creature adjacent to ${state.source.name}.`);
+        }
         if (state.kind === "effect") {
             const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid) : null;
             const next = { ...state, targets: createEffectCard({ plan: state.plan, ability: state.ability, source: state.source, targets: tokens.map((token) => effectTarget(token, sourceToken)) }).targets };
@@ -1643,7 +1670,9 @@ const UNRECORDED = new Map();
 // applied hook runs.)
 const applyJobs = new Map();
 function applyCard(message) {
-    const key = message.id ?? message;
+    // (Recheck 7, Medic!: uses healing then granting an immunity are applied one at a time across cards, so a second card sees the first's immunity.)
+    const plan = stateOf(message)?.plan;
+    const key = plan?.trigger?.immunity?.afterHeal ? `immune:${immunityKey(plan, stateOf(message)?.ability?.name)}` : message.id ?? message;
     const run = (applyJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => applyCardNow(game.messages?.get?.(message.id) ?? message));
     applyJobs.set(key, run);
     run.finally(() => { if (applyJobs.get(key) === run) applyJobs.delete(key); }).catch(() => {});
@@ -1763,6 +1792,11 @@ async function applyCardNow(message) {
                 done.push(change);
                 continue;
             }
+            // (Recheck 7, Medic!: checked again as it heals — still adjacent, not immune since the card was posted.)
+            if (change.op === "heal" && (state.plan?.targeting?.adjacent || state.plan?.trigger?.immunity?.afterHeal)) {
+                const why = await healRefused(state, change.target);
+                if (why) { lines.push(why); continue; }
+            }
             const extra = await applyChange(change, state);
             if (extra) lines.push(extra);
             done.push(change);
@@ -1869,6 +1903,19 @@ async function grantPartImmunity(state, parts, changes, immune) {
     return lines;
 }
 
+async function healRefused(state, id) {
+    const { target, actor } = await targetOf(state, id);
+    const token = target?.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
+    if (state.plan.targeting?.adjacent) {
+        const from = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+        if (!from || !token || !adjacentTo(from, token)) return `${target?.name ?? "A target"} isn't adjacent to ${state.source.name} any more: not healed.`;
+    }
+    const immunity = state.plan.trigger?.immunity;
+    const key = immunity ? immunity.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name) : null;
+    if (key && actor && isImmune(immunityFlags(actor), { slug: key, source: immunity.against === "all" ? null : state.source.actorUuid })) return `${target.name} is already immune to ${state.ability.name}: not healed.`;
+    return null;
+}
+
 async function grantImmunity(state, applied = null) {
     const immunity = state.plan?.trigger?.immunity;
     // (2026-10-20: its own key first — an item's grades share one — trigger.immunity.slug.)
@@ -1879,7 +1926,7 @@ async function grantImmunity(state, applied = null) {
     for (const target of state.targets) {
         if (!immunityApplies(immunity, target.degree)) continue;
         // (Saves audit pilot, Medic!: "after which the target is immune" — only a creature whose healing was applied.)
-        if (immunity.afterHeal && !(applied ?? []).some((change) => change.op === "heal" && !change.failed && change.target === target.id)) continue;
+        if (immunity.afterHeal && !(applied ?? []).some((change) => change.op === "heal" && !change.failed && change.gained > 0 && change.target === target.id)) continue;
         const { actor } = await targetOf(state, target.id);
         if (!actor) continue;
         const source = immunity.against === "all" ? null : state.source.actorUuid;
@@ -2097,6 +2144,7 @@ export async function applyChange(change, state) {
             // (2026-12-20, Astra's full Ability review spec 2: the HP read back — a write that didn't land says so, no false receipt.)
             const after = Number(actor.system?.attributes?.hp?.value) || 0;
             if (healed > 0 && after !== value + healed) { change.failed = true; return `${target.name}'s healing couldn't be written (still ${after} Hit Points) — the GM heals it by hand`; }
+            change.gained = after - value;
             const revived = await recoverFromDying(actor, wasDying);
             return `${target.name} regains ${healed} Hit Points${excess > 0 ? ` and has ${Math.max(excess, Number(hp.temp) || 0)} temporary Hit Points` : ""}${revived ? `. ${revivedNote(revived)}` : ""}`;
         }
