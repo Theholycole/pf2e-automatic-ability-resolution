@@ -1395,10 +1395,12 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
     if (formula && plan.confirmRequires && plan.requires) {
         const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
         // (Recheck 7: no dialog to ask — the GM's by hand, not assumed.)
-        if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: only if ${String(plan.requires).replace(/[&<>"']/g, "")} — roll its healing by hand if so.`]); return null; }
-        // (Recovery: its printed words, asked as they stand — "Can it do this now?")
+        // (Recheck 19: with private words the GM decides on the whole printed text — its once-per-round, per-day, per-corpse limits
+        // included — not just the one sentence; the requirement alone when there's no text.)
         const words = String(plan.requires).replace(/[&<>"']/g, "");
-        const yes = await DialogV2.confirm({ window: { title: item.name }, content: plan.privateWords ? `<p>${words}.</p><p>Can it do this now?</p>` : `<p>Only if ${words}. Is it?</p>` }).catch(() => false);
+        const printed = plan.privateWords ? String(plan.gmText ?? `${plan.requires}.`).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]) : null;
+        if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [printed ? `<strong>${item.name}</strong>, as printed: ${printed} — roll its healing by hand if it can.` : `<strong>${item.name}</strong>: only if ${words} — roll its healing by hand if so.`]); return null; }
+        const yes = await DialogV2.confirm({ window: { title: item.name }, content: printed ? `<p>${printed}</p><p>Can it do this now?</p>` : `<p>Only if ${words}. Is it?</p>` }).catch(() => false);
         if (!yes) { await noteToGM(item.actor, sourceToken, [plan.privateWords ? `<strong>${item.name}</strong>: not used — the GM said it can't now.` : `<strong>${item.name}</strong>: not used — the GM said it isn't ${words.replace(/^it is /, "")}.`]); return null; }
     }
     let posted = null;
