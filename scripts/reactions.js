@@ -124,6 +124,10 @@ const reactionUsed = (actor, name = null) => !reactionOpen(allowances(actor), us
 export const reactionsLeft = (actor) => reactionCount(allowances(actor), usedNames(actor));
 // (Batch 296: whether it can react now — for the reminders, scripts/reminders.js.)
 // (Recheck 65: the started encounter this token is in — its combatant matched by the token's full UUID; null otherwise.)
+// (Recheck 91) Own-Strike reactions whose use was posted but couldn't be recorded on the sheet: not offered again until reload (the item
+// document itself, kept for the session).
+const unrecordedUse = new WeakSet();
+
 export function encounterOf(token) {
     const doc = token?.document ?? token;
     if (!doc?.uuid) return null;
@@ -857,8 +861,8 @@ async function ownStrike(message, context, scene, combat, token) {
     for (const { item, plan } of mine.reactions) {
         const trigger = plan.trigger;
         if (!trigger?.reaction || trigger.event !== "own-strike" || !trigger.on?.includes(context.outcome)) continue;
-        // (Follow-up audit, Voltaic Surge: "Frequency once per minute" — PF2e's frequency; none left, no offer.)
-        if (Number(item.system?.frequency?.value) <= 0) continue;
+        // (Follow-up audit, Voltaic Surge: "Frequency once per minute" — PF2e's frequency; none left (or a use not recorded), no offer.)
+        if (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item)) continue;
         const conditions = [...(target.actor.conditions ?? [])].map((condition) => condition.slug);
         if (!ownStrikeSetsOff(trigger, { outcome: context.outcome, strikeName: strike.name, options: context.options ?? [], conditions, ownTurn: combat?.combatant ? combat.combatant.tokenId === mine.token.id : null }) || !fitsSize(target.actor.size, trigger.maxSize)) continue;
         return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target, trigger: `took ${degreeWords(context.outcome)} from ${strike.name}`, free: !!trigger.free });
@@ -1453,7 +1457,7 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         kind,
         ability: { name: item.name, uuid: item.uuid },
         monster: { tokenUuid: monster.uuid, actorUuid: actor.uuid, name: monster.name },
-        target: target ? { tokenUuid: target.uuid, name: target.name } : null,
+        target: target ? { tokenUuid: target.uuid, name: target.name, actorUuid: target.actor?.uuid ?? null } : null,
         trigger,
         strikes: strikes.map(({ slug, label }) => ({ slug, label })),
         penalty,
@@ -1857,16 +1861,28 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         // (Recheck 43: on the one creature that set it off — the token document where it isn't drawn (a GM on another scene); gone, nothing is
         // posted or spent; the card's creature fixed.)
         // (Recheck 49: "the attacker" of a hit or of damage on it too — that creature, fixed; gone, nothing spent.)
-        const onTrigger = !area && !ownEffect && !allyEffect && (plan.targeting?.target === "the triggering creature" || (plan.targeting?.target === "the attacker" && ["escape-failed", "escaped", "hit-by", "damaged"].includes(plan.trigger?.event)));
+        // (Recheck 91, Voltaic Surge: the creature its own Strike hit — that one, fixed; gone or now another creature, nothing posted or spent.)
+        const STRUCK = ["the creature the Strike hits", "the creature it damaged", "the creature it hit", "the creature its Strike hit", "the creature its Strike damaged"];
+        const onTrigger = !area && !ownEffect && !allyEffect && (plan.targeting?.target === "the triggering creature" || (plan.targeting?.target === "the attacker" && ["escape-failed", "escaped", "hit-by", "damaged"].includes(plan.trigger?.event)) || (STRUCK.includes(plan.targeting?.target) && plan.trigger?.event === "own-strike"));
         if (onTrigger && !tokens.length) throw new Error(`${state.target?.name ?? "The triggering creature"} isn't on the scene any more; the reaction isn't spent.`);
+        if (onTrigger && state.target?.actorUuid && tokens[0]?.actor?.uuid !== state.target.actorUuid) throw new Error(`${state.target.name ?? "The triggering creature"}'s token is now another creature; the reaction isn't spent.`);
+        // (Recheck 91: its use checked again in the queue — none left, or one whose debit wasn't recorded, nothing posted or spent.)
+        const counted = plan?.trigger?.event === "own-strike" && item && Number.isFinite(Number(item.system?.frequency?.value));
+        if (plan?.trigger?.event === "own-strike" && item && (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item))) throw new Error(`${state.ability.name} has no use left; the reaction isn't spent.`);
         const cardPlan = onTrigger ? { ...plan, lockTargets: true } : plan;
         // (Recheck 63: no card posted — nothing spent, the offer open to try again.)
         const posted = applications.length ? await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens }) : await postCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
         if (!posted) throw new Error(`${state.ability.name}: its card couldn't be posted; the reaction isn't spent.`);
-        // (Follow-up audit, Voltaic Surge: an own-Strike reaction with PF2e's frequency — a use of it spent once its card is posted.)
-        if (plan?.trigger?.event === "own-strike") {
-            const left = Number(item?.system?.frequency?.value);
-            if (item && Number.isFinite(left)) await item.update({ "system.frequency.value": Math.max(0, left - 1) });
+        // (Follow-up audit, Voltaic Surge: an own-Strike reaction with PF2e's frequency — a use of it spent once its card is posted. Recheck 91: read back;
+        // a debit that failed or was vetoed doesn't undo the posted card — the GM is told, and it isn't offered again this encounter.)
+        if (counted) {
+            const left = Number(item.system.frequency.value);
+            await Promise.resolve(item.update({ "system.frequency.value": Math.max(0, left - 1) })).catch(() => null);
+            const now = Number((fromUuidSync?.(item.uuid) ?? item)?.system?.frequency?.value);
+            if (!(now <= left - 1)) {
+                unrecordedUse.add(item);
+                ui.notifications?.warn?.(`${state.ability.name}: its card is posted, but the use couldn't be recorded on the sheet — mark it spent by hand (it won't be offered again until reload).`);
+            }
         }
         result = applications.length ? `${state.ability.name}: its effect card is posted${ownEffect || tokens.length ? "; Apply gives the effect" : "; target the creatures it affects, then Use my targets"}.` : tokens.length ? `${state.ability.name}: its card is posted.` : `${state.ability.name}: its card is posted; target the creatures it affects, then Use my targets.`;
         // (A free action doesn't use the reaction.)
