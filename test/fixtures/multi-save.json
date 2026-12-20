@@ -1,10 +1,27 @@
 {
+ "11": {
+  "name": "Heat Beam",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "fire",
+   "occult"
+  ],
+  "html": "<p>The immolis targets a living creature within 30 feet and directs a beam of volatile psychic energy toward it, increasing the rate at which the creature's body produces heat. The target must attempt a @Check[fortitude|dc:20] save. The second and third time an immolis uses Heat Beam in the same round, the DC lowers to @Check[fortitude|dc:16] or @Check[fortitude|dc:12], respectively.</p>\n<p><strong>Success</strong> The creature is unaffected.</p>\n<p><strong>Failure</strong> The creature takes @Damage[(2d6+5)[fire]] damage.</p>\n<p><strong>Critical Failure</strong> The creature takes @Damage[(4d6+5)[fire],5[persistent,fire]]{4d6+5 fire damage and 5 persistent fire damage}.</p>"
+ },
  "13": {
   "name": "Crack",
   "type": "reaction",
   "actions": null,
   "traits": [],
   "html": "<p><strong>Trigger</strong> Two or more creatures step onto the ice in area <strong>M8</strong></p><hr /><p><strong>Effect</strong> The ice beneath the party cracks. All creatures in area <strong>M8</strong> must attempt a @Check[reflex|dc:30] save. On a failure, they fall into the freezing water, whereupon they must succeed at a basic @Check[fortitude|dc:30] save against @Damage[(4d10+22)[cold]] damage. On a critical failure, the creature must start holding their breath or risk drowning as their muscles lock and they begin to sink. A creature must spend an action to Swim to the shore and must then succeed at a @Check[athletics|dc:30] check to Climb up out of the water.</p>"
+ },
+ "26": {
+  "name": "Ekriathe's Breath",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>Iapholi breathes a gout of energy powered by one of her past lives. She chooses whether this affects a @Template[type:line|distance:60] or a @Template[type:cone|distance:30]. She also chooses one of the following damage types that the breath deals, which also affects the type of DC 25 basic saving throw affected creatures attempt to reduce the damage:</p>\n<p>@Damage[8d6[bludgeoning]|options:area-damage] (@Check[fortitude|dc:25|basic])</p>\n<p>@Damage[8d6[electricity]|options:area-damage] (@Check[reflex|dc:25|basic|traits:electricity])</p>\n<p>@Damage[8d6[fire]|options:area-damage] (@Check[reflex|dc:25|basic|traits:fire])</p>\n<p>@Damage[8d6[poison]|options:area-damage] (@Check[fortitude|dc:25|basic|traits:poison])</p>\n<p>@Damage[8d6[sonic]|options:area-damage] (@Check[fortitude|dc:25|basic|traits:sonic])</p>\n<p>@Damage[8d6[spirit]|options:area-damage] (@Check[will|dc:25|basic|traits:spirit])</p>\n<p>The breath deals 8d6 damage. Ekriathe's Breath gains the trait associated with the chosen damage type. Iapholi can't use Ekriathe's Breath again for [[/gmr 1d4 #Recharge Ekriathe's Breath]]{1d4 rounds}.</p>"
  },
  "28": {
   "name": "Exploding Jar",
@@ -67,5 +84,23 @@
    "sonic"
   ],
   "html": "<p>Zogototaru looms and screeches ferociously. Creatures in a @Template[cone|distance:60] take @Damage[6d6[sonic]] damage (@Check[fortitude|dc:29|basic] save) and must attempt a @Check[will|dc:29] save.</p>\n<p><strong>Critical Success</strong> No effect.</p>\n<p><strong>Success</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}.</p>\n<p><strong>Failure</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2}.</p>\n<p><strong>Critical Failure</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.9PR9y0bi4JPKnHPR]{Deafened} for [[/gmr 1d6 #rounds]]{1d6 rounds} and is @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 3}.</p>"
+ },
+ "82": {
+  "name": "Light Reflection",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "primal"
+  ],
+  "html": "<p><strong>Requirements</strong> The gold defender garrison is not in darkness</p>\n<hr />\n<p><strong>Effect</strong> The gold defender garrison reshapes its skin into a reflective surface that magnifies ambient light into a precise beam that burns all creatures in a @Template[cone|distance:30], dealing @Damage[14d6[fire]|options:area-damage] damage (@Check[reflex|dc:31|name:Light Reflection in Dim Light|options:area-effect,damaging-effect] save if the gold defender is in dim light, @Check[reflex|dc:33|name:Light Reflection in Bright Light|options:area-effect,damaging-effect] save if it's in bright light). The size of the cone reduces to a @Template[cone|distance:15] when the garrison is reduced to 8 or fewer squares. It can't use Light Reflection again for [[/gmr 1d4 #Recharge Light Reflection]]{1d4 rounds}.</p>\n<hr />\n<p><strong>Critical Success</strong> The creature takes no damage.</p>\n<p><strong>Success</strong> The creature takes half damage.</p>\n<p><strong>Failure</strong> The creature takes full damage and catches fire, taking @Damage[1d6[persistent,fire]] damage.</p>\n<p><strong>Critical Failure</strong> As failure, but the persistent fire damage is @Damage[5d6[persistent,fire]].</p>"
+ },
+ "83": {
+  "name": "Light Reflection",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "primal"
+  ],
+  "html": "<p><strong>Requirements</strong> The gold defender is not in darkness</p>\n<hr />\n<p><strong>Effect</strong> The gold defender reshapes its skin into a reflective surface that magnifies ambient light into a precise beam that burns all creatures in a @Template[cone|distance:30], dealing @Damage[14d6[fire]|options:area-damage] damage (@Check[reflex|dc:31|name:Light Reflection in Dim Light|options:area-effect,damaging-effect] save if the gold defender is in dim light, @Check[reflex|dc:33|name:Light Reflection in Bright Light|options:area-effect,damaging-effect] save if it's in bright light). It can't use Light Reflection again for [[/gmr 1d4 #Recharge Light Reflection]]{1d4 rounds}.</p>\n<hr />\n<p><strong>Critical Success</strong> The creature takes no damage.</p>\n<p><strong>Success</strong> The creature takes half damage.</p>\n<p><strong>Failure</strong> The creature takes full damage and catches fire, taking @Damage[1d6[persistent,fire]] damage.</p>\n<p><strong>Critical Failure</strong> As failure, but the persistent fire damage is @Damage[5d6[persistent,fire]].</p>"
  }
 }

@@ -63,7 +63,7 @@ export function multiSave(item, plan, actor = null) {
 }
 
 const modesOf = (plan, modes) => ({ builtin: "modes", actions: Number(plan.activation?.time) || 1, trigger: plan.trigger, modes });
-const withDC = (plan, dc, name = null) => { const next = clone(plan); next.resolution.check = { ...next.resolution.check, against: { dc: "fixed", value: Number(dc) } }; if (name) next.source = { ...next.source, name: `${plan.source?.name ?? "Ability"} (${name})` }; return next; };
+const withDC = (plan, dc) => { const next = clone(plan); next.resolution.check = { ...next.resolution.check, against: { dc: "fixed", value: Number(dc) } }; return next; };
 
 // (Saves audit, Light Reflection: "Critical Failure As failure, but the persistent fire damage is 5d6" — the failure's full damage kept, its
 // persistent damage swapped; the compiler had dropped the full damage.)
@@ -79,27 +79,46 @@ function asFailure(html, plan) {
 }
 
 // (Saves audit, Ekriathe's Breath: "chooses one of the following damage types … which also affects the type of … save" — a way for each,
-// rolling only its own dice against its own save, with its traits.)
+// rolling only its own dice against its own save. Ways review: the printed check's traits on the check itself — what the GM's roll and the
+// owner's companion both read —, and "a 60-foot line or a 30-foot cone" chosen with it.)
+const printedTraits = (tail) => (/traits:([^|\]]+)/.exec(tail ?? "")?.[1] ?? "").split(",").map((trait) => trait.trim()).filter(Boolean);
+const templates = (html) => [...String(html).matchAll(/@Template\[(?:type:)?(\w+)\|distance:(\d+)\]/g)].map(([, type, value]) => ({ type, value: Number(value) }));
+const areaWords = (area) => `${area.value}-foot ${area.type}`;
 function typeChoice(html, plan) {
     if (!/chooses? one of the following damage types/i.test(plain(html))) return null;
     const found = [...html.matchAll(/@Damage\[([^\]|]*?\[(\w+)\])[^\]]*\]\s*\(@Check\[(\w+)\|dc:(\d+)([^\]]*)\]\)/g)];
     if (found.length < 2) return null;
-    return modesOf(plan, found.map(([, formula, type, statistic, dc, tail]) => {
+    const shapes = /chooses whether this affects a @Template/i.test(html) ? templates(html.slice(0, html.indexOf(found[0][0]))) : [];
+    const areas = shapes.length > 1 ? shapes : [plan.targeting?.area ?? null];
+    const modes = [];
+    for (const area of areas) for (const [, formula, type, statistic, dc, tail] of found) {
         const next = clone(plan);
-        next.resolution.check = { ...saveCheck(statistic, dc, /\|basic/.test(tail)), ...(checkTraits(tail).length ? { traits: checkTraits(tail) } : {}) };
+        const traits = printedTraits(tail);
+        next.resolution.check = { ...saveCheck(statistic, dc, /\|basic/.test(tail)), ...(traits.length ? { traits } : {}) };
         next.resolution.sharedDamage = { rollOnce: true, components: [{ id: "0", formula, type: null, category: null }] };
         next.resolution.outcomes = basicRows(["0"]);
-        next.traits = [...new Set([...(plan.traits ?? []), type])];
-        return { name: `${type[0].toUpperCase()}${type.slice(1)} (${statistic[0].toUpperCase()}${statistic.slice(1)})`, plan: next };
-    }));
+        next.traits = [...new Set([...(plan.traits ?? []), ...traits])];
+        if (area) next.targeting = { ...(next.targeting ?? {}), area: { type: area.type, value: area.value } };
+        modes.push({ name: `${type[0].toUpperCase()}${type.slice(1)}${areas.length > 1 ? `, ${areaWords(area)}` : ""} (${statistic[0].toUpperCase()}${statistic.slice(1)})`, plan: next });
+    }
+    return modesOf(plan, modes);
 }
 
-// (Saves audit, Light Reflection: "DC 31 … if … in dim light, DC 33 … if it's in bright light" — the GM picks the light.)
+// (Saves audit, Light Reflection: "DC 31 … if … in dim light, DC 33 … if it's in bright light" — the GM picks the light where the defender
+// is (it can't be used in darkness); ways review: "The size of the cone reduces to … 15" at 8 or fewer squares — that size a way of its own.)
 function dcByLight(html, plan, own) {
     const dim = new RegExp(`@Check\\[${own}\\|dc:(\\d+)[^\\]]*\\][^.@]*?dim light`, "i").exec(html);
     const bright = new RegExp(`@Check\\[${own}\\|dc:(\\d+)[^\\]]*\\][^.@]*?bright light`, "i").exec(html);
     if (!dim || !bright || dim[1] === bright[1]) return null;
-    return modesOf(plan, [{ name: `In dim light (DC ${dim[1]})`, plan: withDC(plan, dim[1]) }, { name: `In bright light (DC ${bright[1]})`, plan: withDC(plan, bright[1]) }]);
+    const shrink = /size of the cone reduces to a @Template\[(?:type:)?cone\|distance:(\d+)\] when the [^.]*?reduced to (\d+) or fewer squares/i.exec(html);
+    const sizes = [{ area: plan.targeting?.area ?? null, words: "" }, ...(shrink ? [{ area: { type: "cone", value: Number(shrink[1]) }, words: `, ${shrink[1]}-foot cone (${shrink[2]} or fewer squares)` }] : [])];
+    const modes = [];
+    for (const size of sizes) for (const [light, dc] of [["dim", dim[1]], ["bright", bright[1]]]) {
+        const next = withDC(plan, dc);
+        if (size.area) next.targeting = { ...(next.targeting ?? {}), area: size.area };
+        modes.push({ name: `Defender in ${light} light${size.words} (DC ${dc})`, plan: next });
+    }
+    return { ...modesOf(plan, modes), notes: ["It can't be used in darkness."], showNotes: true };
 }
 
 // (Saves audit, Heat Beam: "The second and third time … in the same round, the DC lowers to 16 or 12" — the GM picks which use this is.)

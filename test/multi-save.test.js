@@ -67,3 +67,35 @@ test("Roar: basic Fortitude for the sonic; an independent Will for the fear", ()
     assert.deepEqual(will.outcomes.criticalSuccess.effects, []);
     assert.equal(will.outcomes.criticalFailure.effects.find((effect) => effect.slug === "deafened").duration.valueRoll, "1d6");
 });
+
+// (Ways review: a choice made before any roll — the damage type with its own save, traits and area; the defender's light and size; the use.)
+test("Ekriathe's Breath: twelve ways, type × line/cone, each its own save, dice and printed traits", () => {
+    const p = plan(26);
+    assert.equal(p.builtin, "modes");
+    assert.equal(p.modes.length, 12);
+    const fire = p.modes.find((mode) => mode.name === "Fire, 30-foot cone (Reflex)").plan;
+    assert.deepEqual([fire.resolution.check.statistic, fire.resolution.check.against.value, fire.resolution.check.traits, fire.targeting.area, fire.resolution.sharedDamage.components.map((c) => c.formula)], ["reflex", 25, ["fire"], { type: "cone", value: 30 }, ["8d6[fire]"]]);
+    const spirit = p.modes.find((mode) => mode.name === "Spirit, 60-foot line (Will)").plan;
+    assert.deepEqual(spirit.resolution.check.traits, ["spirit"]);
+    const bludgeoning = p.modes.find((mode) => mode.name.startsWith("Bludgeoning, 60")).plan;
+    assert.equal(bludgeoning.resolution.check.traits, undefined);
+});
+
+test("Light Reflection: the defender's light sets the DC; the garrison's 15-foot cone at 8 or fewer squares; a critical failure keeps full damage", () => {
+    const garrison = plan(82);
+    assert.deepEqual(garrison.modes.map((mode) => [mode.plan.resolution.check.against.value, mode.plan.targeting.area.value]), [[31, 30], [33, 30], [31, 15], [33, 15]]);
+    assert.match(garrison.notes.join(" "), /darkness/);
+    assert.deepEqual(plan(83).modes.map((mode) => mode.plan.targeting.area.value), [30, 30]);
+    const critical = garrison.modes[0].plan.resolution.outcomes.criticalFailure.damage;
+    assert.deepEqual([critical.mode, critical.shared.multiplier, critical.formulas[0].formula], ["mixed", 1, "5d6[persistent,fire]"]);
+});
+
+test("Heat Beam: first, second or third use this round — DC 20/16/12", () => {
+    assert.deepEqual(plan(11).modes.map((mode) => mode.plan.resolution.check.against.value), [20, 16, 12]);
+});
+
+test("'As failure, but' with no shared damage on the failure: left as compiled (negative control)", () => {
+    const html = "<p>The creature must attempt a @Check[reflex|dc:20] save.</p><p><strong>Success</strong> The creature is unaffected.</p><p><strong>Failure</strong> The creature takes @Damage[(2d6+5)[fire]] damage.</p><p><strong>Critical Failure</strong> As failure, but the creature is also @UUID[Compendium.pf2e.conditionitems.Item.Stunned]{Stunned 1}.</p>";
+    const p = compileAbility({ type: "action", name: "Control", system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, description: { value: html } } });
+    assert.notEqual(p.resolution.outcomes.criticalFailure.damage.mode, "mixed");
+});

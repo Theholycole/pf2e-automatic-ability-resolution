@@ -60,7 +60,7 @@ export async function postModeCard({ plan, item, sourceToken, tokens = [], warni
         ability: { name: item.name, uuid: item.uuid },
         source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
         targets: tokens.map((token) => targetEntry(token, null)),
-        warning: [warning, ...(plan.all ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
+        warning: [warning, ...(plan.all || plan.showNotes ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
         all: Boolean(plan.all)
     });
     if (secret) state.gmOnly = true;
