@@ -717,18 +717,26 @@ async function redirectAnswer(message, context, scene, combat, token) {
     if (!saved && !missed) return;
     const defender = saved ? token : context.target?.token ? fromUuidSync(context.target.token) : null;
     // (Recheck 79: the caster's own token where the roll names it; its actor's token only when that actor has exactly one here.)
-    const casterActor = origin.actor ?? message.actor?.uuid ?? null;
+    // (Recheck 80: the recorded caster — never the saver's own actor; a named token only on this scene and of that actor, else nothing.)
+    const casterActor = origin.actor ?? context.origin?.actor ?? (missed ? message.actor?.uuid : null) ?? null;
     const named = origin.token ?? context.origin?.token ?? null;
+    const namedToken = named ? fromUuidSync(named) ?? null : null;
+    const fits = namedToken && (namedToken.parent?.id ?? namedToken.scene?.id) === scene.id && (!casterActor || namedToken.actor?.uuid === casterActor);
     const sameActor = casterActor ? [...scene.tokens].filter((entry) => entry.actor?.uuid === casterActor) : [];
-    const caster = missed ? token : named ? fromUuidSync(named) ?? null : sameActor.length === 1 ? sameActor[0] : null;
+    const caster = missed ? token : named ? (fits ? namedToken : null) : sameActor.length === 1 ? sameActor[0] : null;
     if (!defender || !caster || defender.id === caster.id) return;
     const mine = reactors(scene, combat).find((entry) => entry.token.id === defender.id);
     if (!mine || !isFoe(mine.token, caster)) return;
     const entry = mine.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "redirect-spell");
     if (!entry) return;
     // (Recheck 79: the cast rank first; then the spell itself — its origin's, or the message's own item.)
-    const spell = (origin.uuid ? await Promise.resolve(fromUuid(origin.uuid)).catch(() => null) : null) ?? (message.item?.type === "spell" ? message.item : null);
-    const rank = (await spellRankOf(message)) ?? (Number.isInteger(Number(spell?.rank)) && Number(spell.rank) >= 1 ? Number(spell.rank) : null);
+    // (Recheck 80: the spell looked up once, a failed lookup falling back to the message's own item; the cast rank, then the roll's rank option,
+    // then that spell's rank.)
+    let looked = null;
+    try { looked = origin.uuid ? await fromUuid(origin.uuid) : null; } catch { looked = null; }
+    const spell = looked ?? (message.item?.type === "spell" ? message.item : null);
+    const optionRank = options.map((entry) => /^item:rank:(\d+)$/.exec(entry)?.[1]).find(Boolean);
+    const rank = [origin.castRank, optionRank, spell?.rank].map(Number).find((value) => Number.isInteger(value) && value >= 1) ?? null;
     const damageType = Object.values(spell?.system?.damage ?? {}).map((part) => part?.type).find(Boolean) ?? null;
     const name = spell?.name ?? message.item?.name ?? "a spell";
     const key = origin.messageId ? `cast:${origin.messageId}` : `roll:${message.id}`;
