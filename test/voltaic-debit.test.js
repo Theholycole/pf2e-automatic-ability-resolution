@@ -159,3 +159,24 @@ test("a nested withPlan restores the outer plan for the next Strike", async () =
   assert.equal(await offers(outer), 1, 'after throw')
  })
 })
+
+// (Live check 12-20) PF2e never refills a PT1M use for an NPC in play: one this module spent comes back after 60 s of world time, not before.
+test("a spent once-per-minute use returns after a minute of world time", async () => {
+ const [item, p] = itemFor(362)
+ item.uuid += '.minute'; item.system.actionType = { value: 'reaction' }; item.system.frequency = { max: 1, value: 1, per: 'PT1M' }; item.flags = {}
+ item.update = async (d) => { for (const [k, v] of Object.entries(d)) { if (k === 'system.frequency.value') item.system.frequency.value = v; else if (k.endsWith('.spentAt')) (item.flags[ID] ??= {}).spentAt = v; else if (k.endsWith('-=spentAt')) delete item.flags[ID]?.spentAt } return item }
+ src.actor.itemTypes.action = [item]
+ globalThis.fromUuid = async (u) => u === 'Strike' ? { name: 'Fist' } : u === item.uuid ? item : orig(u)
+ globalThis.fromUuidSync = (u) => u === item.uuid ? item : scene.tokens.find((t) => t.uuid === u)
+ game.time = { worldTime: 1000 }; combat.round = 1
+ await testing.withPlan(p, async (api) => {
+  const strike = async () => { const n = posted.length; await api.ownStrike({ outcome: 'criticalSuccess', target: { token: ally.uuid }, options: [] }, scene, combat, src); const off = posted.slice(n).find((m) => m.flags?.[ID]?.reaction); if (off) off.update = async (d) => { if (d['flags.' + ID + '.reaction']) off.flags[ID].reaction = d['flags.' + ID + '.reaction']; return off }; return off }
+  const first = await strike(); await api.press(first)
+  assert.deepEqual([item.system.frequency.value, item.flags[ID].spentAt], [0, 1000])
+  game.time.worldTime = 1054; combat.round = 10; src.actor.itemTypes.effect.length = 0
+  assert.equal(await strike(), undefined, '54 s later: none')
+  game.time.worldTime = 1060; combat.round = 11
+  assert.ok(await strike(), '60 s later: offered')
+  assert.equal(item.system.frequency.value, 1)
+ })
+})

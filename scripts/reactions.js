@@ -128,6 +128,15 @@ export const reactionsLeft = (actor) => reactionCount(allowances(actor), usedNam
 // item's full UUID, so a fresh copy of the same item stays blocked.
 const unrecordedUse = new Set();
 
+// (Live check 12-20) A PT1M use this module spent, back at its maximum once 60 seconds of world time have passed since.
+async function refillMinute(item) {
+    const frequency = item?.system?.frequency;
+    const spentAt = item?.flags?.[MODULE_ID]?.spentAt;
+    const now = game.time?.worldTime;
+    if (frequency?.per !== "PT1M" || !(Number(frequency.value) < Number(frequency.max)) || typeof spentAt !== "number" || typeof now !== "number" || now - spentAt < 60) return;
+    await Promise.resolve(item.update({ "system.frequency.value": Number(frequency.max), [`flags.${MODULE_ID}.-=spentAt`]: null })).catch(() => null);
+}
+
 export function encounterOf(token) {
     const doc = token?.document ?? token;
     if (!doc?.uuid) return null;
@@ -861,7 +870,10 @@ async function ownStrike(message, context, scene, combat, token) {
     for (const { item, plan } of mine.reactions) {
         const trigger = plan.trigger;
         if (!trigger?.reaction || trigger.event !== "own-strike" || !trigger.on?.includes(context.outcome)) continue;
-        // (Follow-up audit, Voltaic Surge: "Frequency once per minute" — PF2e's frequency; none left (or a use not recorded), no offer.)
+        // (Follow-up audit, Voltaic Surge: "Frequency once per minute" — PF2e's frequency; none left (or a use not recorded), no offer.
+        // Live check 12-20: PF2e refills a PT1M use only on a day's rest, never for an NPC in play — so a use this module spent comes back once a
+        // minute of world time has passed since (10 rounds of combat).)
+        await refillMinute(item);
         if (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item.uuid)) continue;
         const conditions = [...(target.actor.conditions ?? [])].map((condition) => condition.slug);
         if (!ownStrikeSetsOff(trigger, { outcome: context.outcome, strikeName: strike.name, options: context.options ?? [], conditions, ownTurn: combat?.combatant ? combat.combatant.tokenId === mine.token.id : null }) || !fitsSize(target.actor.size, trigger.maxSize)) continue;
@@ -1880,7 +1892,7 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             let recorded = false;
             try {
                 const left = Number(item.system.frequency.value);
-                await item.update({ "system.frequency.value": Math.max(0, left - 1) });
+                await item.update({ "system.frequency.value": Math.max(0, left - 1), [`flags.${MODULE_ID}.spentAt`]: game.time?.worldTime ?? null });
                 // (Recheck 93: only a real number read back counts — null or a blank isn't a recorded 0.)
                 const raw = (globalThis.fromUuidSync?.(item.uuid) ?? item)?.system?.frequency?.value;
                 recorded = typeof raw === "number" && Number.isFinite(raw) && Number.isFinite(left) && raw <= left - 1;
