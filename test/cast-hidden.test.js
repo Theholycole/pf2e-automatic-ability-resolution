@@ -42,3 +42,21 @@ test("a visible caster: public card, PF2e's normal post", async () => {
     await live.asGM(card, "cast", null, {});
     assert.equal(casts.at(-1)?.messageMode, undefined);
 });
+
+// (Recheck 26) Visible when posted, hidden before Cast: PF2e's post GM-only, the receipt whispered and unnamed in the same update.
+test("Mask's Glare posted visible, its token hidden before Cast: messageMode gm, the receipt the GMs' with speaker GM", async () => {
+    posted.length = 0;
+    const plan = { builtin: "cast-spell", source: { name: "Mask's Glare" }, spell: { uuid: "Compendium.pf2e.spells-srd.Item.fear", name: "Fear" }, rank: 3, dc: 29, attack: null, tradition: null, self: false, notes: [] };
+    const token = { uuid: "Scene.s.Token.later", name: "Verthok", hidden: false, actor };
+    const lookup = globalThis.fromUuid;
+    globalThis.fromUuid = async (uuid) => (uuid === token.uuid ? token : lookup(uuid));
+    try {
+        await live.playAbility({ name: "Mask's Glare", uuid: "Item.glare", actor, system: {} }, plan, token, []);
+        const card = posted.at(-1);
+        assert.equal(card.whisper, undefined);
+        token.hidden = true;
+        await live.asGM(card, "cast", null, {});
+        assert.equal(casts.at(-1)?.messageMode, "gm");
+        assert.deepEqual([card.updated.whisper, card.updated.speaker?.alias], [["gm"], "GM"]);
+    } finally { globalThis.fromUuid = lookup; }
+});

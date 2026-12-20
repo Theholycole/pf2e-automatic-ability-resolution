@@ -58,7 +58,7 @@ export async function postModeCard({ plan, item, sourceToken, tokens = [], warni
     const state = createModeCard({
         modes: plan.modes.map((mode) => (mode.plan?.builtin === "cast-spell" && mode.plan.spell?.uuid && !mode.plan.spell.name ? { ...mode, name: fromUuidSync(mode.plan.spell.uuid)?.name ?? mode.name } : mode)),
         ability: { name: item.name, uuid: item.uuid },
-        source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
+        source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
         targets: tokens.map((token) => targetEntry(token, null)),
         warning: [warning, ...(plan.all || plan.showNotes ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
         all: Boolean(plan.all)
@@ -288,7 +288,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     const state = createCard({
         plan: cardPlan,
         ability: { name: item.name, uuid: item.uuid, ...(record ? { item: record } : {}) },
-        source: { actorUuid: sourceActor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? sourceActor.name },
+        source: { actorUuid: sourceActor.uuid, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null, name: sourceToken?.name ?? sourceActor.name },
         targets: tokens.map((token) => targetEntry(token, check)),
         rider,
         cause,
@@ -486,7 +486,7 @@ export async function postEffectCard({ plan, item, sourceActor, sourceToken, tok
     const state = createEffectCard({
         plan,
         ability: { name: item.name, uuid: item.uuid },
-        source: { actorUuid: sourceActor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? sourceActor.name },
+        source: { actorUuid: sourceActor.uuid, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null, name: sourceToken?.name ?? sourceActor.name },
         targets: tokens.map((token) => effectTarget(token, sourceToken))
     });
     if (!state) return null;
@@ -568,7 +568,7 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     if (plan?.builtin === "zone") {
         await startZone({ item, plan, sourceToken });
         const recharge = rechargeFormula(item, plan);
-        if (recharge) await noteToGM(item.actor, sourceToken, [rechargeWarning(item.actor, item.name), await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
+        if (recharge) await noteToGM(item.actor, sourceToken, [rechargeWarning(item.actor, item.name), await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null })].filter(Boolean));
         return;
     }
     // (Batch 295: creatures it makes or becomes — Eye Probe's probes, the Gestalt: their tokens and card, scripts/conjure.js.)
@@ -642,7 +642,7 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         const state = createEffectCard({
             plan,
             ability: { name: item.name, uuid: item.uuid },
-            source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
+            source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
             targets: [...chosenTargets].map((token) => effectTarget(token, sourceToken)),
             // (Its notes on the card too: a feat's "Stride once first"; 2026-10-30, the feat module's Foundry test.)
             warning: [warning, ...(plan.notes ?? [])].filter(Boolean).join(" ") || null
@@ -690,7 +690,7 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             if (hp) await actor.update({ "system.attributes.hp.value": Math.min(Number(hp.max) || Infinity, Number(hp.value) + Number(plan.heal)) });
             await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: it regains ${Number(plan.heal)} Hit Points.`]);
         }
-        if (formula) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
+        if (formula) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null })].filter(Boolean));
         return;
     }
     // Batch 41 (the user's choices, 2026-10-11): Mythic abilities and Quickened Casting as notes for the GM; Poison Weapon's poison
@@ -836,7 +836,7 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         const state = createCastCard({
             plan,
             ability: { name: item.name, uuid: item.uuid },
-            source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
+            source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
             spell: spell ? { uuid: plan.spell.uuid, name: spell.name } : null,
             rank: plan.rank ?? (spell ? defaultRank(spell, item.actor) : null),
             dc: plan.dc ?? spellDC(item.actor),
@@ -850,7 +850,7 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         return;
     }
     // No card to apply: its recharge starts as it's used.
-    if (formula) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
+    if (formula) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null })].filter(Boolean));
 }
 
 // The effect of a self-buff on its Strikes (batch 37), on the monster the GM used it from; a GM note when it can't be made.
@@ -881,6 +881,18 @@ function spellDC(actor) {
     const dcs = [...(actor.spellcasting ?? [])].filter((entry) => entry.isOfType?.("spellcastingEntry")).map((entry) => Number(entry.statistic?.dc?.value)).filter(Number.isFinite);
     return dcs.length ? Math.max(...dcs) : null;
 }
+
+// (Recheck 26: a cast card's audience, read again whenever it moves on — its source hidden now or before (anonymous, the GMs'), or a
+// hidden creature on it (the GMs', the source still named); written in the same update as what it shows, and PF2e's own spell post
+// GM-only for either.)
+async function castPrivacy(state, tokens = []) {
+    const token = state.source?.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+    const sourceHidden = Boolean(state.sourceHidden || hiddenTokenOf(token));
+    return { sourceHidden, gmOnly: Boolean(sourceHidden || state.gmOnly || tokens.some(hiddenTokenOf)) };
+}
+const castAudience = ({ sourceHidden, gmOnly }) => ({ ...(gmOnly ? { whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) } : {}), ...(sourceHidden ? { speaker: { alias: "GM" } } : {}) });
+const castMarked = (state, { sourceHidden, gmOnly }) => ({ ...state, ...(sourceHidden ? { sourceHidden: true } : {}), ...(gmOnly ? { gmOnly: true } : {}) });
+const castOptions = (rank, { gmOnly }) => ({ rank, consume: false, ...(gmOnly ? { messageMode: "gm" } : {}) });
 
 // Cast: through PF2e, at the card's rank, which posts the spell's card (the spell module resolves it as it does any cast);
 // nothing is spent. The creature's own copy of the spell when it has one at that DC (a vampire's innate Dominate), or else
@@ -923,9 +935,9 @@ async function castFromCard(message, state, data) {
     if (actor.type === "hazard") return hazardCast(message, state, { rank, dc });
     const own = actor.itemTypes.spell.find((spell) => (spell.sourceId ?? spell._stats?.compendiumSource) === state.spell.uuid && !spell.flags?.[MODULE_ID]?.abilityCast
         && spell.spellcasting?.isOfType?.("spellcastingEntry") && Number(spell.spellcasting.statistic?.dc?.value) === dc && (state.attack == null || Number(spell.spellcasting.statistic?.check?.mod) === attack));
-    // (Recheck 25: a hidden caster's spell — PF2e's own post for the GMs only.)
-    const messageMode = state.sourceHidden ? "gm" : undefined;
-    if (own) await own.spellcasting.cast(own, { rank, consume: false, ...(messageMode ? { messageMode } : {}) });
+    // (Recheck 25/26: a caster hidden now or before — PF2e's own post for the GMs only, the receipt too.)
+    const privacy = await castPrivacy(state);
+    if (own) await own.spellcasting.cast(own, castOptions(rank, privacy));
     else {
         const key = state.ability.uuid ?? `${actor.uuid}:${state.ability.name}`;
         let entry = actor.itemTypes.spellcastingEntry.find((candidate) => candidate.flags?.[MODULE_ID]?.abilityCast === key);
@@ -947,14 +959,14 @@ async function castFromCard(message, state, data) {
         } else if (!cantrip && Number(spell.system.location?.heightenedLevel) !== rank) {
             await spell.update({ "system.location.heightenedLevel": rank });
         }
-        await entry.cast(actor.items.get(spell.id), { rank, consume: false, ...(messageMode ? { messageMode } : {}) });
+        await entry.cast(actor.items.get(spell.id), castOptions(rank, privacy));
     }
     const lines = [`Cast ${state.spell.name} at rank ${rank} (DC ${dc}${state.attack != null ? `, +${attack}` : ""}).`];
     const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
     const formula = item ? rechargeFormula(item) : null;
     if (item && formula) lines.push(await startRecharge({ actor: item.actor, item, formula, tokenUuid: state.source.tokenUuid }));
-    const next = { ...state, rank, dc, status: "cast", results: lines };
-    return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    const next = castMarked({ ...state, rank, dc, status: "cast", results: lines }, privacy);
+    return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...castAudience(privacy) });
 }
 
 async function hazardCast(message, state, { rank, dc }) {
@@ -969,8 +981,14 @@ async function hazardCast(message, state, { rank, dc }) {
     if (!tokens.length) throw new Error("Target the creatures first.");
     const next = createCard({ plan, ability: { name: `${state.ability.name} (${state.spell.name})`, uuid: state.ability.uuid }, source: state.source, targets: tokens.map((token) => targetEntry(token, cardCheck(plan))), warning: state.warning });
     next.castRank = rank;
-    if (state.sourceHidden) next.sourceHidden = true;
-    return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    // (Recheck 26: a hidden creature among the targets makes it the GMs' in the same write that names it — the source still named unless
+    // it is hidden; the players' visible creatures keep their own rows on a companion.)
+    const privacy = await castPrivacy(state, tokens);
+    if (privacy.sourceHidden) next.sourceHidden = true;
+    if (privacy.gmOnly) next.gmOnly = true;
+    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...castAudience(privacy) });
+    if (privacy.gmOnly && next.check?.kind === "save") await postSaveMirror(updated ?? message, next, tokens, castAudience(privacy).whisper, privacy.sourceHidden).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+    return updated;
 }
 
 // A Strike activity used (Intimidating Strike): its results wait for the creature's next Strike, by actor (the active GM's
@@ -1467,7 +1485,7 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
         }
     }
     const recharge = rechargeFormula(item, plan);
-    if (recharge) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
+    if (recharge) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null })].filter(Boolean));
     return posted;
 }
 
@@ -1574,7 +1592,7 @@ async function degreeCard(message, item, plan, { actor, strike, target, targetTo
     const state = createCard({
         plan,
         ability: { name: item.name, uuid: item.uuid },
-        source: { actorUuid: actor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? actor.name },
+        source: { actorUuid: actor.uuid, tokenUuid: sourceToken?.document?.uuid ?? sourceToken?.uuid ?? null, name: sourceToken?.name ?? actor.name },
         targets: [{ actorUuid: target.actor.uuid, tokenUuid: targetToken.uuid, name: target.name ?? target.actor.name, dc: context.dc?.value ?? null }],
         rider: { strikeName: strike.name, cost }
     });
@@ -1913,9 +1931,11 @@ async function chooseMode(message, state, index) {
         const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
         const spell = mode.plan.spell?.uuid ? await fromUuid(mode.plan.spell.uuid).catch(() => null) : null;
         const next = createCastCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, spell: spell ? { uuid: mode.plan.spell.uuid, name: spell.name } : null, rank: mode.plan.rank ?? (spell && item ? defaultRank(spell, item.actor) : null), dc: mode.plan.dc ?? (item ? spellDC(item.actor) : null), warning: state.warning });
-        // (Recheck 25: a way picked on a hidden source's card keeps it hidden through to the spell's own post.)
-        if (state.sourceHidden || state.gmOnly) next.sourceHidden = true;
-        return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+        // (Recheck 25/26: a way picked on a card whose source is hidden — now or before — or that is the GMs' keeps that through to the spell's
+        // own post; source anonymity and the GMs' audience apart.)
+        const privacy = await castPrivacy(state);
+        const kept = castMarked(next, privacy);
+        return message.update({ content: cardHTML(kept), [`flags.${MODULE_ID}.${FLAG}`]: kept, ...castAudience(privacy) });
     }
     // (Recheck 13, Heat Beam outside an encounter: its creature checked again as the way is picked — where things stand now.)
     if (mode.plan.recipient) {
