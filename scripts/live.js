@@ -187,7 +187,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     // (Recheck 102: a Strike activity's toggle doesn't outlast its turn.)
     Hooks.on("updateCombat", (combat, changed) => { if (("turn" in changed || "round" in changed || "started" in changed) && isActiveGM()) togglesAtTurn(combat).catch((error) => console.warn(`${MODULE_ID} | toggles at turn`, error)); });
     // (Recheck 109: a creature joining an encounter already running — its use from outside one ends.)
-    Hooks.on("createCombatant", (combatant) => { if (isActiveGM() && combatant?.parent) retireOutsideWatches(combatant.parent); });
+    Hooks.on("createCombatant", (combatant) => { if (isActiveGM() && combatant?.parent) retireOutsideWatches(combatant.parent).catch((error) => console.warn(`${MODULE_ID} | a series at an encounter's start`, error)); });
     Hooks.on("updateItem", (item) => { if (isActiveGM() && item?.actor) toggleChanged(item.actor); });
     Hooks.on("deleteCombat", (combat) => { if (isActiveGM()) togglesAtTurn(combat, true).catch((error) => console.warn(`${MODULE_ID} | toggles at turn`, error)); });
     Hooks.on("deleteCombatant", (combatant) => { if (isActiveGM() && combatant?.parent) dropCombatant(combatant).catch((error) => console.warn(`${MODULE_ID} | toggles at turn`, error)); });
@@ -1331,7 +1331,16 @@ function combatOf(token) {
     const doc = token?.document ?? token;
     if (!doc) return null;
     const combats = game.combats ? [...(game.combats.contents ?? game.combats)] : [game.combat].filter(Boolean);
-    return combats.find((combat) => combat?.started && (combat.combatants ? [...combat.combatants] : [combat.combatant]).filter(Boolean).some((each) => (each.tokenId ?? each.token?.id) === doc.id && (!each.sceneId || !doc.parent?.id || each.sceneId === doc.parent.id))) ?? null;
+    return combats.find((combat) => combat?.started && inCombat(combat, doc)) ?? null;
+}
+// (Recheck 110: one test of a token's place in an encounter — its token and its scene together, wherever either is told.)
+function inCombat(combat, token) {
+    const doc = token?.document ?? token;
+    if (!combat || !doc?.id) return false;
+    return (combat.combatants ? [...combat.combatants] : [combat.combatant]).filter(Boolean).some((each) => {
+        const sceneId = each.sceneId ?? each.token?.parent?.id ?? combat.scene?.id ?? null;
+        return (each.tokenId ?? each.token?.id) === doc.id && (!sceneId || !doc.parent?.id || sceneId === doc.parent.id);
+    });
 }
 // (Rechecks 102–103: the encounter turn a Strike or use belongs to — "combat:round:turn" of the token's own encounter; null out of one.)
 const turnOfCombat = (combat) => (combat?.started ? `${combat.id}:${combat.round}:${combat.turn}` : null);
@@ -1483,7 +1492,7 @@ export async function togglesAtTurn(combat = null, ended = false) {
         await retirePending(actorUuid);
     }
     // (Recheck 107: a series' damage watch from that encounter's earlier turn, or from an encounter that ended, retired.)
-    if (combat && !ended) retireOutsideWatches(combat);
+    if (combat && !ended) await retireOutsideWatches(combat);
     for (const watch of allWatches()) {
         if (!watch.turn || (combat && !watch.turn.startsWith(`${combat.id}:`))) continue;
         if (!ended && sameTurn(watch.turn, watch.pending.token)) continue;
@@ -1581,14 +1590,11 @@ function retireWatch(watch) {
 }
 // (Recheck 109: a use from outside any encounter, retired for good once its creature is in a started one — this one — open GM questions too;
 // another creature's encounter leaves it alone.)
-export function retireOutsideWatches(combat) {
+// (Recheck 110: its pending series too — the use itself, not only its damage watch; a new use after the encounter is its own.)
+export async function retireOutsideWatches(combat) {
     if (!combat?.started) return;
-    const ids = new Set((combat.combatants ? [...combat.combatants] : [combat.combatant]).filter(Boolean).map((each) => each.tokenId ?? each.token?.id));
-    for (const watch of allWatches()) {
-        if (watch.turn) continue;
-        const doc = watch.pending.token?.document ?? watch.pending.token;
-        if (doc?.id && ids.has(doc.id)) retireWatch(watch);
-    }
+    for (const watch of allWatches()) if (!watch.turn && inCombat(combat, watch.pending.token)) retireWatch(watch);
+    for (const [actorUuid, pending] of [...pendingActivities]) if (pending.plan?.series && !pending.turn && inCombat(combat, pending.token)) await retirePending(actorUuid);
 }
 // (Recheck 108: watches whose GM question is open — still reached by the turn, removal and encounter-end retirement until their final check.)
 const askingWatches = new Set();

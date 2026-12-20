@@ -435,7 +435,7 @@ test("recheck 109: an outside use retired for good when its creature enters an e
         await attack(c.t, b, w, "success");
         let wait = null;
         if (mode === "cycleAsk") { await taken(a); wait = taken(b); }
-        if (mode === "joined") { combat.combatants = []; combat.started = true; combat.combatants = [mine]; live.retireOutsideWatches(combat); combat.started = false; }
+        if (mode === "joined") { combat.combatants = []; combat.started = true; combat.combatants = [mine]; await live.retireOutsideWatches(combat); combat.started = false; }
         else if (mode !== "outside") { combat.started = true; await live.togglesAtTurn(combat); combat.started = false; await live.togglesAtTurn(combat, true); }
         if (wait) { answer(true); await wait; } else await taken(b);
         results[mode] = [asked, cards().length];
@@ -443,4 +443,33 @@ test("recheck 109: an outside use retired for good when its creature enters an e
     assert.deepEqual(results, { outside: [0, 1], cycle: [0, 0], cycleAsk: [1, 0], joined: [0, 0], unrelated: [0, 1] });
     game.combat = null; game.combats = null;
     delete globalThis.foundry.applications;
+});
+
+// (Recheck 110) Its creature entering an encounter retires the outside use itself, not only its damage watch — between the hits, or before either;
+// a new use after the encounter counts. An encounter on another scene, with the same token id, leaves it alone.
+test("recheck 110: an outside use's pending series retired on entry; another scene's same token id doesn't", async () => {
+    const results = {};
+    for (const mode of ["between", "before", "newUse", "otherScene"]) {
+        fresh();
+        const c = creature("Bloody Assault"); c.t.actor.uuid += `r110${mode}`;
+        const [a, b] = foes(`F10${mode}`, `S10${mode}`);
+        const w = c.weapon("Orc Necksplitter");
+        for (const t of [a, b, c.t]) { t.disposition = t === c.t ? -1 : 1; t.actor.alliance = t === c.t ? "opposition" : "party"; t.actor.isEnemyOf = (o) => o.alliance != null && o.alliance !== t.actor.alliance; }
+        c.t.parent = { id: "t" };
+        const member = mode === "otherScene" ? { tokenId: c.t.id, sceneId: "clone" } : { token: c.t, tokenId: c.t.id, sceneId: "t" };
+        const combat = (game.combat = { id: `r110${mode}`, started: false, round: 1, turn: 0, combatant: member, combatants: [member] });
+        game.combats = [combat];
+        const taken = (v) => live.seriesAfterDamage({ token: v, flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: w.uuid }, appliedDamage: { uuid: v.actor.uuid, isHealing: false, updates: [{ path: "system.attributes.hp.value", value: 5 }] } } } });
+        const cycle = async () => { combat.started = true; await live.togglesAtTurn(combat); combat.started = false; await live.togglesAtTurn(combat, true); };
+        await live.playAbility(c.item, c.plan, c.t, []);
+        if (["before", "newUse"].includes(mode)) await cycle();
+        if (mode === "newUse") await live.playAbility(c.item, c.plan, c.t, []);
+        await attack(c.t, a, w, "success"); await taken(a);
+        if (["between", "otherScene"].includes(mode)) await cycle();
+        await attack(c.t, b, w, "success"); await taken(b);
+        results[mode] = cards().length;
+        delete c.t.parent;
+    }
+    assert.deepEqual(results, { between: 0, before: 0, newUse: 1, otherScene: 1 });
+    game.combat = null; game.combats = null;
 });
