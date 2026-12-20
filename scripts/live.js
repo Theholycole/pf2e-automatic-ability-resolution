@@ -2395,6 +2395,13 @@ async function applyCardNow(message) {
         await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "open" } }).catch(() => null);
         throw error;
     }
+    // (2026-12-20: a plan whose conditions are only for some traits needs a core that keeps onlyTraits on its changes; an older one would give
+    // every creature every condition — refused, the card left open.)
+    const traitGated = Object.values(state.plan?.resolution?.outcomes ?? {}).some((row) => (row?.effects ?? []).some((effect) => effect?.onlyTraits?.length));
+    if (traitGated && resolved.changes.some((change) => change.op === "condition" && !change.onlyTraits)) {
+        await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "open" } }).catch(() => null);
+        throw new Error("this card's results depend on each creature's traits, which needs a newer PF2e Resolution Core; nothing was applied.");
+    }
     // (2026-10-27: a part immunity — the conditions its targets are already immune to left out, the rest as rolled.)
     const parts = partImmunities(state.plan, state.ability.name);
     const immune = new Map();

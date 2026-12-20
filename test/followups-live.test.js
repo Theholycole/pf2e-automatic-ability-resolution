@@ -57,3 +57,15 @@ test("Distraction: an animal's success still frightens it; a humanoid's success 
     await live.asGM(card, "apply");
     assert.deepEqual([human.actor.written, wolf.actor.written], [[], [["frightened", 1]]]);
 });
+
+test("Distraction with a core that drops onlyTraits: refused, nothing written, the card open", async () => {
+    for (const t of [human, wolf]) t.actor.written.length = 0;
+    game.modules.get = () => ({ api: { registry: { resolve: async (plan, context, io) => { const result = await resolveSave(plan, context, io); return { ...result, changes: result.changes.map(({ onlyTraits, ...change }) => change) }; } } } });
+    try {
+        await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, [human, wolf]);
+        const card = posted.at(-1);
+        for (const target of card.flags[ID].card.targets) Object.assign(target, { degree: "failure", total: 5, natural: 5 });
+        await assert.rejects(live.asGM(card, "apply"), /newer PF2e Resolution Core/);
+        assert.deepEqual([human.actor.written, wolf.actor.written, card.flags[ID].card.status], [[], [], "open"]);
+    } finally { game.modules.get = () => ({ api: { registry: { resolve: resolveSave } } }); }
+});
