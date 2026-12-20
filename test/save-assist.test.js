@@ -57,3 +57,17 @@ test("self-healing: Carrion Eater, Dunk in Wax, Absorb the Bloom — rolled for 
 test("self-healing left alone: another's healing, after a Strike or with damage to another, with an effect of its own to add, more it gains", () => {
     for (const id of [149, 364, 146, 138, 298, 96]) assert.notEqual(plan(id)?.resolution?.kind, "healing", texts[id].name);
 });
+
+// (Saves audit, "Strike": an adventure creature's one-Strike activity — its Strike from the sheet, PF2e's roll; the words and degree to the GMs.)
+const armed = (id) => ({ ...adventure, items: texts[id].strikes.map((strike) => ({ type: "melee", name: strike.name, system: { traits: { value: strike.traits } } })) });
+test("strike assist: Wicked Blow's scythe, Sudden Throw's ranged Strike, Silencing Strike's only melee Strike — the printed words, damage types kept", () => {
+    const blow = plan(139, armed(139));
+    assert.deepEqual([blow.builtin, blow.strike, blow.strikeAssist, blow.actions], ["strike-activity", "Scythe", true, 2]);
+    assert.match(blow.gmText, /takes 3d6 bleed damage and is Doomed 1/);
+    assert.equal(plan(95, armed(95)).strike, "ranged");
+    assert.equal(plan(553, armed(553)).strike, "Greatsword");
+});
+
+test("strike assist left alone: an attack bonus, damage in place of the Strike's, a last-action requirement, several Strikes", () => {
+    for (const id of [256, 468, 104, 118, 110]) assert.notEqual(plan(id, armed(id))?.strikeAssist, true, texts[id].name);
+});

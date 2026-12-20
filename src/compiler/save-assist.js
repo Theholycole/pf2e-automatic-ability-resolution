@@ -2,7 +2,7 @@
 // DC 24 Will save to resist the invitation. On a failed save, roll 1d6 …" — offered as that save at its use: each creature rolls on the card,
 // its degree shown with the printed results for that degree; what follows (a table, a choice, an effect that lasts) the GM applies by hand.
 // Only one save (the same statistic and DC however often it's named), no damage of its own.
-const plain = (html) => String(html ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, stat, dc, label) => label ?? `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`).replace(/\[\[\/gmr ([^\]#]+?)\s*(?:#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Damage\[\(?([^\[\]]+?)\)?\[[^\]]*\][^\]]*\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Template\[(?:type:)?(\w+)\|distance:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, type, distance, label) => label ?? `${distance}-foot ${type}`).replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const plain = (html) => String(html ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, stat, dc, label) => label ?? `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`).replace(/\[\[\/gmr ([^\]#]+?)\s*(?:#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_, formula, label) => label ?? formula).replace(/@Damage\[\(?([^\[\]]+?)\)?\[([^\]]*)\][^\]]*\](?:\{([^}]*)\})?/g, (_, formula, type, label) => label ?? (/^(?:healing|untyped)?$/i.test(type) ? formula : `${formula} ${type.replace(/,/g, " ")}`)).replace(/@Template\[(?:type:)?(\w+)\|distance:(\d+)[^\]]*\](?:\{([^}]*)\})?/g, (_, type, distance, label) => label ?? `${distance}-foot ${type}`).replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const DEGREES = ["criticalSuccess", "success", "failure", "criticalFailure"];
 // (Only these, by name, applied by the card: "must succeed at a DC 21 Will save or become Sickened 1 (Sickened 2 on a critical failure)".)
 const CONDITIONS = new Set(["blinded", "clumsy", "confused", "dazzled", "deafened", "doomed", "drained", "enfeebled", "fascinated", "fatigued", "frightened", "off-guard", "sickened", "slowed", "stunned", "stupefied"]);
@@ -124,5 +124,55 @@ export function selfRecovery(item) {
         ...(requires ? { requires: requires.replace(/\.$/, ""), confirmRequires: true } : {}),
         // (Its other words — what it needs first, where — to the GMs alone, as the save assist's; the roll itself public.)
         ...(notes.length || requires ? { gmText: text, privateWords: true } : {})
+    };
+}
+
+// (Saves audit, "Strike" family: an adventure creature's one-Strike activity with words no reader takes — PF2e's own Strike, rolled from the
+// sheet as usual, carries the attack, MAP and degree; the module tells the GMs which Strike, whispers them the printed words, and reports the
+// Strike's degree when it lands. Not with a move, more than one Strike, "instead of" its damage, a trigger, or a last-action requirement.)
+const strikesOf = (actor) => {
+    const items = actor?.itemTypes?.melee ?? (Array.isArray(actor?.items) ? actor.items : [...(actor?.items ?? [])]).filter((entry) => entry?.type === "melee");
+    return items.map((entry) => ({ name: String(entry.name ?? ""), ranged: (entry.system?.traits?.value ?? []).some((trait) => /^(?:range|thrown)/.test(trait)) || Number(entry.system?.range?.increment ?? entry.system?.range?.max) > 0 }));
+};
+export function strikeAssist(item, actor = item?.actor ?? item?.parent ?? null) {
+    if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
+    const html = String(item.system?.description?.value ?? "");
+    const text = plain(html.replace(/<\/p>\s*<hr\s*\/?>\s*<p>/g, ". ").replace(/<\/p>\s*<p>/g, " ")).replace(/@Damage\[\(?([^\[\]]+?)\)?\[([^\]]*)\][^\]]*\](?:\{([^}]*)\})?/g, (_, formula, type, label) => label ?? `${formula} ${type.replace(/,/g, " ")}`).replace(/\s+/g, " ").trim();
+    if (/^\s*Trigger\b|\bTrigger\b(?=\s+[A-Z])/.test(text) || /\b(?:last|previous) action\b/i.test(text)) return null;
+    if (/\b(?:Strides?|Flies|Fly|Leaps?|Swims?|Climbs?|Steps?|moves?|Burrows?)\b|\b(?:two|three|four|five|six|several|multiple|up to|each|both)\b|\binstead\b|\bStrikes\b(?! (?:a|an|the) )/i.test(text)) return null;
+    // (Damage it sets in place of the Strike's — "dealing 3d6+22 damage", "If the Strike hits, it deals 4d6 bludgeoning damage" — and a bonus or
+    // penalty to its attack roll: PF2e's roll from the sheet wouldn't carry them.)
+    const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z])/);
+    if (sentences.some((sentence) => /\bdeal(?:s|ing)? \d+d\d+/.test(sentence) && !/\b(?:additional|extra|also|plus|in addition)\b/.test(sentence))) return null;
+    if (/\b(?:bonus|penalty) (?:to|on) (?:its|his|her|their|the) attack\b/i.test(text)) return null;
+    // (Healing it gains or an extra action with it — Gnaw and Chew, Snack, Consume Tattooed Flesh: the linked-HP family's, not this.)
+    if (/\b(?:regains?|Hit Points|Quickened|temporary)\b/i.test(text)) return null;
+    const phrases = [...text.matchAll(/\b(?:makes?|attempts?) (?:an? )?((?:[\w'-]+ ){0,3}?)Strike\b|\bStrikes (?:(?:a|an|the) [\w' -]+? )?with (?:its|his|her|their) ([\w'-]+(?: [\w'-]+){0,2}?)\b(?=[ ,.])/g)];
+    if (phrases.length !== 1 || (text.match(/\bStrike\b/g) ?? []).length > 3) return null;
+    // ("makes a Strike with their scythe": the weapon after it.)
+    const after = phrases[0][1] !== undefined ? text.slice(phrases[0].index + phrases[0][0].length).match(/^ with (?:its|his|her|their) ([\w'-]+(?: [\w'-]+)?)/)?.[1] ?? "" : "";
+    const words = `${phrases[0][1] ?? phrases[0][2] ?? ""} ${after}`.toLowerCase().replace(/\b(?:melee|weapon|ghostly|quick|hasty|single)\b/g, " ").replace(/\s+/g, " ").trim();
+    const strikes = strikesOf(actor);
+    if (!strikes.length) return null;
+    const named = [...new Map(strikes.map((strike) => [strike.name.toLowerCase(), strike])).values()].filter((strike) => words && (words.includes(strike.name.toLowerCase()) || strike.name.toLowerCase().includes(words)));
+    let strike = null;
+    if (named.length === 1) strike = named[0].name;
+    else if (named.length > 1) return null;
+    else if (/^ranged$/.test(words) && strikes.some((each) => each.ranged)) strike = "ranged";
+    else if (/^(?:unarmed|)$/.test(words) && strikes.filter((each) => !each.ranged).length === 1) strike = strikes.find((each) => !each.ranged).name;
+    else return null;
+    return {
+        builtin: "strike-activity",
+        actions: Number(item.system?.actions?.value) || 1,
+        strides: 0,
+        strike,
+        attackBonus: 0,
+        damageBonus: 0,
+        offGuard: false,
+        requires: null,
+        oncePerFight: false,
+        onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+        strikeAssist: true,
+        gmText: text
     };
 }

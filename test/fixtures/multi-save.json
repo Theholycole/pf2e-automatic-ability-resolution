@@ -114,6 +114,38 @@
   ],
   "html": "<p><strong>Requirements</strong> The gold defender is not in darkness</p>\n<hr />\n<p><strong>Effect</strong> The gold defender reshapes its skin into a reflective surface that magnifies ambient light into a precise beam that burns all creatures in a @Template[cone|distance:30], dealing @Damage[14d6[fire]|options:area-damage] damage (@Check[reflex|dc:31|name:Light Reflection in Dim Light|options:area-effect,damaging-effect] save if the gold defender is in dim light, @Check[reflex|dc:33|name:Light Reflection in Bright Light|options:area-effect,damaging-effect] save if it's in bright light). It can't use Light Reflection again for [[/gmr 1d4 #Recharge Light Reflection]]{1d4 rounds}.</p>\n<hr />\n<p><strong>Critical Success</strong> The creature takes no damage.</p>\n<p><strong>Success</strong> The creature takes half damage.</p>\n<p><strong>Failure</strong> The creature takes full damage and catches fire, taking @Damage[1d6[persistent,fire]] damage.</p>\n<p><strong>Critical Failure</strong> As failure, but the persistent fire damage is @Damage[5d6[persistent,fire]].</p>"
  },
+ "95": {
+  "name": "Sudden Throw",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "flourish"
+  ],
+  "html": "<p>Carman quickly draws a thrown weapon and makes a ranged Strike with it. His target must succeed at a @Check[perception|dc:22] check or be caught @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} by the attack.</p>",
+  "actor": "Carman Rajani",
+  "strikes": [
+   {
+    "name": "Light Hammer",
+    "traits": [
+     "agile"
+    ]
+   },
+   {
+    "name": "Light Hammer",
+    "traits": [
+     "agile",
+     "thrown-20"
+    ]
+   },
+   {
+    "name": "Longsword",
+    "traits": [
+     "magical",
+     "versatile-p"
+    ]
+   }
+  ]
+ },
  "96": {
   "name": "Consume Masterpiece",
   "type": "action",
@@ -143,6 +175,100 @@
   ],
   "html": "<p><strong>Trigger</strong> A creature adjacent to the Xotanispawn touches it or hits it with a physical attack</p>\n<hr />\n<p><strong>Effect</strong> The triggering creature takes @Damage[5d8[persistent,fire]] damage (@Check[reflex|dc:37|traits:damaging-effect] save to negate).</p>",
   "actor": "Xotanispawn"
+ },
+ "104": {
+  "name": "Bones of Stone",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "arcane",
+   "earth"
+  ],
+  "html": "<p><strong>Requirements</strong> The target is standing on or adjacent to a stone surface.</p>\n<p><strong>Frequency</strong> once per round</p>\n<hr />\n<p><strong>Effect</strong> Jaggaki calls upon unquiet spirits within the land, causing a giant skeletal arm made of jagged stone to reach out of a stone surface adjacent to a creature within 60 feet. Jaggaki makes a hand Strike against the target via this stone arm rather than using his own hand. If the Strike hits, it deals @Damage[4d6[bludgeoning]] damage.</p>",
+  "actor": "Jaggaki",
+  "strikes": [
+   {
+    "name": "Hand",
+    "traits": [
+     "magical"
+    ]
+   },
+   {
+    "name": "Rock",
+    "traits": [
+     "brutal"
+    ]
+   },
+   {
+    "name": "Staff",
+    "traits": [
+     "two-hand-d8"
+    ]
+   }
+  ]
+ },
+ "110": {
+  "name": "Bloody Rebel",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>Franca quickly slashes at nearby foes, aiming to maim rather than disable. She makes up to three melee Strikes, each against a different creature within reach.</p>\n<p>These Strikes count toward Franca's multiple attack penalty, but the penalty doesn't increase until after all three Strikes are made.</p>\n<p>On a hit, the Strike deals @Damage[3[bleed]] damage instead of its normal damage.</p>\n<p>On a critical hit, the creature is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} until the beginning of Franca's next turn or until they spend an action to remove the condition, whichever comes first.</p>",
+  "actor": "Franca Laurentz",
+  "strikes": [
+   {
+    "name": "Crossbow",
+    "traits": [
+     "magical",
+     "reload-1"
+    ]
+   },
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "versatile-s"
+    ]
+   }
+  ]
+ },
+ "118": {
+  "name": "Flay",
+  "type": "action",
+  "actions": 1,
+  "traits": [],
+  "html": "<p><strong>Requirements</strong> The Skinsaw seamer dealt damage with a melee weapon other than its war razor with their last action</p>\n<hr />\n<p><strong>Effect</strong> The seamer makes a war razor Strike against the same creature that they just damaged. On a hit, the seamer slices a strip of flesh from the target and deals @Damage[1d6[bleed]] in addition to the war razor's usual damage.</p>",
+  "actor": "Skinsaw Seamer",
+  "strikes": [
+   {
+    "name": "War Razor",
+    "traits": [
+     "agile",
+     "backstabber",
+     "deadly-d8",
+     "finesse"
+    ]
+   },
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "versatile-s"
+    ]
+   },
+   {
+    "name": "Dagger",
+    "traits": [
+     "agile",
+     "finesse",
+     "thrown-10",
+     "versatile-s"
+    ]
+   }
+  ]
  },
  "124": {
   "name": "Join Us!",
@@ -178,6 +304,39 @@
   ],
   "html": "<p>If the zombie horse is adjacent to a helpless or @UUID[Compendium.pf2e.conditionitems.Item.fBnFDH2MTzgFijKf]{Unconscious} creature, or a deceased creature that died in the past hour, the zombie can feast upon its flesh to heal itself. This restores @Damage[1[healing]] Hit Point. If the creature is alive, the zombie horse deals damage equal to its jaws damage.</p>",
   "actor": "Zombie Horse"
+ },
+ "139": {
+  "name": "Wicked Blow",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>The Agorron guard makes a Strike with their scythe. A creature damaged by this attack takes @Damage[3d6[bleed]] damage and is @UUID[Compendium.pf2e.conditionitems.Item.3uh1r86TzbQvosxv]{Doomed 1}.</p>",
+  "actor": "Agorron Guard",
+  "strikes": [
+   {
+    "name": "Rock",
+    "traits": [
+     "brutal"
+    ]
+   },
+   {
+    "name": "Scythe",
+    "traits": [
+     "deadly-2d10",
+     "magical",
+     "reach-10",
+     "trip"
+    ]
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "reach-10",
+     "unarmed"
+    ]
+   }
+  ]
  },
  "146": {
   "name": "Gnaw and Chew",
@@ -252,6 +411,22 @@
   "html": "<p>The bloom cultist places a hand against the wall or floor in the Cradle of Lamashtu and utters a prayer to the Mother of Monsters. Filaments of fungus slither up into the cultist's flesh, healing @Damage[4d6[healing]] points of damage. The cultist can't Absorb the Bloom for 24 hours.</p>",
   "actor": "Bloom Cultist"
  },
+ "256": {
+  "name": "Smash Kneecaps",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>Prazil attempts a warhammer Strike on a creature that is at least Medium sized and that has legs. He gains a +2 circumstance bonus to his attack roll and deals an extra 1d8 points of damage on a hit. The creature struck must succeed at a @Check[fortitude|dc:22] save or have its Speed reduced by 10 feet for 1 minute.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.n96DB8vpPr1Fu6GZ]{Effect: Smash Kneecaps}</p>",
+  "actor": "Prazil",
+  "strikes": [
+   {
+    "name": "Warhammer",
+    "traits": [
+     "shove"
+    ]
+   }
+  ]
+ },
  "284": {
   "name": "Designate Quarry",
   "type": "action",
@@ -322,6 +497,29 @@
   ],
   "html": "<p><strong>Trigger</strong> The tempest ends its turn and is not at maximum HP</p><hr /><p><strong>Effect</strong> The tempest restores @Damage[5d10[healing]] HP. This healing can't increase a tempest's Hit Points beyond the maximum of its current Hit Point threshold.</p>",
   "actor": "Valkyrie Tempest"
+ },
+ "468": {
+  "name": "Pinning Throw",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>The Gorumite veteran attempts a ranged Strike with their javelin, dealing @Damage[(3d6+22)[piercing]] damage. If the target is adjacent to a solid surface, they become stuck to that surface by the javelin. The target is @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized} until they [[/act escape dc=33]]. The creature doesn't become stuck if it is incorporeal, is liquid (like a water elemental or some oozes), or could otherwise escape without effort.</p>",
+  "actor": "Gorumite Veteran",
+  "strikes": [
+   {
+    "name": "Greatsword",
+    "traits": [
+     "magical",
+     "versatile-p"
+    ]
+   },
+   {
+    "name": "Javelin",
+    "traits": [
+     "thrown-30"
+    ]
+   }
+  ]
  },
  "470": {
   "name": "Freeze Blade",
@@ -408,6 +606,33 @@
    "sonic"
   ],
   "html": "<p>Zungur utters a powerful croak that deals @Damage[4d6[sonic]|options:area-damage] damage to any non-boggard within a @Template[type:emanation|distance:15]. Any creature with the frightened condition takes additional sonic damage equal to twice the value of its frightened condition. Zungur can't use Destructive Croak again for [[/gmr 1d4 #Recharge Destructive Croak]]{1d4 rounds}.</p>"
+ },
+ "553": {
+  "name": "Silencing Strike",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "occult"
+  ],
+  "html": "<p><strong>Frequency</strong> once per round</p>\n<hr />\n<p><strong>Effect</strong> The Inquisitor attacks a foe with the intent of putting an end to their words. He makes a Strike. On a hit, the creature becomes magically silenced for 1 round. Any attempts to use an auditory action or a verbal component requires a successful @Check[flat|dc:10] or the action is lost. If the Inquisitor's Strike was a critical hit, the DC is @Check[flat|dc:15].</p>",
+  "actor": "The Inquisitor",
+  "strikes": [
+   {
+    "name": "Harrow Card",
+    "traits": [
+     "agile",
+     "magical",
+     "thrown"
+    ]
+   },
+   {
+    "name": "Greatsword",
+    "traits": [
+     "magical",
+     "versatile-p"
+    ]
+   }
+  ]
  },
  "560": {
   "name": "Lizard Frill",

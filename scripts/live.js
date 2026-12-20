@@ -821,6 +821,14 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     if (plan?.builtin === "strike-activity" && (plan.deadly || plan.fatal || plan.countsAs > 1 || plan.targetTraits?.length || plan.attackBonus || plan.notes?.length)) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${[plan.targetTraits?.length ? `only at ${plan.targetTraits.map((trait) => (/^[aeiou]/.test(trait) ? `an ${trait}` : `a ${trait}`)).join(" or ")}` : null, plan.attackBonus ? `its Strike at ${plan.attackBonus > 0 ? "+" : "−"}${Math.abs(plan.attackBonus)} to the attack roll` : null, plan.deadly ? `its Strike gains deadly d${plan.deadly}` : null, plan.fatal ? `its Strike gains fatal d${plan.fatal}` : null, plan.countsAs > 1 ? `it counts as ${plan.countsAs} attacks for the multiple attack penalty` : null].filter(Boolean).join("; ") || (plan.strikes?.length > 1 ? `${plan.strikes.length} Strikes as usual` : "its Strike as usual")}.`, ...(plan.notes ?? [])]);
     // A Strike activity with more on a hit (Intimidating Strike): its results wait for the creature's Strike.
     if (plan?.builtin === "strike-activity" && activityRider(plan, { targetProne: true, targetTraits: (plan.onHit?.vsTraits ?? []).flatMap((entry) => entry.traits) })) pendingActivities.set(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now() });
+    // (Saves audit, Strike: an adventure creature's Strike activity no reader takes — its Strike from the sheet as usual, PF2e's own roll; the
+    // printed words to the GMs, and the Strike's degree when it lands.)
+    if (plan?.builtin === "strike-activity" && plan.strikeAssist) {
+        const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+        const which = plan.strike === "ranged" ? "a ranged" : `its ${safe(plan.strike)}`;
+        await noteToGM(item.actor, sourceToken, [`<strong>${safe(item.name)}</strong>: make ${which} Strike from its sheet as usual; its result is noted here.`, `As printed — for the GM: ${safe(plan.gmText)}`]);
+        pendingActivities.set(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now() });
+    }
     // It casts a spell or has its effects (Dominate, Turn to Mist): a card to cast it through PF2e, at the ability's rank and DC.
     if (plan?.builtin === "cast-spell") {
         const spell = plan.spell?.uuid ? await fromUuid(plan.spell.uuid).catch(() => null) : null;
@@ -1100,7 +1108,12 @@ async function cardsForRiders(message) {
             // (Batch 152, Fan of Daggers: each of its Strikes, a card on a critical hit only.)
             if (pending.left > 1) pending.left--;
             else pendingActivities.delete(actor.uuid);
-            if (hit && target?.actor && !(pending.critOnly && context.outcome !== "criticalSuccess")) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
+            // (Strike assist: the degree, hit or miss, for the GMs; they apply the printed result.)
+            if (pending.plan.strikeAssist) {
+                const degree = { criticalSuccess: "critical hit", success: "hit", failure: "miss", criticalFailure: "critical miss" }[context.outcome] ?? "result unknown";
+                const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+                await noteToGM(actor, message.token ?? null, [`<strong>${safe(pending.item.name)}</strong>: ${safe(used?.name ?? "its Strike")} — ${degree}${target?.name ? ` against ${safe(target.name)}` : ""}. The GM applies its printed result.`]);
+            } else if (hit && target?.actor && !(pending.critOnly && context.outcome !== "criticalSuccess")) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
             // (Focused Assault, batch 43: a failure, not a critical one, still deals the Strike's damage.)
             else if (context.outcome === "failure" && pending.plan.failureDamage && target?.actor) await noteToGM(actor, message.token ?? null, [`<strong>${pending.item.name}</strong>: a failure still deals one ${used.name} Strike's damage to ${target.name}. Roll the Strike's damage from its attack card (not the extra dice).`]);
         }
