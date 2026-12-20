@@ -30,20 +30,20 @@ function token(name, traits) {
     return { id: name, uuid: `Token.${name}`, name, parent: scene, x: 0, y: 0, width: 1, height: 1, elevation: 0, actor };
 }
 const swarm = token("Frogs", ["animal", "swarm"]);
-const human = token("Human", ["humanoid", "human"]), wolf = token("Wolf", ["animal"]), golem = token("Drake", ["dragon"]), were = token("Were", ["humanoid", "animal"]);
-scene.tokens = [swarm, human, wolf, golem, were];
+const human = token("Human", ["humanoid", "human"]), wolf = token("Wolf", ["animal"]), drake = token("Drake", ["dragon"]), were = token("Were", ["humanoid", "animal"]);
+scene.tokens = [swarm, human, wolf, drake, were];
 globalThis.canvas = { scene };
 globalThis.fromUuid = async (u) => [...scene.tokens, ...scene.tokens.map((t) => t.actor)].find((t) => t.uuid === u);
 const html = "<p>Any living creature within the area of a frog swarm must attempt a @Check[will|dc:12] save. Humanoids that fail this save are @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} (@UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 2} on a critical failure). Animals are @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} on a successful save, @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} and @UUID[Compendium.pf2e.conditionitems.Item.sDPxOjQ9kx2RZE8D]{Fleeing} on a failure, and @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 3} and fleeing on a critical failure.</p>";
 const item = { type: "action", name: "Distraction", actor: swarm.actor, uuid: null, system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: [] }, rules: [], description: { value: html } } };
 
 test("Distraction: humanoid stunned, animal frightened and fleeing, a living dragon unaffected, a humanoid animal the GM's", async () => {
-    await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, [human, wolf, golem, were]);
+    await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, [human, wolf, drake, were]);
     const card = posted.at(-1);
     const state = card.flags[ID].card;
     for (const target of state.targets) Object.assign(target, { degree: "failure", total: 5, natural: 5 });
     await live.asGM(card, "apply");
-    assert.deepEqual([human, wolf, golem, were].map((t) => t.actor.written), [[["stunned", 1]], [["frightened", 2], ["fleeing", null]], [], []]);
+    assert.deepEqual([human, wolf, drake, were].map((t) => t.actor.written), [[["stunned", 1]], [["frightened", 2], ["fleeing", null]], [], []]);
     const results = card.flags[ID].card.results.join(" | ");
     assert.match(results, /Drake isn't an animal or a humanoid: unaffected\./);
     assert.match(results, /Were is animal and humanoid: its result is the GM's/);
@@ -90,4 +90,16 @@ test("Dirty Fighting: exactly one creature — none or two refused, one posted",
     assert.equal(posted.length, count);
     await live.playAbility(dirt, plan, swarm, [human]);
     assert.deepEqual(posted.at(-1).flags[ID].card.targets.map((t) => t.name), ["Human"]);
+});
+
+test("Distraction with no token: refused, nothing posted; from its token with nothing selected: the occupants", async () => {
+    const far = token("Far", ["humanoid"]); far.x = 1200;
+    scene.tokens.push(far);
+    try {
+        const count = posted.length;
+        await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), null, [far, human]);
+        assert.equal(posted.length, count);
+        await live.playAbility(item, compileAbility(item, { actor: swarm.actor }), swarm, []);
+        assert.deepEqual(posted.at(-1).flags[ID].card.targets.map((t) => t.name), ["Human", "Wolf", "Drake", "Were"]);
+    } finally { scene.tokens.splice(scene.tokens.indexOf(far), 1); }
 });

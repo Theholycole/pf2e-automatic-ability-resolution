@@ -769,6 +769,9 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         }
         // (Saves audit, Ball Lightning Breath: one damage roll; the primary's card, then the arcs' to its nearest creatures at their own DC.)
         if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
+        // (Recheck 88: an area of its own — "each creature in its space", around it — needs its token; with none on the scene, refused, not the GM's
+        // selection.)
+        if (!sourceToken && (plan.targeting?.inSpace || plan.targeting?.around)) { ui.notifications?.warn?.(`${item.name}: its area is around its token — use it from the token on the scene.`); return; }
         const fixed = sourceToken ? areaRecipients(plan, sourceToken) : null;
         const tokens = plan.targeting?.target === "self" ? (sourceToken ? [sourceToken.object ?? sourceToken] : [])
             : fixed ? fixed
