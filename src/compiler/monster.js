@@ -2261,6 +2261,28 @@ function inlineSave(item, actor = null, { afterHit = false } = {}) {
         const plan = inlineSave(withDescription(item, html), actor, { afterHit });
         return plan?.resolution ? { ...plan, notes: [...(plan.notes ?? []), "It ends early once the creature hits the monster with a Strike; a creature that critically succeeds, or hits it after failing, is immune for 1 hour."] } : null;
     }
+    // (2026-12-20, saves audit "Variable" family, Focused Breath Weapon: "… deals 12d12 damage in a 90-foot line (DC 44 basic Reflex save). The type of
+    // damage this Breath Weapon deals can be acid, cold, electricity, fire, or poison, as chosen by the manifestation when it attacks. The manifestation
+    // can't use its focused Breath Weapon again for 2 rounds, and the next time … a different type …" — one roll, its type the monster's pick (the
+    // caster choice), 2 rounds before it's used again; the different type, a note.)
+    const listedTypes = /<p>([^<]*?deals )(\d+d\d+(?:\s*[+-]\s*\d+)?) damage( in an? @Template\[[^\]]*\][^<]*?)\. The type of damage this ([\w' -]+?) deals can be ((?:@Damage\[[^\]]*\[\w+\][^\]]*\]\{\w+\}, )+(?:or )?@Damage\[[^\]]*\[\w+\][^\]]*\]\{\w+\}), as chosen by (?:the )?[\w' -]+? when it attacks\. (?:The )?[\w' -]+? can't use its [\w' -]+? again for (\d+) rounds, and the next time it uses its [\w' -]+?, it must deal a different type of damage than the previous usage\.<\/p>/i.exec(item.system?.description?.value ?? "");
+    if (listedTypes) {
+        const tags = inlineTags(listedTypes[5], "Damage");
+        const types = tags.map((tag) => /\[(\w+)\]/.exec(tag)?.[1]?.toLowerCase()).filter(Boolean);
+        const dice = tags.map((tag) => /^(\d+d\d+(?:\s*[+-]\s*\d+)?)\[/.exec(tag)?.[1]?.replace(/\s+/g, ""));
+        if (types.length === tags.length && new Set(types).size === types.length && dice.every((entry) => entry === listedTypes[2].replace(/\s+/g, ""))) {
+            const first = tags[0].split("|")[0];
+            const plan = inlineSave(withDescription(item, `<p>${listedTypes[1]}@Damage[${first}${/area-damage/.test(tags[0]) ? "|options:area-damage" : ""}] damage${listedTypes[3]}.</p>`), actor, { afterHit });
+            if (plan?.resolution?.kind === "save" && plan.resolution.check?.basic && plan.resolution.sharedDamage?.components?.length === 1) {
+                return {
+                    ...plan,
+                    trigger: { ...(plan.trigger ?? { event: "use" }), recharge: { formula: listedTypes[6], unit: "rounds" } },
+                    resolution: { ...plan.resolution, casterChoice: { kind: "damage-type", label: "Damage type", values: types } },
+                    notes: [...(plan.notes ?? []), `The next time it uses its ${listedTypes[4]}, a different damage type than this one.`]
+                };
+            }
+        }
+    }
     // (Batch 142, Eye Beams: "2d6 cold or 2d6 fire damage" — one roll, its type the monster's pick: PF2e's caster choice, a GM button live, the
     // simulator's best.)
     // (Batch 229: a formula in brackets, "(1d6+3)[piercing] or (1d6+3)[slashing]".)
@@ -2792,6 +2814,19 @@ function wickedBite(item) {
 // action glyph ("<span class="action-glyph">2</span> @Damage[(3d6+10)[bludgeoning]] damage") or its number
 // ("2 @Damage[…]"): the basic save with the lowest count's damage, and resolution.native.byActions[n] with each
 // count's (the core's planWithActions; live play asks how many actions, the simulator picks). null otherwise.
+// (2026-12-20, saves audit "Variable" family, Palm Flurry: "… dealing 1d8 bludgeoning damage to all adjacent creatures. For each additional action she
+// uses as part of Palm Flurry, the damage increases by 1d8 (2d8 {2 actions}, 3d8 {3 actions}). Regardless of how many actions she uses, the targets
+// can attempt a DC 30 basic Reflex save." → the damage by actions spent, as a troop's (actionCountSave), on every creature within 5 feet.)
+function flurryByActions(item, actor) {
+    const html = String(item.system?.description?.value ?? "");
+    const match = /^<p>([^<]*?)dealing (@Damage\[[^\]]*\]\]) damage to all adjacent creatures\. For each additional action (?:she|he|it|they) uses? as part of [\w' -]+?, the damage increases by \d+d\d+ \((@Damage\[[^\]]*\]\])\{2 actions\}, (@Damage\[[^\]]*\]\])\{3 actions\}\)\. Regardless of how many actions (?:she|he|it|they) uses?, the targets can attempt an? (@Check\[[^\]]*\]) save\.<\/p>$/i.exec(html.trim());
+    if (!match) return null;
+    const rewritten = `<p>${match[1]}(${match[5]} save). Damage depends on the number of actions.</p><p><span class="action-glyph">1</span> ${match[2]}</p><p><span class="action-glyph">2</span> ${match[3]}</p><p><span class="action-glyph">3</span> ${match[4]}</p>`;
+    const plan = actionCountSave(withDescription(item, rewritten), actor);
+    // (All adjacent creatures, its allies too.)
+    return plan ? { ...plan, targeting: { target: null, range: null, area: { type: "emanation", value: 5 } }, notes: [...(plan.notes ?? []), "Every adjacent creature, allies too."] } : null;
+}
+
 function actionCountSave(item, actor) {
     const html = item.system?.description?.value ?? "";
     // (Batch 241: also "The damage and additional effects depend on the number of actions".)
@@ -11131,7 +11166,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     const modes = wickedBite(item) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
     if (modes) return modes;
     // Damage by the number of actions spent (a troop's attacks): one plan, the damage for each count.
-    const byActions = actionCountSave(item, actor);
+    const byActions = actionCountSave(item, actor) ?? flurryByActions(item, actor);
     if (byActions) return byActions;
     const exposure = exposureSave(item, actor);
     if (exposure) return exposure;
