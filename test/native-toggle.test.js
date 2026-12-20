@@ -236,4 +236,6 @@ test("enemyOf: alliances first, neutrals never enemies", () => {
     assert.equal(live.enemyOf(tok(-1, undefined), tok(1, undefined)), true);
     assert.equal(live.enemyOf(tok(-1, "opposition"), tok(-1, "party")), true, "opposing alliances, same disposition");
     assert.equal(live.enemyOf(tok(-1, "opposition"), tok(1, "opposition")), false, "same alliance, opposed dispositions");
+    assert.equal(live.enemyOf(tok(-1, "opposition"), tok(1, null)), false, "explicit neutral target, opposed dispositions");
+    assert.equal(live.enemyOf(tok(-1, null), tok(1, "party")), false, "explicit neutral source, opposed dispositions");
 });

@@ -1653,6 +1653,8 @@ export function areaRecipients(plan, sourceToken) {
 // neutral never an enemy.)
 export function enemyOf(source, other) {
     const a = source?.actor, b = other?.actor;
+    // (Recheck 35: PF2e's alliance null is an explicit Neutral — never an enemy, whatever the token's disposition; undefined is missing data.)
+    if (a?.alliance === null || b?.alliance === null) return false;
     if (typeof a?.isEnemyOf === "function" && a.alliance != null && b?.alliance != null) return a.isEnemyOf(b);
     const side = (token) => { const value = Number((token?.document ?? token)?.disposition); return value === -2 ? -1 : Math.sign(value) || 0; };
     return side(source) * side(other) < 0;
@@ -2091,7 +2093,8 @@ async function chooseMode(message, state, index) {
     const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...castAudience(privacy) });
     // (Recheck 34: the way's card read back before anything follows from it — a refused write leaves the picker as it was, and nothing posted.)
     const saved = stateOf(game.messages?.get?.(message.id) ?? updated ?? message);
-    if (saved?.kind !== "resolve" || saved.targets?.map((target) => target.id).join() !== next.targets.map((target) => target.id).join()) throw new Error(`${name} wasn't saved; nothing was posted — pick it again.`);
+    const rows = (state) => (state?.targets ?? []).map((target) => `${target.id}|${target.tokenUuid ?? ""}`).join();
+    if (saved?.kind !== "resolve" || rows(saved) !== rows(next)) throw new Error(`${name} wasn't saved; nothing was posted — pick it again.`);
     if (next.gmOnly && next.check?.kind === "save") {
         const tokens = (await Promise.all(next.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
         const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
