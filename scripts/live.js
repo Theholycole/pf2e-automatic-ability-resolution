@@ -1811,6 +1811,9 @@ export function areaRecipients(plan, sourceToken) {
     // (Recheck 33: "each enemy in its space" — not its own side.)
     return scene.tokens.filter((other) => (other.uuid ?? other.id) !== (source.uuid ?? source.id) && sameLevel(source, other) && other.actor?.isOfType?.("creature") && !(other.actor.isDead ?? false)
         && (!plan.targeting.foes || enemyOf(source, other))
+        // (Trigger family, Spore Cloud: "any living nonfungus creature" — its mode of being living (by traits where PF2e doesn't say), not of a named trait.)
+        && (!plan.targeting.living || (other.actor.modeOfBeing ? other.actor.modeOfBeing === "living" : !(other.actor.system?.traits?.value ?? []).some((trait) => ["undead", "construct"].includes(trait))))
+        && !(plan.targeting.notTraits ?? []).some((trait) => (other.actor.system?.traits?.value ?? []).includes(trait))
         && distanceFeet(box(source, grid.size), box(other, grid.size), grid) <= feet).map((other) => other.object ?? other);
 }
 

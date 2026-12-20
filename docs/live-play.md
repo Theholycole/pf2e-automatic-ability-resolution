@@ -3508,6 +3508,13 @@ Wheels Up".
 - **Vomit Flotsam**: its basic Reflex save against its own Fortitude DC (any save written "against" one of its own saves). A save with exactly one save tag carrying area-effect, and one damage tag carrying area-damage, keeps them on both rolls and the damage; abilities with several save or damage tags (multi-stage saves) don't get them yet.
 - **Blood Offering**: its 8 slashing on itself, fixed on the card; the Cast a Spell benefit a note.
 - **Blood Storm**: offered when piercing or slashing damage hurts it; 1 electricity splash on every adjacent creature (hidden ones too, the card then the GMs'); its Concealed the GM's.
-- **Expert Overdrive**: its own Crafting check (DC 18); a success or better offers PF2e's Overdrive effect on itself (pick the degree in its prompt), a critical failure 3 fire on itself.
-- **Cackling Coven**: offered as its turn begins; 10 mental on itself, fixed; its requirement and its three choices, notes.
+- **Expert Overdrive**: its own Crafting check (DC 18); PF2e's Overdrive effect on itself: +5 damage on its Strikes for 1 minute on a critical success, +3 on a success; a critical failure 3 fire on itself.
+- **Cackling Coven**: offered as its turn begins (that turn only); 10 mental on itself, fixed; its requirement and its three choices, notes.
 - **Pick a Card, Any Card**: one adjacent living creature targeted first (refused before the draw); the d6, whispered to the GMs, picks the suit; that card's condition (with its duration; Key's Stride-or-Strike limit on the receipt and the Effect) or 20 Hit Points on that creature, fixed on the card.
+
+## Trigger family
+
+- **Freezing Blood**: offered when an attacker's piercing or slashing melee hit hurts it; 1d4 cold and Slowed 1 for 1 round on the attacker (only an adjacent one; the Slowed only if it took cold damage — the GM's).
+- **Vitrumantic Stoneskin**: offered when a melee hit hurts it; 3d10 piercing on the attacker; its requirement (Mountain Resilience active) a note.
+- **Stir the Spores**: offered when bludgeoning, piercing or slashing damage hurts it; a DC 18 Fortitude save for every creature within 5 feet (hidden ones too, the card then the GMs'), Sickened 1 on a failure; 1d4 rounds before it's offered again.
+- **Spore Cloud**: offered when a melee hit lands on it; 2d6 persistent poison on every adjacent living creature but fungi; their Clumsy 1 while it lasts, the GM's.

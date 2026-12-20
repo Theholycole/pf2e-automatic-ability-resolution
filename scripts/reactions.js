@@ -817,7 +817,7 @@ async function onTurnStart(combat) {
     // Its own free action as its turn begins (Shrieking Frenzy, Sudden Surge; batch 26).
     const self = reactors(scene, combat).find((entry) => entry.token.id === token.id);
     const own = self?.reactions.find(({ plan }) => plan.trigger?.event === "own-turn-start");
-    if (own) await offer({ kind: "card", item: own.item, monster: token, actor: token.actor, target: null, trigger: "its turn begins", free: true });
+    if (own) await offer({ kind: "card", item: own.item, monster: token, actor: token.actor, target: null, trigger: "its turn begins", free: true, ownTurn: true });
     const living = !["undead", "construct"].some((trait) => token.actor.traits?.has?.(trait));
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
@@ -1269,10 +1269,11 @@ export async function trapStrikes({ item, plan, sourceToken }) {
 }
 
 // The whispered offer, unless one for the same monster and creature is still open.
-async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
+async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, ownTurn = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
     // (Its trigger window: an open offer from an earlier round of the running encounter doesn't hold this one back.)
     const combat = game.combat?.started ? game.combat : null;
-    const window = combat ? { combatId: combat.id, round: combat.round } : null;
+    // (Recheck 48: one offered as its own turn begins — that turn only, the combatant's own.)
+    const window = combat ? { combatId: combat.id, round: combat.round, ...(ownTurn ? { turn: combat.turn, combatantId: combat.combatant?.id ?? null } : {}) } : null;
     const open = !!openCard((flags) => {
         const state = flags[FLAG];
         if (!(state?.status === "open" && state.monster?.tokenUuid === monster.uuid && state.target?.tokenUuid === (target?.uuid ?? undefined) && state.kind === kind)) return false;
@@ -1351,7 +1352,7 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
     // (Recheck spec 4: an offer from an earlier round or another encounter is stale — closed, nothing spent; one made outside an encounter
     // stays usable until an encounter starts.)
     const combat = game.combat?.started ? game.combat : null;
-    if (state.window && (!combat || combat.id !== state.window.combatId || combat.round !== state.window.round)) return settle(message, state, "declined", "Its moment has passed.");
+    if (state.window && (!combat || combat.id !== state.window.combatId || combat.round !== state.window.round || (state.window.turn !== undefined && (combat.turn !== state.window.turn || (combat.combatant?.id ?? null) !== state.window.combatantId)))) return settle(message, state, "declined", "Its moment has passed.");
     const monster = await fromUuid(state.monster.tokenUuid);
     const actor = monster?.actor;
     if (!actor) throw new Error(`${state.monster.name} isn't there any more.`);

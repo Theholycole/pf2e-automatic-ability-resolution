@@ -3974,9 +3974,12 @@ function variableCosts(item, actor) {
     const link = own ? [...html.matchAll(/@UUID\[(Compendium\.pf2e\.bestiary-effects\.Item\.[A-Za-z0-9]{16})\]\{([^}]*)\}/g)] : [];
     const skill = own ? inlineTags(html, "Check").map(readCheck).filter(Boolean) : [];
     if (own && link.length === 1 && skill.length === 1 && !skill[0].save && Number(skill[0].dc) > 0 && /^[a-z]+$/.test(String(skill[0].statistic ?? ""))) {
+        // (Recheck 48: PF2e's Effect has its degree filled in on Apply — the rows say what each gives.)
+        const more = /^Strikes deal an additional (\d+) damage for (\d+ (?:minute|round)s?)\b/i.exec(own[3]) && /^only an additional (\d+) damage\.?$/i.exec(own[4]) ? [null, /additional (\d+)/.exec(own[3])[1], /additional (\d+)/.exec(own[4])[1], /for (\d+ (?:minute|round)s?)/i.exec(own[3])[1]] : null;
+        if (!more) return null;
         const effect = { ...none(), nativeEffects: [{ uuid: link[0][1], label: link[0][2].replace(/^Effect:\s*/i, "") }] };
         const burn = { damage: { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" }, effects: [], manualInstructions: [`It ${own[6]}.`] };
-        return { ...base(item), targeting: { target: "self", range: null, area: null }, lockTargets: true, trigger: { event: "use" }, resolution: { kind: "check", check: { roll: "skill", statistic: skill[0].statistic, against: { dc: "fixed", value: Number(skill[0].dc) } }, sharedDamage: null, outcomes: { criticalSuccess: { ...effect, manualInstructions: ["In the Effect's prompt, pick Critical Success."] }, success: { ...effect, manualInstructions: ["In the Effect's prompt, pick Success."] }, failure: none(), criticalFailure: burn } }, notes: [`Critical success: its ${own[3]}`, ...(own[1] ? [`${own[1][0].toUpperCase()}${own[1].slice(1)}.`] : [])] };
+        return { ...base(item), targeting: { target: "self", range: null, area: null }, lockTargets: true, trigger: { event: "use" }, resolution: { kind: "check", check: { roll: "skill", statistic: skill[0].statistic, against: { dc: "fixed", value: Number(skill[0].dc) } }, sharedDamage: null, outcomes: { criticalSuccess: { ...effect, manualInstructions: [`+${more[1]} damage on its Strikes for ${more[3]} (PF2e's Effect, set by this result).`] }, success: { ...effect, manualInstructions: [`+${more[2]} damage on its Strikes for ${more[3]} (PF2e's Effect, set by this result).`] }, failure: none(), criticalFailure: burn } }, notes: [`Critical success: its ${own[3]}`, ...(own[1] ? [`${own[1][0].toUpperCase()}${own[1].slice(1)}.`] : [])] };
     }
     // (Cackling Coven: "Trigger Kepgeda's turn begins Requirements … Effect … takes @D damage, then chooses one:" and a list — offered as its turn
     // begins; the damage on itself; the choices, notes.)
@@ -3990,6 +3993,62 @@ function variableCosts(item, actor) {
     const storm = !checked && item.system?.actionType?.value === "reaction" ? /^(?:Frequency (once per (?:day|hour|minute|round)) )?Trigger (.+?) Effect [^.]+\. Adjacent creatures take @D damage, and (?:the )?[\w' -]+? is Concealed until the end of (?:its|her|his|their) next turn\.$/i.exec(plain) : null;
     const trigger = storm ? readReactionTrigger(storm[2].trim()) : null;
     if (storm && trigger) return { ...base(item), targeting: { target: null, range: null, area: { type: "emanation", value: 5 }, around: true }, trigger, resolution: automatic, notes: ["Every adjacent creature, allies too.", "It's Concealed until the end of its next turn (the GM's).", ...(storm[1] ? [`${storm[1][0].toUpperCase()}${storm[1].slice(1)}.`] : [])] };
+    return null;
+}
+
+// (2026-12-20, saves audit "Trigger" family) A reaction to being hurt, answered on the one that did it or on those around it:
+// - Freezing Blood: "Trigger An adjacent creature deals piercing or slashing damage to the wyrmling Effect The wyrmling's blood splatters onto the
+//   triggering creature, dealing @Damage[1d4[cold]] damage. A creature that takes cold damage in this way is Slowed 1 for 1 round." → that damage
+//   and condition on the attacker.
+// - Vitrumantic Stoneskin: "… Requirements … Effect … dealing @Damage[3d10[piercing]] damage to the attacker." → the damage on the attacker; the
+//   requirement a note.
+// - Stir the Spores: "Frequency once per [[/gmr 1d4]] rounds Trigger … takes bludgeoning, piercing, or slashing damage Effect … onto all creatures
+//   within 5 feet, making them Sickened 1 (@Check[fortitude|dc:18] negates)." → the save on every creature within 5 feet, the condition on a
+//   failure; its recharge.
+// - Spore Cloud: "Trigger … is hit by a melee attack Effect … any living nonfungus creature that is adjacent to them. The spores deal
+//   @Damage[2d6[persistent,poison]] damage, and as long as the damage persists, the creature is Clumsy 1 …" → on every adjacent living creature;
+//   the Clumsy while it persists, a note.
+function triggerRetort(item, actor) {
+    if (item.system?.actionType?.value !== "reaction") return null;
+    const raw = String(item.system?.description?.value ?? "");
+    const plain = htmlToPlainText(raw.replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "@D").replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "@C").replace(/\[\[\/(?:r|gmr|br) (\d+d\d+)[^\]]*\]\](?:\{[^}]*\})?/g, "$1")).replace(/\s+/g, " ").trim();
+    const parts = /^(?:Frequency once per (\d+d\d+) rounds )?Trigger (.+?) (?:Requirements (.+?) )?Effect (.+)$/i.exec(plain);
+    const trigger = parts ? readReactionTrigger(parts[2].trim()) : null;
+    if (!trigger || !["damaged", "hit-by"].includes(trigger.event)) return null;
+    const damages = inlineTags(raw, "Damage");
+    const checks = inlineTags(raw, "Check").map(readCheck).filter(Boolean);
+    const effect = parts[4];
+    const notes = [...(parts[3] ? [`Requirement: ${parts[3].trim()}.`] : [])];
+    const withRecharge = (plan) => (parts[1] ? { ...plan, trigger: { ...plan.trigger, recharge: { formula: parts[1] } } } : plan);
+    const auto = (row) => ({ kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: row, failure: none(), criticalFailure: none() } });
+    const hurt = damages.length === 1 ? { mode: "formulas", formulas: [{ formula: readDamage(damages[0]) }], rollScope: "outcome" } : null;
+    // On the one that hurt it.
+    const splash = hurt && !checks.length ? /^(?:[^.]*?) onto the triggering creature, dealing @D damage\.(?: A creature that takes (\w+) damage in this way is (.+?) for (\d+ rounds?)\.)?$/i.exec(effect) ?? /^(?:[^.]*\. )*[^.]*?, dealing @D damage to the attacker\.$/i.exec(effect) : null;
+    if (splash) {
+        const named = splash[2] ? /^(Slowed|Clumsy|Enfeebled|Sickened|Stupefied|Drained|Frightened|Dazzled|Off-Guard|Fatigued)(?: (\d))?$/i.exec(splash[2].trim()) : null;
+        const conditions = named ? [{ kind: "condition", slug: named[1].toLowerCase(), value: named[2] ? Number(named[2]) : null, duration: readDuration(`for ${splash[3]}`) }] : [];
+        if (splash[2] && conditions.length !== 1) return null;
+        if (/^An adjacent creature\b/i.test(parts[2].trim())) notes.push("Only an adjacent attacker.");
+        if (splash[1]) notes.push(`${conditions[0].slug[0].toUpperCase()}${conditions[0].slug.slice(1)} only if it took ${splash[1]} damage (the GM removes it otherwise).`);
+        return { ...base(item), targeting: { target: "the attacker", range: null, area: null }, trigger, resolution: auto({ damage: hurt, effects: conditions }), ...(notes.length ? { notes } : {}) };
+    }
+    // On every creature around it, with a save.
+    const spores = !damages.length && checks.length === 1 && checks[0].save && checks[0].dc ? /^[^.]*? onto all creatures within (\d+) feet, making them (.+?) \(@C negates\)\.$/i.exec(effect) : null;
+    if (spores) {
+        const conditions = readConditions(raw).map(({ recipient, ...entry }) => entry);
+        if (conditions.length !== 1) return null;
+        const row = { damage: none().damage, effects: conditions };
+        return withRecharge({ ...base(item), targeting: { target: null, range: null, area: { type: "emanation", value: Number(spores[1]) }, around: true }, trigger, resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: Number(checks[0].dc) } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: row, criticalFailure: row } }, notes: ["Every creature within it, allies too.", ...notes] });
+    }
+    // On every adjacent living creature, no save.
+    const cloud = hurt && !checks.length ? /^[^.]*? any living nonfungus creature that is adjacent to (?:them|it)\. The spores deal @D damage, and as long as the damage persists, the creature is (\w+ \d)\b[^.]*\.$/i.exec(effect) : null;
+    if (cloud && /persistent/i.test(damages[0])) {
+        const [type] = /\[persistent,(\w+)\]/i.exec(damages[0])?.slice(1) ?? [];
+        const dice = /^(\d+d\d+)/.exec(readDamage(damages[0]).replace(/^\(/, ""))?.[1];
+        if (!type || !dice) return null;
+        const row = { damage: none().damage, effects: [{ kind: "condition", slug: "persistent-damage", damage: { formula: dice, type } }] };
+        return { ...base(item), targeting: { target: null, range: null, area: { type: "emanation", value: 5 }, around: true, living: true, notTraits: ["fungus"] }, trigger, resolution: auto(row), notes: ["Every adjacent living creature but fungi, allies too.", `${cloud[1]} while the persistent damage lasts (the GM's).`, ...notes] };
+    }
     return null;
 }
 
@@ -10892,6 +10951,9 @@ function compileMonsterAbilityAt(source, options = {}) {
     const summoned = source.type === "action" ? readSummon(modernItem(source), options) : null;
     if (summoned) return summoned;
     source = fillMissingDCs(source, options.actor ?? source.actor ?? source.parent);
+    // (Trigger family: a reaction to being hurt, answered — read before the readings that leave it a reminder.)
+    const retort = source.type === "action" ? triggerRetort(modernItem(source), options.actor ?? null) : null;
+    if (retort) return retort;
     const html = String(modernItem(source).system?.description?.value ?? "");
     // (Batch 75: "If the creature was already Slowed …, a failed save causes it to be Petrified permanently" — read on its own, set aside
     // for the other readings, and put back on the failures' condition after them.)
@@ -11338,7 +11400,8 @@ export function readReactionTrigger(text) {
     const provoked = provokeTrigger(String(text ?? "").trim().replace(/[.;]\s*$/, ""));
     if (provoked) return provoked;
     // (Batch 225, Shell Shock: "A lightning turtle is hit by …" — the monster, by its kind.)
-    const trigger = String(text ?? "").trim().replace(/[.;]\s*$/, "").replace(/, or\b.*$/i, "")
+    // (Trigger family: "takes bludgeoning, piercing, or slashing damage" — a list of damage types, not a second trigger.)
+    const trigger = String(text ?? "").trim().replace(/[.;]\s*$/, "").replace(/,? or (?=[a-z]+ damage\b)/g, " or ").replace(/, or\b.*$/i, "")
         .replace(/^An? ([a-z][\w' -]+?) (?=is (?:hit|critically hit) by\b)/, (all, kind) => (/\b(?:creature|enemy|foe|ally|allies|target|object)\b/.test(kind) ? all : `The ${kind} `));
     const types = (words) => {
         const found = [...String(words ?? "").matchAll(DAMAGE_WORDS)].map((match) => match[1].toLowerCase());
