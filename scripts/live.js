@@ -9,7 +9,7 @@
 //   and applies the changes: damage through PF2e (its resistances and
 //   weaknesses), conditions, swallowing, and afflictions handed to Pseudo Afflictions.
 
-import { allRolled, cardCheck, levelDCOf, cardHTML, damageExtras, endWords, immunityKey, changeLines, createCard, createCastCard, createEffectCard, createModeCard, itemRecord, modifierTarget, parseIdentifier, recordRoll, rollIdentifier, selectorLabel, standInSource, statisticLabel } from "../src/live/card.js";
+import { degreeFrom, allRolled, cardCheck, levelDCOf, cardHTML, damageExtras, endWords, immunityKey, changeLines, createCard, createCastCard, createEffectCard, createModeCard, itemRecord, modifierTarget, parseIdentifier, recordRoll, rollIdentifier, selectorLabel, standInSource, statisticLabel } from "../src/live/card.js";
 import { escapeWords } from "../src/live/escape.js";
 import { recurringNote, recurringSpec, recurringWords } from "../src/live/recurring.js";
 import { immunityApplies, immunityEffect, isImmune } from "../src/live/auras.js";
@@ -272,11 +272,13 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     const immune = key ? tokens.filter((token) => token?.actor && isImmune(immunityFlags(token.actor), { slug: key, source: immunity.against === "all" ? null : sourceActor.uuid })) : [];
     if (immune.length) {
         tokens = tokens.filter((token) => !immune.includes(token));
-        const said = `${immune.map((token) => token.name).join(", ")} ${immune.length === 1 ? "is" : "are"} immune: ${item.name}.`;
+        // (Recheck 112: a hidden one's name to the GMs only — the core's notice — never on the card.)
+        const shown = immune.filter((token) => !hiddenTokenOf(token));
+        const said = shown.length ? `${shown.map((token) => token.name).join(", ")} ${shown.length === 1 ? "is" : "are"} immune: ${item.name}.` : null;
         // (2026-11-11: the GM told for each, the core's immunity notice.)
         for (const token of immune) noticeImmunity({ actor: token.actor, token, blocked: item.name, why: TEMPORARY });
         if (!tokens.length) return null;
-        warning = [warning, said].filter(Boolean).join(" ");
+        warning = [warning, said].filter(Boolean).join(" ") || null;
     }
     // (2026-10-27: an immunity to one part of it — trigger.partImmunity, src/live/part-immunity.js —: said on the card; Apply leaves that part out.)
     const parts = partImmunities(plan, item?.name);
@@ -385,7 +387,7 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
 // active GM's client after each change to the card.)
 function mirrorHTML(flag, rows, phase) {
     const label = statisticLabel(flag.check.statistic);
-    return `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} save, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${phase === "resolved" ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}${flag.check.purpose ? ` ${htmlEscape(flag.check.purpose)}` : ""}</button>`}</p>`).join("")}</section>`;
+    return `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} ${flag.check.statistic === "flat" ? "check" : "save"}, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${phase === "resolved" ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}${flag.check.purpose ? ` ${htmlEscape(flag.check.purpose)}` : ""}</button>`}</p>`).join("")}</section>`;
 }
 async function refreshMirror(card) {
     const state = stateOf(card);
@@ -1721,7 +1723,8 @@ function recipientRefusal(plan, name, source, tokens) {
     const list = [...new Map([...(tokens ?? [])].filter(Boolean).map((token) => [(token.document ?? token).uuid ?? token.id, token])).values()];
     // (Recheck 58: a count with no distance — Raptor Jaw Disarm's one creature — checks no range.)
     const what = `${rule.living ? "a living creature" : "a creature"}${rule.within != null ? ` within ${rule.within} feet` : ""}`;
-    if (list.length !== rule.count) return `${name}: target exactly ${rule.count === 1 ? "one" : rule.count} — ${what}.`;
+    // (Recheck 112, Call to Halt: "each creature it chooses within 30 feet" — any number, at least one, each in range.)
+    if (rule.count == null ? !list.length : list.length !== rule.count) return rule.count == null ? `${name}: target at least one — each ${what.replace(/^an? /, "")}.` : `${name}: target exactly ${rule.count === 1 ? "one" : rule.count} — ${what}.`;
     const from = source?.document ?? source;
     const grid = from?.parent ? gridOf(from.parent) : null;
     for (const token of list) {
@@ -2324,6 +2327,8 @@ export function areaRecipients(plan, sourceToken) {
         // (Trigger family, Spore Cloud: "any living nonfungus creature" — its mode of being living (by traits where PF2e doesn't say), not of a named trait.)
         && (!plan.targeting.living || (other.actor.modeOfBeing ? other.actor.modeOfBeing === "living" : !(other.actor.system?.traits?.value ?? []).some((trait) => ["undead", "construct"].includes(trait))))
         && !(plan.targeting.notTraits ?? []).some((trait) => (other.actor.system?.traits?.value ?? []).includes(trait))
+        // (Recheck 112, Snuff: only those taking that persistent damage.)
+        && (!plan.targeting.taking || (other.actor.itemTypes?.condition ?? []).some((condition) => condition.slug === "persistent-damage" && condition.system?.persistent?.damageType === plan.targeting.taking))
         && distanceFeet(box(source, grid.size), box(other, grid.size), grid) <= feet).map((other) => other.object ?? other);
 }
 
@@ -2530,7 +2535,7 @@ async function untrainedLore(actor, state, identifier, item, dc, secret) {
 }
 
 // A roll tagged with a card's identifier: its result, onto the card (active GM only).
-async function recordResult(message) {
+export async function recordResult(message) {
     const context = message.flags?.pf2e?.context;
     const id = parseIdentifier(context?.identifier ?? message.rolls?.[0]?.options?.identifier);
     if (!id) return;
@@ -2544,7 +2549,26 @@ async function recordResult(message) {
         // (2026-12-20, Astra's full Ability review spec 3: a row keeps its first roll; a later roll for it counts only as PF2e's reroll of it
         // (a Hero Point, a fortune) — a second copy or a stray roll is told to the GM, not taken.)
         const row = state.targets.find((target) => target.id === id.targetId);
-        // (Follow-up audit A4: a once check's other rows filled by its first roll — a later roll for one of them is a second check.)
+        // (Recheck 112: one check for them all — once it's rolled, only PF2e's reroll of that same roll is taken (every row now, the card's
+        // current creatures); any other roll for it, a row gone since included, is a second check, told to the GM.)
+        if (state.check?.once) {
+            const shared = state.onceRoll;
+            const ours = shared && shared.identifier === (context?.identifier ?? null);
+            const fresh = !shared && row;
+            if (!(fresh || (ours && context.isReroll))) {
+                const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+                try { await ChatMessage.create({ whisper: gms, content: `<p>${htmlEscape(state.ability?.name ?? "This card")} is one check for every creature${shared ? ", already rolled" : ""}; this roll (${htmlEscape(roll?.total ?? "?")}) wasn't taken${shared ? ". Reroll that roll with PF2e's reroll to change it" : " — its creature isn't on the card any more"}.</p>` }); } catch {}
+                return;
+            }
+            const next = recordRoll(state, row?.id ?? state.targets.find((target) => target.degree)?.id, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree: context.outcome });
+            if (next === state) return;
+            next.onceRoll = { ...next.onceRoll, identifier: shared?.identifier ?? context.identifier };
+            // (A reroll recomputes every current row from its own DC, the row it was pressed on included.)
+            if (shared) next.targets = next.targets.map((target) => (Number.isFinite(target.dc) && Number.isFinite(next.onceRoll.total) ? { ...target, total: next.onceRoll.total, natural: next.onceRoll.natural, degree: degreeFrom(next.onceRoll.total, next.onceRoll.natural, target.dc) } : target));
+            await card.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+            if (next.mirrorId) await refreshMirror(card);
+            return;
+        }
         if (row?.degree && !context.isReroll) {
             const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
             try { await ChatMessage.create({ whisper: gms, content: `<p>${htmlEscape(row.name)} already rolled for ${htmlEscape(state.ability?.name ?? "this card")} (${htmlEscape(row.degree)}); this second roll wasn't taken. Reroll with PF2e's reroll to replace it.</p>` }); } catch { /* the note is best-effort */ }
@@ -2593,7 +2617,8 @@ function wireCard(message, html) {
                     ui.notifications?.warn?.(`${state.ability.name}: no roll was made for ${target?.name ?? "that creature"}; roll again.`);
                 }
             } catch (error) {
-                ui.notifications.error(`${state.ability.name}: ${error.message}`);
+                // (Its name once — a refusal that already starts with it isn't prefixed again.)
+                ui.notifications.error(String(error.message).startsWith(`${state.ability.name}:`) ? error.message : `${state.ability.name}: ${error.message}`);
                 console.error(`${MODULE_ID} |`, error);
                 button.disabled = false;
             }
@@ -2626,6 +2651,7 @@ async function press(message, action, targetId, data = {}) {
     if (action === "roll-all") {
         // (Follow-up audit A4: one check for them all — one roll.)
         const open = state.targets.filter((entry) => !entry.degree);
+        if (state.check?.once && state.onceRoll) return null;
         for (const target of state.check?.once ? open.slice(0, 1) : open) await rollTarget(message, target);
         return null;
     }
@@ -2666,6 +2692,15 @@ async function press(message, action, targetId, data = {}) {
         }
         if (state.plan?.exceptTrait) tokens = tokens.filter((token) => !(token?.actor?.system?.traits?.value ?? []).includes(state.plan.exceptTrait));
         if (state.plan?.immuneSense) tokens = tokens.filter((token) => !sensesOf(token?.actor).includes(state.plan.immuneSense));
+        // (Recheck 112: a creature already immune stays off on a retarget too — the GM told.)
+        const immunity = state.plan?.trigger?.immunity;
+        const immunityKeyNow = immunity && !immunity.afterHeal ? immunity.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name) : null;
+        if (immunityKeyNow) {
+            const immuneNow = tokens.filter((token) => token?.actor && isImmune(immunityFlags(token.actor), { slug: immunityKeyNow, source: immunity.against === "all" ? null : state.source.actorUuid }));
+            for (const token of immuneNow) noticeImmunity({ actor: token.actor, token, blocked: state.ability.name, why: TEMPORARY });
+            tokens = tokens.filter((token) => !immuneNow.includes(token));
+            if (!tokens.length && !(ownArea(state.plan) && refreshed)) throw new Error("every creature you targeted is immune to it now.");
+        }
         // (Recheck 90: a measured area that's empty now is saved empty — no rows, no stale rolls or owners' controls; Refresh area brings them back.)
         if (!tokens.length && !(ownArea(state.plan) && refreshed)) throw new Error(refreshed ? "nobody is in its area now." : Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
         if (state.plan?.targeting?.adjacent) {
@@ -2684,7 +2719,10 @@ async function press(message, action, targetId, data = {}) {
         const targets = fresh.targets.map((target) => {
             const before = kept.get(target.tokenUuid ?? target.actorUuid);
             const row = { ...target, id: `${target.id}g${generation}` };
-            return before?.degree ? { ...row, total: before.total, natural: before.natural, degree: before.degree } : row;
+            if (before?.degree) return { ...row, total: before.total, natural: before.natural, degree: before.degree };
+            // (Recheck 112: one check for them all, already rolled — a creature added is compared with that same roll, never rolled again.)
+            if (state.onceRoll && Number.isFinite(row.dc)) return { ...row, total: state.onceRoll.total, natural: state.onceRoll.natural, degree: degreeFrom(state.onceRoll.total, state.onceRoll.natural, row.dc), shared: state.onceRoll.from };
+            return row;
         });
         const next = { ...state, generation, targets };
         delete next.mirrorId;
@@ -2915,7 +2953,16 @@ async function applyCardNow(message) {
         const held = parts.filter((part) => actor && partImmuneTo(immunityFlags(actor), part, state.source.actorUuid)).map((part) => part.condition);
         if (held.length) immune.set(target.id, new Set(held));
     }
-    const { kept, dropped } = dropImmuneParts(resolved.changes, immune);
+    const { kept: keptParts, dropped } = dropImmuneParts(resolved.changes, immune);
+    // (Recheck 112: a card older than an immunity — the creature made immune since it was posted or retargeted — gets nothing from it.)
+    const whole = state.plan?.trigger?.immunity;
+    const wholeKey = whole && !whole.afterHeal ? whole.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name) : null;
+    const immuneRows = new Set();
+    for (const target of wholeKey ? state.targets : []) {
+        const { actor } = await targetOf(state, target.id).catch(() => ({}));
+        if (actor && isImmune(immunityFlags(actor), { slug: wholeKey, source: whole.against === "all" ? null : state.source.actorUuid })) immuneRows.add(target.id);
+    }
+    const kept = keptParts.filter((change) => !immuneRows.has(change.target));
     const result = { ...resolved, changes: kept };
     // (A heal's roll, "Ease the Burden": not "Damage rolled"; 2026-10-30 feat module Foundry test. Only when nothing else rolls damage.)
     const resolutionText = JSON.stringify(state.plan?.resolution ?? {});
@@ -2924,6 +2971,7 @@ async function applyCardNow(message) {
     const tempOnly = !healsOnly && resolutionText.includes('"kind":"temp-hp"') && !/"mode":"(?:shared|formulas)"/.test(resolutionText);
     const label = healsOnly ? "Healing rolled" : tempOnly ? "Temporary Hit Points rolled" : "Damage rolled";
     const lines = rolled.map((line) => `${label}: ${healsOnly || tempOnly ? line.replace(/ untyped(?= =)/, "") : line}`);
+    for (const target of state.targets.filter((entry) => immuneRows.has(entry.id))) lines.push(`${target.name} is already immune to ${state.ability.name}: nothing applied to it.`);
     // (2026-10-27: "Drained 1d4" — rolled for each creature now, so the card's lines carry the value.)
     for (const [index, change] of result.changes.entries()) {
         if (!rollsValue(change)) continue;
@@ -3376,10 +3424,16 @@ export async function applyChange(change, state) {
             }
             const slugs = change.what?.conditions ?? [];
             // (Follow-up audit A4, Snuff: "persistent-damage-fire" — that type's persistent damage, no other.)
-            const gone = actor.itemTypes.condition.filter((condition) => slugs.includes(condition.slug) || (condition.slug === "persistent-damage" && slugs.includes(`persistent-damage-${condition.system?.persistent?.damageType}`)));
-            if (gone.length) await actor.deleteEmbeddedDocuments("Item", gone.map((condition) => condition.id));
+            const matching = () => actor.itemTypes.condition.filter((condition) => slugs.includes(condition.slug) || (condition.slug === "persistent-damage" && slugs.includes(`persistent-damage-${condition.system?.persistent?.damageType}`)));
+            const found = matching();
+            if (found.length) await actor.deleteEmbeddedDocuments("Item", found.map((condition) => condition.id));
+            // (Recheck 112: read back — one a module or the GM's permissions kept is said, not counted as gone.)
+            const left = new Set(matching().map((condition) => condition.id));
+            const gone = found.filter((condition) => !left.has(condition.id));
+            const kept = found.filter((condition) => left.has(condition.id));
             const words = (condition) => (condition.slug === "persistent-damage" ? `taking persistent ${condition.system?.persistent?.damageType ?? ""} damage`.replace(/ {2,}/g, " ") : condition.slug);
-            return gone.length ? `${target.name} is no longer ${[...new Set(gone.map(words))].join(" or ")}` : null;
+            const said = [gone.length ? `${target.name} is no longer ${[...new Set(gone.map(words))].join(" or ")}` : null, kept.length ? `${target.name} is still ${[...new Set(kept.map(words))].join(" or ")} — its removal was blocked` : null].filter(Boolean);
+            return said.length ? said.join("; ") : null;
         }
         // Healing on the creature (batch 31: Drink Blood's "regains 10 Hit Points, gaining any excess as temporary Hit Points").
         case "heal": {

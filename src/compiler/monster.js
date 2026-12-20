@@ -11086,7 +11086,7 @@ function skillAgainstAll(item, actor) {
     const plan = compileSkillAction(withDescription(item, html.replace(match[0], `@Check[${match[1]}|against:${match[3].toLowerCase()}]${match[2] ?? ""} against every creature sharing its space.`)), { actor });
     if (!plan?.resolution) return null;
     // (Step 4: one roll — its total compared with each creature's DC, check.once.)
-    return { ...plan, resolution: onceCheck(plan.resolution), targeting: { target: "every creature sharing its space", range: "touch", area: null }, notes: [...(plan.notes ?? []), "One check, compared with every creature sharing its space.", ...(match[4] ? ["It counts as two attacks for its multiple attack penalty."] : [])] };
+    return { ...plan, resolution: onceCheck(plan.resolution), targeting: { target: "every creature sharing its space", range: null, area: null, inSpace: true }, notes: [...(plan.notes ?? []), "One check, compared with every creature sharing its space.", ...(match[4] ? ["It counts as two attacks for its multiple attack penalty."] : [])] };
 }
 const onceCheck = (resolution) => ({ ...resolution, check: { ...resolution.check, once: true } });
 // Call to Halt (follow-up audit A4): "Andera makes an @Check[intimidation] check and compares it to the Will DC of each creature she chooses within
@@ -11098,7 +11098,7 @@ function chosenAgainstEach(item, actor) {
     if (!match) return null;
     const plan = compileSkillAction(withDescription(item, html.replace(match[0], `@Check[${match[1]}|against:${match[3].toLowerCase()}]${match[2] ?? ""} against each creature it chooses within ${match[4]} feet.`)), { actor });
     if (!plan?.resolution || plan.resolution.check?.against?.dc !== "target") return null;
-    return { ...plan, resolution: onceCheck(plan.resolution), targeting: { target: "each creature it chooses", range: `${match[4]} feet`, area: null }, notes: [...(plan.notes ?? []), `One check, compared with each target's ${match[3]} DC.`] };
+    return { ...plan, resolution: onceCheck(plan.resolution), targeting: { target: "each creature it chooses", range: `${match[4]} feet`, area: null }, recipient: { count: null, within: Number(match[4]) }, notes: [...(plan.notes ?? []), `One check, compared with each target's ${match[3]} DC.`] };
 }
 // Distracting Drone (follow-up audit A4): "@Check[type:performance|against:will|options:…] check compared to the Will DC of an observer within 30
 // feet. On a success, …" → that skill against the target's DC, read as its plain form; a requirement it has, a note. null otherwise.
@@ -11115,7 +11115,7 @@ function typedAgainstOne(item, actor) {
     const special = requirement && /\bplaying (?:an? |their |its |his |her )?instrument\b/i.test(requirement) ? (skill?.special ?? []).find((entry) => /\bplaying an instrument\b/i.test(String(entry?.label ?? "")) && !entry.predicate?.length) : null;
     const extra = special && Number.isFinite(Number(special.base)) && Number.isFinite(Number(skill?.base)) ? Number(special.base) - Number(skill.base) : 0;
     if (extra > 0) plan.resolution = { ...plan.resolution, check: { ...plan.resolution.check, bonus: { value: extra, type: "untyped" } } };
-    return { ...plan, targeting: { ...plan.targeting, target: "1 creature", range: `${match[5]} feet` }, ...(requirement ? { notes: [...(plan.notes ?? []), `Only if ${requirement.replace(/^The /, "the ").replace(/\.$/, "")}.`] } : {}) };
+    return { ...plan, targeting: { ...plan.targeting, target: "1 creature", range: `${match[5]} feet` }, recipient: { count: 1, within: Number(match[5]) }, ...(requirement ? { notes: [...(plan.notes ?? []), `Only if ${requirement.replace(/^The /, "the ").replace(/\.$/, "")}.`] } : {}) };
 }
 
 // Scattershot (2026-10-11, batch 56): "The dragon exhales a cloud of small balls of pure energy that deal @Damage[(11d4+11)[force]] damage in
@@ -11175,7 +11175,8 @@ function snuffFlames(item) {
     const notes = [match[2], match[5]].join(" ").split(/(?<=\.)\s+/).map((line) => line.trim()).filter(Boolean);
     return {
         ...base(item),
-        targeting: { target: null, range: null, area: { type: "emanation", value: Number(match[1]) }, taking: type },
+        // (Recheck 112: its own area, measured and refreshed from its token, hidden creatures in it too — only those taking that persistent damage.)
+        targeting: { target: null, range: null, area: { type: "emanation", value: Number(match[1]) }, around: true, taking: type },
         trigger: { event: "use" },
         resolution: { kind: "check", check: { roll: "flat", statistic: "flat", against: { dc: "fixed", value: Number(match[4]) } }, sharedDamage: null, outcomes: { criticalSuccess: end, success: end, failure: none(), criticalFailure: none() }, reminders: [`Only creatures taking persistent ${type} damage; other persistent damage stays.`] },
         ...(notes.length ? { notes } : {})

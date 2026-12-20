@@ -225,7 +225,7 @@ export function recordRoll(state, targetId, { total, natural, degree }) {
     // (Follow-up audit A4) One check for every target (check.once): its total against each other row's DC too — rows still open, or every row
     // when it's PF2e's reroll of that one check.
     if (!state.check?.once || !Number.isFinite(total)) return next;
-    return { ...next, targets: next.targets.map((target) => (target.id === targetId || !Number.isFinite(target.dc) ? target : { ...target, total, natural, degree: degreeFrom(total, natural, target.dc), shared: targetId })) };
+    return { ...next, onceRoll: { from: targetId, total, natural }, targets: next.targets.map((target) => (target.id === targetId || !Number.isFinite(target.dc) ? target : { ...target, total, natural, degree: degreeFrom(total, natural, target.dc), shared: targetId })) };
 }
 // PF2e's degree: 10 over the DC or more a critical success, 10 under or more a critical failure; a natural 20 one better, a natural 1 one worse.
 const DEGREE_ORDER = ["criticalFailure", "failure", "success", "criticalSuccess"];

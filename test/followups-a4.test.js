@@ -41,7 +41,7 @@ test("the three compile from their pack text", () => {
     assert.deepEqual(drone.resolution.outcomes.failure.effects, []);
     assert.deepEqual(drone.notes, ["Only if the street musician is playing their instrument."]);
     const snuff = plan("Snuff");
-    assert.deepEqual([snuff.resolution.check, snuff.targeting], [{ roll: "flat", statistic: "flat", against: { dc: "fixed", value: 10 } }, { target: null, range: null, area: { type: "emanation", value: 30 }, taking: "fire" }]);
+    assert.deepEqual([snuff.resolution.check, snuff.targeting], [{ roll: "flat", statistic: "flat", against: { dc: "fixed", value: 10 } }, { target: null, range: null, area: { type: "emanation", value: 30 }, around: true, taking: "fire" }]);
     for (const degree of ["criticalSuccess", "success"]) assert.deepEqual(snuff.resolution.outcomes[degree].effects, [{ kind: "end-condition", slugs: ["persistent-damage-fire"] }]);
     assert.deepEqual(snuff.resolution.outcomes.failure.effects, []);
     assert.deepEqual(snuff.notes, ["All non-magical fire is automatically extinguished.", "If Snuff overlaps with an ongoing fire effect, Snuff attempts to counteract the fire effect."]);
@@ -66,7 +66,7 @@ test("cards: Snuff a flat check each target rolls; Call to Halt one roll for eve
 test("Snuff's success ends persistent fire only — persistent bleed stays", async () => {
     const deleted = [];
     const condition = (id, slug, damageType) => ({ id, slug, system: damageType ? { persistent: { damageType } } : {} });
-    const actor = { uuid: "Actor.burning", name: "Burning", itemTypes: { condition: [condition("f", "persistent-damage", "fire"), condition("b", "persistent-damage", "bleed"), condition("o", "off-guard")] }, deleteEmbeddedDocuments: async (type, ids) => deleted.push(...ids) };
+    const actor = { uuid: "Actor.burning", name: "Burning", itemTypes: { condition: [condition("f", "persistent-damage", "fire"), condition("b", "persistent-damage", "bleed"), condition("o", "off-guard")] }, deleteEmbeddedDocuments: async (type, ids) => { deleted.push(...ids); actor.itemTypes.condition = actor.itemTypes.condition.filter((c) => !ids.includes(c.id)); } };
     items.set(actor.uuid, actor);
     const line = await live.applyChange({ op: "end", target: "t", what: { conditions: ["persistent-damage-fire"] } }, { source: { name: "Venexus" }, targets: [{ id: "t", actorUuid: actor.uuid, name: "Burning" }] });
     assert.deepEqual(deleted, ["f"]);
