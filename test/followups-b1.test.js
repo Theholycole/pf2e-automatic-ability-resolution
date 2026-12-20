@@ -166,3 +166,92 @@ test("Dimensional Flurry: a Will save for each creature struck, when the flurry 
     assert.deepEqual(summary(), [["DA", 46], ["DB", 46]]);
     assert.deepEqual(cards()[0].plan.resolution.outcomes.failure.manualInstructions, ["{target} is teleported to a location of {source}'s choice within 60 feet of it."]);
 });
+
+// (Recheck 117) Each creature's own question and evidence: B's damage while A's question is open keeps both; the use's time checked after a
+// lookup and at End; a card that can't be made doesn't stop the others and is told to the GM; whole weapon names; an earlier use's question
+// asked at a new series' first attack; Tentacle Stab's limits in Flooding Thrust's note.
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const askLater = () => { let answer; globalThis.foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); return new Promise((resolve) => (answer = resolve)); }; return (value) => answer(value); };
+const askAuto = () => { globalThis.foundry.applications.api.DialogV2.confirm = async ({ content }) => { asked.push(content); return asked.answer ?? false; }; };
+let round = 0;
+const flurry = (name) => { const c = creature(name); round++; c.t.actor.uuid = `Actor.${name.replace(/\W+/g, "")}-${round}`; return c; };
+
+test("Frozen Flurry: B's damage (or its resistance) while A's question is open — Yes still gives A its save", async () => {
+    for (const [mode, expected] of [["damaged", ["B", "A"]], ["resisted", ["A"]]]) {
+        fresh();
+        const answer = askLater();
+        const c = flurry("Frozen Flurry");
+        const [a, b] = foes(`A-${mode}`, `B-${mode}`);
+        const claw = c.weapon("Claw");
+        await live.playAbility(c.item, c.plan, c.t, []);
+        await attack(c.t, a, claw, "success");
+        const second = attack(c.t, b, claw, "success");
+        await tick();
+        await taken(b, claw, mode === "resisted" ? 0 : 4);
+        answer(true);
+        await second;
+        assert.deepEqual(cards().map((card) => card.targets[0].name), expected.map((name) => `${name}-${mode}`), mode);
+    }
+    askAuto();
+});
+
+test("past its time: no save after a lookup that outlasts it, none at a late End — the GM told", async () => {
+    fresh();
+    const now = Date.now;
+    const c = flurry("Dimensional Flurry");
+    const [a] = foes("Late");
+    await live.playAbility(c.item, c.plan, c.t, []);
+    await attack(c.t, a, c.weapon("Tentacle"), "success");
+    Date.now = () => now() + 601000;
+    try { await live.endSeries(c.t.actor.uuid); } finally { Date.now = now; }
+    assert.deepEqual(cards(), []);
+    assert.ok(posted.some((data) => /its turn or its time had passed/.test(data.content ?? "")));
+});
+
+test("Dimensional Flurry: one card that can't be made — the next still posts, the GM told which save to roll", async () => {
+    fresh();
+    const c = flurry("Dimensional Flurry");
+    const [a, b] = foes("NullA", "OkB");
+    await live.playAbility(c.item, c.plan, c.t, []);
+    await attack(c.t, a, c.weapon("Tentacle"), "success");
+    await attack(c.t, b, c.weapon("Tentacle"), "success");
+    const create = ChatMessage.create;
+    let first = true;
+    ChatMessage.create = async (data) => { if (data.flags?.[ID]?.card && first) { first = false; throw new Error("veto"); } return create(data); };
+    try { await live.endSeries(c.t.actor.uuid); } finally { ChatMessage.create = create; }
+    assert.deepEqual(cards().map((card) => card.targets[0].name), ["OkB"]);
+    assert.ok(posted.some((data) => /its card for NullA couldn't be posted — roll a DC 46 Will save by hand/.test(data.content ?? "")));
+});
+
+test("Frozen Flurry: only its claw and icicle by name — Claw Hammer, Bear Claw or C aren't them", async () => {
+    for (const name of ["Claw Hammer", "Bear Claw", "C"]) {
+        fresh();
+        const c = flurry("Frozen Flurry");
+        const [a] = foes(`N-${name}`);
+        await live.playAbility(c.item, c.plan, c.t, []);
+        const w = c.weapon(name);
+        await attack(c.t, a, w, "success");
+        await taken(a, w);
+        await attack(c.t, a, c.weapon("Claw"), "failure");
+        assert.deepEqual(cards(), [], name);
+    }
+});
+
+test("an earlier flurry's open question asked at a new flurry's first Strike, as at any other attack", async () => {
+    fresh();
+    asked.answer = true;
+    const c = flurry("Frozen Flurry");
+    const [a, b] = foes("PrevA", "PrevB");
+    const claw = c.weapon("Claw");
+    await live.playAbility(c.item, c.plan, c.t, []);
+    await attack(c.t, a, claw, "failure");
+    await attack(c.t, b, claw, "success");
+    await live.playAbility(c.item, c.plan, c.t, []);
+    await attack(c.t, a, claw, "failure");
+    assert.equal(asked.length, 1);
+    assert.deepEqual(cards().map((card) => card.targets[0].name), ["PrevB"]);
+});
+
+test("Flooding Thrust's note: Tentacle Stab once per round, no Grab", () => {
+    assert.match(creature("Flooding Thrust").plan.notes[1], /^Its Tentacle Stab \(once per round\): two tentacle Strikes at the one creature, dealing piercing damage instead of bludgeoning, and it can't Grab with them;/);
+});

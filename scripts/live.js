@@ -1552,6 +1552,9 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
     for (const each of tries) each.open = false;
     const watching = seriesWatch.get(actor.uuid);
     if (watching?.pending === pending) await seriesDamaged(watching);
+    // (Recheck 117: an earlier use's damage windows close at this series' first attack too, as at any other attack — its question asked, its
+    // watch kept until it's resolved.)
+    else if (watching) { for (const each of watching.pending.tries ?? []) each.open = false; await seriesDamaged(watching); }
     const victim = uuidOf(targetToken ?? target);
     const victimActor = target?.actor?.uuid ?? null;
     if (series.target === "same" && tries.length && (victim !== tries[0].victim || victimActor !== tries[0].actor)) { ui.notifications?.warn?.(`${name}: its Strikes are all against ${tries[0].name} — this Strike at ${target?.name ?? "no target"} isn't one of them.`); return; }
@@ -1582,18 +1585,13 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
     if (series.bothHit && last && tries.every((each) => each.hit) && tries.every((each) => each.victim === victim && each.actor === victimActor) && (await sameCreature(entry))) await postCard(rider(series.bothHit));
     // (Follow-up audit B1: a save for each creature struck, when the series is done — its last Strike, End, or another attack.)
     if (series.perVictim) {
-        if (series.perVictim.gate === "damaged") {
-            const watch = seriesWatch.get(actor.uuid)?.pending === pending ? seriesWatch.get(actor.uuid) : { pending, actor, sourceToken, turn: pending.turn ?? null, at: Date.now() };
-            seriesWatch.set(actor.uuid, watch);
-        }
+        if (series.perVictim.gate === "damaged") watchFor(pending, actor, sourceToken);
         if (last) await finishSeries(pending, actor, sourceToken);
         return;
     }
     if (series.bothDamaged) {
         if (!tries.every((each) => each.hit)) { seriesWatch.delete(actor.uuid); return; }
-        const watch = seriesWatch.get(actor.uuid)?.pending === pending ? seriesWatch.get(actor.uuid) : { pending, actor, sourceToken, turn: pending.turn ?? null, at: Date.now() };
-        seriesWatch.set(actor.uuid, watch);
-        await seriesDamaged(watch);
+        await seriesDamaged(watchFor(pending, actor, sourceToken));
     }
 }
 // (Recheck 107: a watch holds only within its use's encounter turn and 10 minutes, and until retired — checked before the question, after it and
@@ -1694,32 +1692,63 @@ async function resolveSeries(watch, ask) {
 }
 // (Follow-up audit B1) A series done: each creature struck, once — its save card when one of its Strikes hit (Vinn's: only when both Strikes
 // were at it), or hit and dealt damage (the damage-taken evidence, else the GM's one question for that creature).
+// (Recheck 117: each creature's own state — open, asking, finished; the watch retired only when every creature is finished; the use's time and
+// turn checked at End and again after each lookup or answer; a card that can't be made doesn't stop the others, and the GM is told which save
+// is still to roll.)
+const victimKey = (entry) => `${entry?.victim ?? ""}|${entry?.actor ?? ""}`;
+const seriesValid = (pending) => Date.now() - (pending.at ?? 0) <= ACTIVITY_WAIT && sameTurn(pending.turn ?? null, pending.token);
+function watchFor(pending, actor, sourceToken) {
+    const current = seriesWatch.get(actor.uuid);
+    if (current?.pending === pending) return current;
+    const watch = { pending, actor, sourceToken, turn: pending.turn ?? null, at: Date.now() };
+    seriesWatch.set(actor.uuid, watch);
+    return watch;
+}
 async function finishSeries(pending, actor, sourceToken) {
     if (pending.finished || !actor) return;
     pending.finished = true;
     if (pendingActivities.get(actor.uuid) === pending) await retirePending(actor.uuid);
-    const watch = seriesWatch.get(actor.uuid);
+    if (!seriesValid(pending)) {
+        const watch = seriesWatch.get(actor.uuid);
+        if (watch?.pending === pending) { watch.done = true; retireWatch(watch); }
+        if ((pending.tries ?? []).some((each) => each.hit)) await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(pending.item.name)}</strong>: its turn or its time had passed when it ended, so no saves were posted.`]).catch(() => null);
+        return;
+    }
     if (pending.plan.series.perVictim.gate === "damaged") {
+        const watch = seriesWatch.get(actor.uuid);
         if (watch?.pending === pending) await victimsDamaged(watch);
         return;
     }
-    for (const group of victimGroups(pending)) await postVictim(pending, actor, sourceToken, group);
+    const missed = [];
+    for (const group of victimGroups(pending)) if (!(await postVictim(pending, actor, sourceToken, group))) missed.push(group);
+    await tellMissed(pending, actor, sourceToken, missed);
 }
 function victimGroups(pending) {
     const groups = new Map();
-    for (const each of pending.tries ?? []) {
-        const key = `${each.victim ?? ""}|${each.actor ?? ""}`;
-        groups.set(key, [...(groups.get(key) ?? []), each]);
-    }
+    for (const each of pending.tries ?? []) groups.set(victimKey(each), [...(groups.get(victimKey(each)) ?? []), each]);
     const rule = pending.plan.series.perVictim;
     const all = pending.tries ?? [];
     // (Vinn's: "when Vinn targets the same creature with both Strikes" — every Strike of the series at that one creature.)
     return [...groups.values()].filter((group) => group.some((each) => each.hit) && (!rule.sameTarget || (group.length >= 2 && group.length === all.length)));
 }
+// (True when its card was posted or nothing was due — the creature gone from its token, the use expired; false when the card couldn't be made.)
 async function postVictim(pending, actor, sourceToken, group) {
     const entry = group.find((each) => each.hit);
-    if (!entry || !(await sameCreature(entry))) return;
-    await postCard({ plan: pending.plan.series.perVictim.plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: group.length > 1 ? "its Strikes" : "its Strike", cost: "activity" } });
+    if (!entry || !(await sameCreature(entry))) return true;
+    if (!seriesValid(pending)) return true;
+    try {
+        const made = await postCard({ plan: pending.plan.series.perVictim.plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: group.length > 1 ? "its Strikes" : "its Strike", cost: "activity" } });
+        return Boolean(made);
+    } catch (error) {
+        console.warn(`${MODULE_ID} | ${pending.item.name}: a save card`, error);
+        return false;
+    }
+}
+async function tellMissed(pending, actor, sourceToken, groups) {
+    if (!groups.length) return;
+    const check = pending.plan.series.perVictim.plan.resolution?.check;
+    const what = check?.against?.value ? `a DC ${check.against.value} ${String(check.statistic ?? "").replace(/^\w/, (letter) => letter.toUpperCase())} save` : "its save";
+    await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(pending.item.name)}</strong>: its card for ${groups.map((group) => htmlEscape(group[0].name ?? "a creature")).join(", ")} couldn't be posted — roll ${what} by hand.`]).catch(() => null);
 }
 // (Damage gate: a creature with a hit that dealt damage gets its card; with every hit shown dealing none, nothing; with any still unknown once
 // its windows have closed, one GM question for that creature.)
@@ -1727,23 +1756,34 @@ async function victimsDamaged(watch) {
     const { pending } = watch;
     if (!pending.finished || watch.done) return;
     if (!watchValid(watch)) { watch.done = true; retireWatch(watch); return; }
-    const settled = (watch.settled ??= new Set());
+    const finished = (watch.finished ??= new Set());
+    const asking = (watch.asking ??= new Set());
     const groups = victimGroups(pending);
+    const missed = [];
     for (const group of groups) {
-        const key = `${group[0].victim ?? ""}|${group[0].actor ?? ""}`;
-        if (settled.has(key)) continue;
+        const key = victimKey(group[0]);
+        if (finished.has(key) || asking.has(key)) continue;
         const hits = group.filter((each) => each.hit);
-        if (hits.some((each) => each.dealt === true)) { settled.add(key); await postVictim(pending, watch.actor, watch.sourceToken, group); continue; }
-        if (hits.every((each) => each.dealt === false)) { settled.add(key); continue; }
+        if (hits.some((each) => each.dealt === true)) {
+            asking.add(key);
+            try { if (!(await postVictim(pending, watch.actor, watch.sourceToken, group))) missed.push(group); } finally { asking.delete(key); finished.add(key); }
+            continue;
+        }
+        if (hits.every((each) => each.dealt === false)) { finished.add(key); continue; }
         if (hits.some((each) => each.open && each.dealt === null)) continue;
-        settled.add(key);
+        asking.add(key);
         askingWatches.add(watch);
         try {
             const yes = await gmConfirms(pending.item.name, `Did ${htmlEscape((watch.sourceToken?.document ?? watch.sourceToken)?.name ?? watch.actor.name)}'s ${hits.length > 1 ? "Strikes" : "Strike"} at ${htmlEscape(group[0].name ?? "a creature")} deal damage after resistances (Hit Points or temporary Hit Points lost)?`);
-            if (yes && watchValid(watch)) await postVictim(pending, watch.actor, watch.sourceToken, group);
-        } finally { askingWatches.delete(watch); }
+            if (yes && watchValid(watch) && !(await postVictim(pending, watch.actor, watch.sourceToken, group))) missed.push(group);
+        } finally {
+            asking.delete(key);
+            finished.add(key);
+            if (!asking.size) askingWatches.delete(watch);
+        }
     }
-    if (groups.every((group) => settled.has(`${group[0].victim ?? ""}|${group[0].actor ?? ""}`))) { watch.done = true; retireWatch(watch); }
+    await tellMissed(pending, watch.actor, watch.sourceToken, missed);
+    if (!asking.size && groups.every((group) => finished.has(victimKey(group[0])))) { watch.done = true; retireWatch(watch); }
 }
 // (Recheck 106: the GM's End button for a series still open — "up to three".)
 export async function endSeries(actorUuid, at) {

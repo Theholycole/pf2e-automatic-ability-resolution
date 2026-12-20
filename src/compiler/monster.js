@@ -2817,7 +2817,7 @@ function strikeException(item, actor) {
                 strike: null,
                 onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
                 series: { count: 2, target: "same", strikes: [strikeWord(pair[1])], perVictim: { gate: "hit", plan: victimSave({ ...checks[0], traits: (checks[0].traits ?? []).filter((trait) => trait !== "damaging-effect") }, { failure: row(1, damages[0]), criticalFailure: row(2, `2*(${formula[1]})[${formula[2]}]`) }, "the creature its Strikes hit") } },
-                notes: [`Only if ${match[1].replace(/^The /, "the ").replace(/\.$/, "")}.`, `Its ${match[2]}: two ${pair[1]} Strikes at the one creature${pair[3] ? `, dealing ${pair[3].toLowerCase()} damage instead of ${pair[4].toLowerCase()}` : ""}; its multiple attack penalty doesn't increase until after both.`]
+                notes: [`Only if ${match[1].replace(/^The /, "the ").replace(/\.$/, "")}.`, `Its ${match[2]}${/^Frequency once per round\b/i.test(usedWords) ? " (once per round)" : ""}: two ${pair[1]} Strikes at the one creature${pair[3] ? `, dealing ${pair[3].toLowerCase()} damage instead of ${pair[4].toLowerCase()}` : ""}${/\bcan['’]t Grab with them\b/i.test(usedWords) ? ", and it can't Grab with them" : ""}; its multiple attack penalty doesn't increase until after both.`]
             });
         }
     }

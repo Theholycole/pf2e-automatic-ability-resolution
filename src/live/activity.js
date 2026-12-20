@@ -81,7 +81,9 @@ function doubled(formula) {
 export function strikeSlot(allowed, strike) {
     const name = String(strike?.name ?? "").toLowerCase();
     const traits = strike?.system?.traits?.value ?? [];
-    return allowed.findIndex((wanted) => (wanted === "unarmed" ? traits.includes("unarmed") : Boolean(name) && (name === wanted || name.startsWith(wanted) || wanted.startsWith(name) || name.includes(wanted))));
+    // (Recheck 117: by its whole name — "claw" isn't Claw Hammer or Bear Claw.)
+    const plain = (text) => String(text ?? "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+    return allowed.findIndex((wanted) => (wanted === "unarmed" ? traits.includes("unarmed") : Boolean(name) && plain(name) === plain(wanted)));
 }
 
 export function strikeMatches(activity, strike) {
