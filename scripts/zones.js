@@ -69,6 +69,43 @@ async function expireZones(combatant, phase) {
 // { name, uuid, actor } for one already used up, the item module's snares; on the GM's client, which makes the Region.)
 // at (2026-10-16): { token, scene } — a square to make it at in place of the creature's token (a snare's area where the snare was, zone.then);
 // sourceToken still gives its time.
+// (2026-12-20, Astra's batch-4 review: a player's thrown vial was placed by the GM.) Where an area to place goes, picked on this client's
+// canvas — a player's own — and not made: { sceneId, shapes, levels } for startZone's plan.zoneSpot on the GM's side, or null (called off,
+// or not an area to place here).
+// The area's own shapes at the positions placed (x, y, rotation only), or null when the placed ones aren't the same kind and size.
+const SIZE_KEYS = ["type", "radius", "width", "height", "radiusX", "radiusY", "gridBased"];
+function movedShapes(own = [], placed = []) {
+    if (!own.length || own.length !== placed.length) return null;
+    const same = own.every((shape, index) => SIZE_KEYS.every((key) => shape[key] === undefined || shape[key] === placed[index]?.[key]));
+    if (!same) return null;
+    return own.map((shape, index) => {
+        const at = placed[index];
+        const points = Array.isArray(shape.points) && Array.isArray(at.points) && at.points.length === shape.points.length ? { points: at.points.map(Number) } : {};
+        return { ...shape, ...(Number.isFinite(Number(at.x)) ? { x: Number(at.x) } : {}), ...(Number.isFinite(Number(at.y)) ? { y: Number(at.y) } : {}), ...(Number.isFinite(Number(at.rotation)) ? { rotation: Number(at.rotation) } : {}), ...points };
+    });
+}
+
+export async function pickZone({ item, plan, sourceToken }) {
+    const zone = plan?.zone;
+    const token = sourceToken?.document ?? sourceToken;
+    const scene = canvas.scene;
+    if (!zone || !token || !scene || token.parent?.id !== scene.id || !canvas.regions?.placeRegion || (Number(plan.times) || 1) > 1) return null;
+    const place = { id: token.id, x: token.x, y: token.y, width: token.width, height: token.height, shape: token.shape };
+    const built = zoneRegion({ name: item.name, zone, token: place, grid: { size: scene.grid.size, distance: scene.grid.distance }, moduleId: MODULE_ID, flags: {}, visibility: CONST.REGION_VISIBILITY?.ALWAYS ?? 2 });
+    if (!built?.place) return null;
+    ui.notifications.info(`${item.name}: place its area${zone.range ? ` (within ${zone.range} feet)` : ""}; the mouse wheel turns it, right-click skips it.`);
+    const snapping = placementSnap(built.data.shapes?.[0], scene.grid.size);
+    const onMove = snapping ? ({ shape, position, snap }) => {
+        if (!snap) return;
+        shape.move(canvas.grid.getSnappedPoint(position, { mode: snapping === "vertex" ? CONST.GRID_SNAPPING_MODES.VERTEX : CONST.GRID_SNAPPING_MODES.CENTER }), { snap: false });
+        return false;
+    } : undefined;
+    const preview = await canvas.regions.placeRegion(built.data, { create: false, ...(onMove ? { onMove } : {}) }).catch(() => null);
+    if (!preview) return null;
+    const data = preview.toObject?.() ?? preview;
+    return { sceneId: scene.id, shapes: data.shapes ?? [], ...(data.levels ? { levels: [...data.levels] } : {}), ...(Number.isFinite(data.elevation?.bottom) || Number.isFinite(data.elevation?.top) ? { elevation: data.elevation } : {}) };
+}
+
 export async function startZone({ item, plan, sourceToken, at = null }) {
     const zone = plan.zone;
     const token = sourceToken?.document ?? sourceToken;
@@ -88,7 +125,9 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
     // (2026-12-20, Astra's batch-3 review: an area to place, with the GM on another scene, was made at its starting spot unasked. Not made: the
     // caller is told which scene to view. Zones that are made where they are — round a creature, at a snare — still are.)
     const probe = zoneRegion({ name: item.name, zone, token: place, grid: { size: scene.grid.size, distance: scene.grid.distance }, moduleId: MODULE_ID, flags, visibility: CONST.REGION_VISIBILITY?.ALWAYS ?? 2 });
-    if (probe?.place && (canvas.scene?.id !== scene.id || !canvas.regions?.placeRegion)) {
+    // (Placed already on its user's client — pickZone: made where they put it, on that scene.)
+    const spot = plan.zoneSpot?.sceneId === scene.id && Array.isArray(plan.zoneSpot.shapes) && plan.zoneSpot.shapes.length ? plan.zoneSpot : null;
+    if (probe?.place && !spot && (canvas.scene?.id !== scene.id || !canvas.regions?.placeRegion)) {
         const where = scene.name ?? scene.id;
         ui.notifications?.warn?.(`${item.name}: view ${where} to place its area.`);
         return { regions: [], message: null, offScene: where };
@@ -97,7 +136,14 @@ export async function startZone({ item, plan, sourceToken, at = null }) {
         const built = zoneRegion({ name: item.name, zone, token: place, grid: { size: scene.grid.size, distance: scene.grid.distance }, moduleId: MODULE_ID, flags: { ...flags, createdAt: Date.now() }, visibility: CONST.REGION_VISIBILITY?.ALWAYS ?? 2 });
         if (!built) break;
         let region = null;
-        if (built.place && canvas.scene?.id === scene.id && canvas.regions?.placeRegion) {
+        // (Only where it goes is taken from the client: each shape's kind and size stay the area's own.)
+        const moved = spot && count === 0 ? movedShapes(built.data.shapes, spot.shapes) : null;
+        if (built.place && moved) {
+            [region] = await scene.createEmbeddedDocuments("Region", [{ ...built.data, shapes: moved, ...(spot.levels ? { levels: spot.levels } : {}), ...(spot.elevation ? { elevation: spot.elevation } : {}) }]).catch((error) => {
+                console.error(`${MODULE_ID} | ${item.name}: its area wasn't made`, error);
+                return [null];
+            });
+        } else if (built.place && canvas.scene?.id === scene.id && canvas.regions?.placeRegion) {
             ui.notifications.info(`${item.name}: place its area${zone.range ? ` (within ${zone.range} feet)` : ""}; the mouse wheel turns it, right-click skips it.`);
             // (A burst from a grid intersection, a square's or line's sides on the grid lines, src/live/zones.js placementSnap.)
             const snapping = placementSnap(built.data.shapes?.[0], scene.grid.size);

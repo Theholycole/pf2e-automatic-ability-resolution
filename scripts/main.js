@@ -13,7 +13,7 @@ import { setUpRecurring } from "./recurring.js";
 import { setUpRecharge } from "./recharge.js";
 import { setUpReactions } from "./reactions.js";
 import { setUpHazards } from "./hazards.js";
-import { endZones, setUpZones, startZone, zoneEvent } from "./zones.js";
+import { endZones, pickZone, setUpZones, startZone, zoneEvent } from "./zones.js";
 import { pickCreature, setUpConjure, startConjure } from "./conjure.js";
 import { registerReminderSetting, setUpReminders } from "./reminders.js";
 import { actorData, watchActors } from "./actor-data.js";
@@ -118,5 +118,5 @@ Hooks.once("ready", async () => {
     // startConjure({ item, plan, sourceToken }), item.actor the user.)
     // (live.playAbility, 2026-10-30: the feat module's character feats, played as a monster's ability is: playAbility(item, plan, sourceToken,
     // targets).)
-    if (module) module.api = Object.freeze({ get basicActions() { return basicActions; }, compileAbility: compileWithActor, initiativeSkills, zoneEvent, live: Object.freeze({ applyChange, postCard, playAbility, startZone, startConjure, endZones, pickCreature, reflect: reflectCard }) });
+    if (module) module.api = Object.freeze({ get basicActions() { return basicActions; }, compileAbility: compileWithActor, initiativeSkills, zoneEvent, live: Object.freeze({ applyChange, postCard, playAbility, startZone, pickZone, startConjure, endZones, pickCreature, reflect: reflectCard }) });
 });
