@@ -16,7 +16,7 @@ export function activityRider(activity, { strikeType = null, targetProne = false
     if (!onHit) return null;
     // (A skill action after the hit, batch 35: its basic action's card, "demoralize", "trip", "shove".)
     // (Batch 127, Clobber: saveIf, its save only against an off-guard target.)
-    const save = onHit.save?.resolution || onHit.follow ? { ...(onHit.save?.resolution ? { save: onHit.save, size: onHit.size ?? null, ...(onHit.saveIf ? { saveIf: onHit.saveIf } : {}) } : {}), ...(onHit.follow ? { follow: onHit.follow } : {}) } : null;
+    const save = onHit.save?.resolution || onHit.follow ? { ...(onHit.save?.resolution ? { save: onHit.save, size: onHit.size ?? null, ...(onHit.saveIf ? { saveIf: onHit.saveIf } : {}), ...(onHit.saveOn ? { saveOn: onHit.saveOn } : {}) } : {}), ...(onHit.follow ? { follow: onHit.follow } : {}) } : null;
     const conditions = (list) => (list ?? []).map((entry) => ({ kind: "condition", slug: entry.slug, value: entry.value ?? null, duration: entry.duration ?? null }));
     // (Batch 153, Draining Touch: the Hit Points it regains on a hit, on itself.)
     const healSelf = Number(onHit.selfHeal) > 0 ? [{ kind: "heal", amount: Number(onHit.selfHeal), recipient: "self" }] : [];
@@ -34,7 +34,9 @@ export function activityRider(activity, { strikeType = null, targetProne = false
     // (Batch 255, Generate Bomb: a bomb's splash on the target, not doubled; PF2e's own effect it leaves, Frost Vial's.)
     const splash = (onHit.splash ?? []).filter(Boolean);
     const native = onHit.nativeEffects?.length ? onHit.nativeEffects.map((entry) => ({ ...entry })) : null;
-    if (!hit.length && !critical.length && !formulas.length && !criticalOnly.length && !push && !criticalPush && !splash.length && !native) return save;
+    // (Follow-up audit A3, Avalanche Pummel and Cruel Shot: damage a failure, not a critical one, still deals — missDamage, as written.)
+    const missDamage = (onHit.missDamage ?? []).filter(Boolean);
+    if (!hit.length && !critical.length && !formulas.length && !criticalOnly.length && !push && !criticalPush && !splash.length && !native && !missDamage.length) return save;
     // (A critical hit doubles the Strike's damage, its extra dice too.)
     const row = (effects, double, moved = push, more = [], landed = true) => {
         const all = [...formulas.map((formula) => ({ formula: double ? doubled(formula) : formula })), ...more.map((formula) => ({ formula }))];
@@ -61,7 +63,7 @@ export function activityRider(activity, { strikeType = null, targetProne = false
                 kind: "check",
                 check: { roll: "skill", statistic: "strike", against: { dc: "target", statistic: "ac" } },
                 sharedDamage: null,
-                outcomes: { criticalSuccess: row(critical, true, criticalPush, [...criticalOnly, ...splash]), success: row(hit, false, push, splash), failure: row([], false, null, [], false), criticalFailure: row([], false, null, [], false) }
+                outcomes: { criticalSuccess: row(critical, true, criticalPush, [...criticalOnly, ...splash]), success: row(hit, false, push, splash), failure: row([], false, null, missDamage, false), criticalFailure: row([], false, null, [], false) }
             }
         }
     };

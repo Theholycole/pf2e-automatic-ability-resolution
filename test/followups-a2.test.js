@@ -280,3 +280,68 @@ test("recheck 103: rearm, preset twin, other encounter viewed, ended encounter, 
     assert.equal(cards().length, 1);
     game.combat = null; game.combats = null;
 });
+
+// (Recheck 104) A hit whose damage is still unrolled: a new Smash, another activity, or another attack puts its bonus back first; a failed marker clear
+// is told and retried, never switching off the GM's own later toggle; Blood Draw's hit dropped with its combatant, its turn checked after the lookup.
+test("recheck 104: outstanding damage on rearm, another activity or another attack; stale marker retry; Blood Draw removal and a turn during lookup", async () => {
+    const goat = tokenOf("Goat4", 100, ["animal"]);
+    const man = tokenOf("Man4", 100, ["humanoid"]);
+    const damage = (t, axe, target) => live.toggleAfterDamage({ actor: t.actor, token: t, flags: { pf2e: { origin: { uuid: axe.uuid }, context: { type: "damage-roll", target: { token: target.uuid } } } } });
+    const setup = (mode) => {
+        warns.length = 0; posted.length = 0;
+        const { t } = volodmyra();
+        t.actor.uuid += `.r104-${mode}`;
+        scene.tokens = [t, goat, man];
+        setCombat([t, goat, man]);
+        const item = smashItem(t.actor);
+        return { t, item, plan: compileAbility(item, { actor: t.actor }), axe: { name: "Greataxe", type: "melee", uuid: `Item.axe4-${mode}`, actor: t.actor, system: { traits: { value: [] } } }, on: () => Boolean(t.actor.rollOptions.damage["overhand-smash"]) };
+    };
+    for (const mode of ["newHit", "newMiss", "lateFirst", "other", "attack"]) {
+        const s = setup(mode);
+        await live.playAbility(s.item, s.plan, s.t, [goat]);
+        await attack(s.t, goat, s.axe, "success");
+        if (mode === "other") { await live.playAbility({ ...s.item, name: "Other" }, { builtin: "strike-activity", strikeAssist: true, strike: "fist", gmText: "Fist" }, s.t, [man]); assert.equal(s.on(), false, mode); continue; }
+        if (mode === "attack") { await attack(s.t, man, s.axe, "success"); assert.equal(s.on(), false, mode); continue; }
+        await live.playAbility(s.item, s.plan, s.t, [man]);
+        assert.equal(s.on(), true, `${mode}: the new use's toggle`);
+        if (mode === "lateFirst") { await damage(s.t, s.axe, goat); assert.equal(s.on(), true, "the first Strike's late damage doesn't end the second use"); }
+        await attack(s.t, man, s.axe, mode === "newMiss" ? "failure" : "success");
+        if (mode !== "newMiss") await damage(s.t, s.axe, man);
+        assert.equal(s.on(), false, `${mode}: off at the end`);
+        assert.equal(cards().length, mode === "newMiss" ? 1 : 2);
+    }
+    // The marker won't clear: told; the GM's own toggle later survives recovery; a later clear succeeds.
+    const s = setup("stale");
+    const unset = s.item.unsetFlag;
+    s.item.unsetFlag = async () => null;
+    await live.playAbility(s.item, s.plan, s.t, [goat]);
+    await attack(s.t, goat, s.axe, "success");
+    await damage(s.t, s.axe, goat);
+    assert.match(warns.join(" "), /marker on Volodmyra couldn't be cleared/);
+    s.t.actor.rollOptions.damage["overhand-smash"] = true;
+    const actors = game.actors;
+    game.actors = [s.t.actor]; s.t.actor.items.push(s.item);
+    try { await live.togglesAfterReload(); } finally { game.actors = actors; }
+    assert.equal(s.on(), true, "the GM's own toggle kept");
+    s.item.unsetFlag = unset;
+    await live.retryStaleFlags();
+    assert.equal(s.item.flags[ID].armedToggle, undefined);
+    // Blood Draw: its combatant removed (and back) drops the hit; a turn passing during the lookup refuses.
+    const fly = tokenOf("Fly4", 0);
+    scene.tokens = [fly, goat];
+    const combat = setCombat([fly, goat]);
+    const item = { type: "action", name: "Blood Draw", uuid: null, actor: fly.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, rules: [], description: { value: DRAW } } };
+    const plan = compileAbility(item, { actor: fly.actor });
+    const prob = { name: "Proboscis", type: "melee", uuid: "Item.prob4", actor: fly.actor, system: { traits: { value: [] } } };
+    posted.length = 0;
+    await attack(fly, goat, prob, "success");
+    await live.dropCombatant({ tokenId: fly.id, parent: combat });
+    await live.playAbility(item, plan, fly, []);
+    assert.equal(cards().length, 0);
+    await attack(fly, goat, prob, "success");
+    const lookup = globalThis.fromUuid;
+    globalThis.fromUuid = async (uuid) => { combat.round = 2; return lookup(uuid); };
+    try { await live.playAbility(item, plan, fly, []); } finally { globalThis.fromUuid = lookup; }
+    assert.deepEqual([cards().length, /earlier turn/.test(warns.at(-1))], [0, true]);
+    game.combat = null; game.combats = null;
+});

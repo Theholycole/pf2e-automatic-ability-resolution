@@ -1,0 +1,272 @@
+{
+ "For Nirmathas!": {
+  "pack": "claws-of-the-tyrant-bestiary",
+  "creature": "Commander Arsiella Dei",
+  "actions": 1,
+  "rules": [
+   {
+    "key": "RollOption",
+    "option": "for-nirmathas",
+    "toggleable": true
+   },
+   {
+    "key": "FlatModifier",
+    "predicate": [
+     "for-nirmathas"
+    ],
+    "selector": "attack",
+    "value": -2
+   }
+  ],
+  "description": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> Arsiella makes two battle axe Strikes against the same target. Both Strikes use Arsiella's current multiple attack penalty, but each Strike takes a –2 penalty. A target hit by both attacks on the same turn must also succeed at a @Check[fortitude|dc:26|options:inflicts:prone] saving throw or be knocked @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}.</p>",
+  "strikes": [
+   {
+    "name": "Battle Axe",
+    "traits": [
+     "magical",
+     "sweep"
+    ],
+    "damage": {
+     "damage": "2d8+11",
+     "damageType": "slashing"
+    }
+   },
+   {
+    "name": "Composite Shortbow",
+    "traits": [
+     "deadly-d10",
+     "propulsive",
+     "reload-0"
+    ],
+    "damage": {
+     "damage": "1d6+10",
+     "damageType": "piercing"
+    }
+   }
+  ]
+ },
+ "Avalanche Pummel": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Troff Frostknuckles",
+  "actions": 1,
+  "rules": [],
+  "description": "<p>Troff makes an icicle gouge Strike against an @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} creature. On a hit, the creature is @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled}. On a critical hit, the creature is @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded}. Either way, the effect lasts until the start of Troff's next turn. If his Strike fails (but isn't a critical failure), Troff still deals @Damage[13[piercing]] damage to the creature.</p>",
+  "strikes": [
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "2d6+13",
+     "damageType": "bludgeoning"
+    }
+   },
+   {
+    "name": "Icicle Gouge",
+    "traits": [
+     "agile",
+     "backstabber",
+     "finesse",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "2d8+13",
+     "damageType": "piercing"
+    }
+   }
+  ]
+ },
+ "Hit 'Em Hard": {
+  "pack": "kingmaker-bestiary",
+  "creature": "Auchs",
+  "actions": 2,
+  "rules": [
+   {
+    "key": "RollOption",
+    "option": "hit-em-hard",
+    "toggleable": true
+   },
+   {
+    "diceNumber": 1,
+    "dieSize": "d6",
+    "key": "DamageDice",
+    "predicate": [
+     "hit-em-hard"
+    ],
+    "selector": "strike-damage"
+   },
+   {
+    "key": "Note",
+    "outcome": [
+     "criticalSuccess"
+    ],
+    "predicate": [
+     "hit-em-hard"
+    ],
+    "selector": "strike-damage",
+    "text": "{item|system.description.value}",
+    "title": "{item|name}"
+   }
+  ],
+  "description": "<p>Auchs unleashes a particularly powerful attack and makes a melee club Strike that counts as two attacks when calculating his multiple attack penalty. If this strike hits, he deals an extra 1d6 points of damage; on a critical hit, the creature struck must succeed at a @Check[fortitude|dc:18] save or be knocked @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}.</p>",
+  "strikes": [
+   {
+    "name": "Club",
+    "traits": [
+     "thrown-10"
+    ],
+    "damage": {
+     "damage": "1d6+6",
+     "damageType": "bludgeoning"
+    }
+   },
+   {
+    "name": "Club",
+    "traits": [],
+    "damage": {
+     "damage": "1d6+6",
+     "damageType": "bludgeoning"
+    }
+   }
+  ]
+ },
+ "Cruel Shot": {
+  "pack": "one-shot-bestiary",
+  "creature": "Auldegrund Grimcarver",
+  "actions": 2,
+  "rules": [
+   {
+    "key": "RollOption",
+    "option": "cruel-shot",
+    "toggleable": true
+   },
+   {
+    "key": "Note",
+    "outcome": [
+     "failure"
+    ],
+    "predicate": [
+     "cruel-shot"
+    ],
+    "selector": "shortbow-attack",
+    "text": "{item|description}",
+    "title": "{item|name}",
+    "visibility": "owner"
+   },
+   {
+    "category": "precision",
+    "diceNumber": 2,
+    "dieSize": "d6",
+    "key": "DamageDice",
+    "predicate": [
+     "cruel-shot"
+    ],
+    "selector": "shortbow-damage"
+   },
+   {
+    "damageType": "bleed",
+    "diceNumber": 1,
+    "dieSize": "d6",
+    "key": "DamageDice",
+    "predicate": [
+     "cruel-shot"
+    ],
+    "selector": "shortbow-damage"
+   }
+  ],
+  "description": "<p>Auldegrund takes time to line up a shot with his bow and smiles cruelly as he makes a ranged Strike with it.</p>\n<p>If he hits, he deals 2d6 precision damage and 1d6 bleed damage. Even if he misses, he still deals @Damage[2d6[untyped]] damage from the glancing blow. Only on a critical miss does his cruel shot deal no damage.</p>",
+  "strikes": [
+   {
+    "name": "Shortbow",
+    "traits": [
+     "deadly-d10",
+     "propulsive",
+     "unholy"
+    ],
+    "damage": {
+     "damage": "2d6+5",
+     "damageType": "piercing"
+    }
+   },
+   {
+    "name": "Warhammer",
+    "traits": [
+     "shove",
+     "unholy"
+    ],
+    "damage": {
+     "damage": "1d8+2",
+     "damageType": "bludgeoning"
+    }
+   }
+  ]
+ },
+ "Thunderous Tail": {
+  "pack": "strength-of-thousands-bestiary",
+  "creature": "Old Thrasher",
+  "actions": 2,
+  "rules": [],
+  "description": "<p>Old Thrasher makes up to three tail Strikes against different targets. Any target hit must succeed at a @Check[fortitude|dc:25|traits:animal]{Fortitude (success)} (@Check[fortitude|dc:30|traits:animal]{Fortitude (critical success)}) save or be knocked @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}.</p>",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "agile",
+     "reach-10"
+    ],
+    "damage": {
+     "damage": "2d6+8",
+     "damageType": "bludgeoning"
+    }
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "2d10+8",
+     "damageType": "piercing"
+    }
+   }
+  ]
+ },
+ "Bloody Assault": {
+  "pack": "triumph-of-the-tusk-bestiary",
+  "creature": "Verthok the Reaper",
+  "actions": 1,
+  "rules": [],
+  "description": "<p>Verthok makes two melee Strikes, each against a different opponent; her multiple attack penalty applies to these Strikes normally. If both Strikes hit and deal damage, each creature struck takes @Damage[2d6[persistent,bleed]] damage.</p>",
+  "strikes": [
+   {
+    "name": "Orc Necksplitter",
+    "traits": [
+     "forceful",
+     "magical",
+     "sweep"
+    ],
+    "damage": {
+     "damage": "2d8+12",
+     "damageType": "slashing"
+    }
+   },
+   {
+    "name": "Composite Longbow",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "propulsive",
+     "reload-0",
+     "volley-30"
+    ],
+    "damage": {
+     "damage": "2d8+9",
+     "damageType": "piercing"
+    }
+   }
+  ]
+ }
+}

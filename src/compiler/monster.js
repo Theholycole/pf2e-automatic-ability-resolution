@@ -2651,6 +2651,122 @@ function mightySingleAttack(item, actor) {
     };
 }
 
+// (Follow-up audit A3) The item's own toggle when every bonus the text names sits behind it: a toggleable RollOption, and for each wanted entry a
+// FlatModifier (value) or DamageDice (dice, die, type or category) predicated on that option, on a selector that fits. { domain, option } or null.
+function nativeToggleFor(item, wanted, selector) {
+    const rules = item.system?.rules ?? [];
+    const toggle = rules.find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
+    if (!toggle || !wanted.length) return null;
+    const behind = rules.filter((rule) => [rule?.predicate ?? []].flat().includes(toggle.option) && selector(String([rule.selector].flat()[0] ?? "")));
+    const found = wanted.every((want) => behind.some((rule) => (want.value != null ? rule.key === "FlatModifier" && Number(rule.value) === want.value : rule.key === "DamageDice" && Number(rule.diceNumber) === want.dice && rule.dieSize === `d${want.die}` && (!want.type || rule.damageType === want.type) && (!want.category || rule.category === want.category))));
+    return found ? { domain: toggle.domain ?? "all", option: toggle.option } : null;
+}
+
+// (Follow-up audit A3) Strike activities whose text sits outside the general reader: Avalanche Pummel (a miss that still deals damage, conditions
+// until its next turn, only against an off-guard creature), Cruel Shot (its bow's own toggle; a glancing blow on a miss), Hit 'Em Hard (counts as
+// two attacks; its own toggle; a save on a critical hit only). Narrow readings of those sentences; null otherwise.
+function strikeException(item, actor) {
+    const html = String(item.system?.description?.value ?? "");
+    const damages = inlineTags(html, "Damage").map((raw) => readDamage(raw));
+    const checks = inlineTags(html, "Check").map((raw) => readCheck(raw));
+    const words = htmlToPlainText(html.replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "DMG").replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "CHECK")).replace(/\s+/g, " ").trim();
+    const actions = Number(item.system?.actions?.value) || 1;
+    const NAME = "(?:The )?[\\w' -]+?";
+    const PRO = "(?:its|his|her|their)";
+    const activity = (rest) => ({ builtin: "strike-activity", actions, strides: 0, attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, ...rest });
+    const condition = (slug, duration = null) => ({ slug, value: null, duration });
+    const untilNext = { mode: "fixed", value: 1, unit: "rounds", expiry: "turn-start", anchor: "source-turn" };
+    let match;
+    // Avalanche Pummel.
+    if ((match = new RegExp(`^${NAME} makes an? ([\\w' -]+?) Strike against an Off-Guard creature\\. On a hit, the creature is (Dazzled|Enfeebled|Clumsy|Sickened|Frightened)\\. On a critical hit, the creature is (Blinded|Dazzled|Stunned|Slowed)\\. Either way, the effect lasts until the start of ${NAME}['’]s next turn\\. If ${PRO} Strike fails \\(but isn't a critical failure\\), ${NAME} still deals DMG damage to the creature\\.$`, "i").exec(words)) && damages.length === 1 && damages[0]) {
+        return activity({
+            strike: sheetStrikeName(actor, match[1].toLowerCase()),
+            onHit: { conditions: [condition(match[2].toLowerCase(), untilNext)], critical: [condition(match[3].toLowerCase(), untilNext)], push: null, damage: [], missDamage: [damages[0]], save: null, size: null },
+            targetOffGuard: true,
+            notes: ["Only against an off-guard creature."]
+        });
+    }
+    // Cruel Shot.
+    if ((match = new RegExp(`^${NAME} takes time to line up a shot with ${PRO} (bow|crossbow) and [^.]+? as (?:he|she|it|they) makes? a ranged Strike with it\\. If (?:he|she|it|they) hits?, (?:he|she|it|they) deals? (\\d+)d(\\d+) precision damage and (\\d+)d(\\d+) bleed damage\\. Even if (?:he|she|it|they) miss(?:es)?, (?:he|she|it|they) still deals? DMG damage from the glancing blow\\. Only on a critical miss does ${PRO} [\\w' -]+? deal no damage\\.$`, "i").exec(words)) && damages.length === 1 && damages[0]) {
+        const ranged = [...(actor?.items ?? [])].filter((entry) => entry?.type === "melee" && (entry.system?.traits?.value ?? []).some((trait) => /^(?:range|reload|volley|propulsive)/.test(trait)) && String(entry.name).toLowerCase().includes(match[1].toLowerCase()));
+        if (ranged.length !== 1) return null;
+        const weapon = String(ranged[0].name).toLowerCase();
+        const native = nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]), category: "precision" }, { dice: Number(match[4]), die: Number(match[5]), type: "bleed" }], (selector) => selector === `${weapon.replace(/\s+/g, "-")}-damage`);
+        return activity({
+            strike: weapon,
+            strikeRanged: true,
+            onHit: { conditions: [], critical: null, push: null, damage: native ? [] : [`${match[2]}d${match[3]}[precision]`, `${match[4]}d${match[5]}[persistent,bleed]`], missDamage: [damages[0]], save: null, size: null },
+            ...(native ? { nativeToggle: native } : {})
+        });
+    }
+    // (A save the creature a Strike hit attempts, against Prone — locked to it.)
+    const proneSave = (check) => ({
+        ...base(item, { time: "free" }),
+        targeting: { target: "the creature the Strike hits", range: "touch", area: null },
+        trigger: { event: "strike-activity" },
+        lockTargets: true,
+        resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] }, criticalFailure: { ...none(), effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] } } }
+    });
+    const fixedSave = (check) => check?.save && check.dc && !check.basic;
+    // For Nirmathas!: two Strikes at one target, its current penalty each and −2 (its sheet's toggle); the save only when both hit it.
+    if ((match = new RegExp(`^(?:Frequency once per round )?(?:Effect )?${NAME} makes two ([\\w' -]+?) Strikes against the same target\\. Both Strikes use ${NAME}['’]s current multiple attack penalty, but each Strike takes a [–-](\\d+) penalty\\. A target hit by both attacks on the same turn must also succeed at a CHECK saving throw or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && fixedSave(checks[0])) {
+        const native = nativeToggleFor(item, [{ value: -Number(match[2]) }], (selector) => selector === "attack" || selector === "strike-attack-roll" || selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-attack`);
+        const once = /^Frequency once per round /i.test(words);
+        return activity({
+            strike: sheetStrikeName(actor, match[1].toLowerCase()),
+            strikeRanged: false,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 2, target: "same", bothHit: proneSave(checks[0]) },
+            ...(native ? { nativeToggle: native, nativeAttack: true } : {}),
+            notes: [`Both Strikes at its current multiple attack penalty${native ? "" : `, each at −${match[2]}`}.`, ...(once ? ["Once per round."] : [])]
+        });
+    }
+    // Thunderous Tail: up to three Strikes, each at another creature; each hit a save, its DC by the Strike's degree.
+    if ((match = new RegExp(`^${NAME} makes up to (two|three|four) ([\\w' -]+?) Strikes against different targets\\. Any target hit must succeed at a CHECK \\(CHECK\\) save or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 2 && checks.every(fixedSave) && checks[0].statistic === checks[1].statistic && checks[1].dc > checks[0].dc && /\(success\)/i.test(html) && /\(critical success\)/i.test(html)) {
+        return activity({
+            strike: sheetStrikeName(actor, match[2].toLowerCase()),
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: countWord(match[1]), target: "different", perHit: { success: proneSave(checks[0]), criticalSuccess: proneSave(checks[1]) } }
+        });
+    }
+    // Bloody Assault: two melee Strikes at different creatures; when both hit and deal damage, the bleed on each.
+    if ((match = new RegExp(`^${NAME} makes two melee Strikes, each against a different opponent; ${PRO} multiple attack penalty applies to these Strikes normally\\. If both Strikes hit and deal damage, each creature struck takes DMG damage\\.$`, "i").exec(words)) && damages.length === 1 && damages[0]) {
+        const bleed = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "each creature its Strikes hit and damaged", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula: damages[0] }], rollScope: "outcome" }, effects: [] }, failure: none(), criticalFailure: none() } }
+        };
+        return activity({
+            strike: null,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 2, target: "different", bothDamaged: bleed }
+        });
+    }
+    // Hit 'Em Hard.
+    if ((match = new RegExp(`^${NAME} unleashes a particularly powerful attack and makes a melee ([\\w' -]+?) Strike that counts as two attacks when calculating ${PRO} multiple attack penalty\\. If this strike hits, (?:he|she|it|they) deals? an extra (\\d+)d(\\d+) points of damage; on a critical hit, the creature struck must succeed at a CHECK save or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && checks[0]?.save && checks[0].dc && !checks[0].basic) {
+        const native = nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === "strike-damage" || selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-damage`);
+        const prone = { kind: "condition", slug: "prone", value: null, duration: null };
+        const save = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "the creature the Strike hits", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [prone] }, criticalFailure: { ...none(), effects: [prone] } } }
+        };
+        return activity({
+            actions,
+            strike: sheetStrikeName(actor, match[1].toLowerCase()),
+            strikeRanged: false,
+            countsAs: 2,
+            onHit: { conditions: [], critical: null, push: null, damage: native ? [] : [`${match[2]}d${match[3]}[strike]`], save, saveOn: "criticalSuccess", size: null },
+            ...(native ? { nativeToggle: native } : {})
+        });
+    }
+    return null;
+}
+
 function focusedAssault(item, actor) {
     const text = readableText(item.system?.description?.value ?? "");
     // (Batch 224, Focused Slam: "… makes a fist Strike. On a successful attack, they deal fist damage to the target plus an additional 3d8 damage, and they
@@ -11615,7 +11731,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     if (after) return after;
     // Poisons, diseases and curses with stages, delivered by the Strikes that list them.
     if (/<strong>\s*Stage\s+1\s*<\/strong>/i.test(item.system?.description?.value ?? "")) return compileAffliction(item, base(item));
-    const plan = compileBuiltin(withHeads(item, actor), slug) ?? (item.system?.actionType?.value === "action" ? focusedAssault(item, actor) ?? mightySingleAttack(item, actor) ?? strikeActivity(item, actor) : null) ?? ownStrikeSkill(item, basicActions) ?? otherSkillManeuver(item, basicActions) ?? maneuverThenStrike(item, actor, basicActions) ?? variedManeuver(item, basicActions) ?? damagedManeuver(item, basicActions) ?? maneuverAfterMove(item, actor, basicActions) ?? provokedSkill(item, basicActions, actor) ?? provokedStrike(item) ?? downsDemoralize(item, basicActions) ?? trapFall(item) ?? trapDrop(item) ?? stokeFlames(item) ?? teleportFoe(item) ?? noSaveArea(item) ?? rewordedSave(item, actor) ?? inlineSave(unmarkedBasic(item) ?? item, actor) ?? skillAgainstAll(item, actor) ?? compileSkillAction(item, { actor }) ?? effectAbility(item) ?? automaticEffect(item, actor);
+    const plan = compileBuiltin(withHeads(item, actor), slug) ?? (item.system?.actionType?.value === "action" ? focusedAssault(item, actor) ?? mightySingleAttack(item, actor) ?? strikeException(item, actor) ?? strikeActivity(item, actor) : null) ?? ownStrikeSkill(item, basicActions) ?? otherSkillManeuver(item, basicActions) ?? maneuverThenStrike(item, actor, basicActions) ?? variedManeuver(item, basicActions) ?? damagedManeuver(item, basicActions) ?? maneuverAfterMove(item, actor, basicActions) ?? provokedSkill(item, basicActions, actor) ?? provokedStrike(item) ?? downsDemoralize(item, basicActions) ?? trapFall(item) ?? trapDrop(item) ?? stokeFlames(item) ?? teleportFoe(item) ?? noSaveArea(item) ?? rewordedSave(item, actor) ?? inlineSave(unmarkedBasic(item) ?? item, actor) ?? skillAgainstAll(item, actor) ?? compileSkillAction(item, { actor }) ?? effectAbility(item) ?? automaticEffect(item, actor);
     // (Batch 154, Exit Stage: once per mask it carries, each use breaking one — the masks on its sheet; with no creature given, the GM counts.)
     if (plan?.builtin === "ferocity" && plan.perMask) {
         delete plan.perMask;

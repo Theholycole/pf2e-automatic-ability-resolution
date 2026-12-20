@@ -204,6 +204,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
         cardForSkillAction(message).catch((error) => console.error(`${MODULE_ID} | skill action card`, error));
         spendOffGuard(message).catch((error) => console.error(`${MODULE_ID} | spending off-guard`, error));
         toggleAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | putting a toggle back`, error));
+        seriesAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | a series' damage`, error));
     });
     // A monster at 0 HP: the abilities that act as it dies (Death Throes, Explosive Death).
     Hooks.on("updateActor", (actor, changed, options) => {
@@ -984,13 +985,19 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     // (Batch 112: what its text leaves the GM — the armor it damages, the cover it ignores.)
     if (plan?.builtin === "strike-activity" && (plan.deadly || plan.fatal || plan.countsAs > 1 || plan.targetTraits?.length || plan.attackBonus || plan.notes?.length)) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${[plan.targetTraits?.length ? `only at ${plan.targetTraits.map((trait) => (/^[aeiou]/.test(trait) ? `an ${trait}` : `a ${trait}`)).join(" or ")}` : null, plan.attackBonus ? `its Strike at ${plan.attackBonus > 0 ? "+" : "−"}${Math.abs(plan.attackBonus)} to the attack roll` : null, plan.deadly ? `its Strike gains deadly d${plan.deadly}` : null, plan.fatal ? `its Strike gains fatal d${plan.fatal}` : null, plan.countsAs > 1 ? `it counts as ${plan.countsAs} attacks for the multiple attack penalty` : null].filter(Boolean).join("; ") || (plan.strikes?.length > 1 ? `${plan.strikes.length} Strikes as usual` : "its Strike as usual")}.`, ...(plan.notes ?? [])]);
     // A Strike activity with more on a hit (Intimidating Strike): its results wait for the creature's Strike.
-    if (plan?.builtin === "strike-activity" && activityRider(plan, { targetProne: true, targetTraits: (plan.onHit?.vsTraits ?? []).flatMap((entry) => entry.traits) })) {
+    if (plan?.builtin === "strike-activity" && (plan.series || activityRider(plan, { targetProne: true, targetTraits: (plan.onHit?.vsTraits ?? []).flatMap((entry) => entry.traits) }))) {
         // (Follow-up audit A2, Overhand Smash: its sheet's own toggle on for this Strike — put back after its damage, a miss, or the wait running out.)
         // (Recheck 103: the old use retired first, its own toggle back — then this one armed. Bound to its token and encounter turn whoever
         // owns the toggle.)
         await retirePending(item.actor.uuid);
+        // (Recheck 104: an earlier use's toggle still waiting for its damage — put back now; its late damage then lacks the bonus, said so.)
+        const prior = armedToggles.get(item.actor.uuid);
+        if (prior) {
+            await restoreToggle(item.actor.uuid, prior);
+            if (prior.hit) await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(prior.item?.name ?? item.name)}</strong>: the earlier use's damage wasn't rolled, and its bonus is now off — add it by hand if that damage is still to come.`]).catch(() => null);
+        }
         const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike) : null;
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now(), turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle), ...(toggle ? { toggle } : {}) });
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now(), turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series), ...(toggle ? { toggle } : {}) });
     }
     // (Saves audit, Strike: an adventure creature's Strike activity no reader takes — its Strike from the sheet as usual, PF2e's own roll; the
     // printed words to the GMs, and the Strike's degree when it lands.)
@@ -1357,6 +1364,7 @@ async function armToggle(item, { domain, option }, sourceToken, strikeName) {
 }
 // (The GM switched it off on the sheet: the activity is cancelled, nothing left to put back.)
 export function toggleChanged(actor) {
+    if (staleFlags.size) retryStaleFlags().catch(() => null);
     const record = armedToggles.get(actor?.uuid);
     if (!record || record.settling || toggleOn(actor, record.domain, record.option)) return;
     clearTimeout(record.timer);
@@ -1377,7 +1385,15 @@ async function restoreToggle(actorUuid, only = null) {
         return;
     }
     if (armedToggles.get(actorUuid) === record) armedToggles.delete(actorUuid);
-    if (!(await setFlagRead(record.item, null))) console.warn(`${MODULE_ID} | ${record.item?.name}: its recovery flag couldn't be removed; harmless — the bonus is already off.`);
+    if (!(await setFlagRead(record.item, null))) {
+        // (Recheck 104: the bonus is off but its recovery flag stayed — told, and only the flag tried again later; never the toggle.)
+        staleFlags.add(record.item);
+        ui.notifications?.warn?.(`${record.item?.name ?? "A Strike activity"}: its bonus is off, but its marker on ${record.actor?.name ?? "the creature"} couldn't be cleared — if you switch the bonus on yourself before it clears, a reload will switch it off again.`);
+    }
+}
+const staleFlags = new Set();
+export async function retryStaleFlags() {
+    for (const item of [...staleFlags]) if (await setFlagRead(item, null)) staleFlags.delete(item);
 }
 // (Rechecks 102–103) Every pending activity set through here: the one it replaces retired first — its own toggle record put back, never another's.
 async function retirePending(actorUuid) {
@@ -1388,6 +1404,9 @@ async function retirePending(actorUuid) {
 }
 async function setPending(actorUuid, entry) {
     if (pendingActivities.get(actorUuid) !== entry) await retirePending(actorUuid);
+    // (Recheck 104: another activity after a hit whose damage is still unrolled — that toggle back too.)
+    const prior = armedToggles.get(actorUuid);
+    if (prior && prior !== entry.toggle) await restoreToggle(actorUuid, prior);
     pendingActivities.set(actorUuid, entry);
 }
 // (Its damage roll: the toggle back off once that Strike's own damage is rolled — the same weapon, token and target; any other roll leaves it.
@@ -1410,6 +1429,9 @@ export async function toggleAfterDamage(message) {
 // (Rechecks 102–103) An encounter's turn changed, or it ended: its Strike activities from an earlier turn dropped, their toggles put back. Other
 // encounters' are left alone.
 export async function togglesAtTurn(combat = null, ended = false) {
+    retryStaleFlags().catch(() => null);
+    // (Recheck 104: hits from an encounter that ended are gone.)
+    if (combat && ended) for (const [actorUuid, last] of [...lastStrikes]) if (last.turn?.startsWith(`${combat.id}:`)) lastStrikes.delete(actorUuid);
     for (const [actorUuid, pending] of [...pendingActivities]) {
         if (!pending.bound || !pending.turn) continue;
         if (combat && !pending.turn.startsWith(`${combat.id}:`)) continue;
@@ -1423,10 +1445,12 @@ export async function togglesAtTurn(combat = null, ended = false) {
     }
 }
 // (Recheck 103) A combatant removed: its token's Strike activity in that encounter dropped, its toggle back.
-async function dropCombatant(combatant) {
+export async function dropCombatant(combatant) {
     const tokenId = combatant.tokenId ?? combatant.token?.id;
     for (const [actorUuid, pending] of [...pendingActivities]) if (pending.bound && pending.turn?.startsWith(`${combatant.parent.id}:`) && (pending.token?.document ?? pending.token)?.id === tokenId) await retirePending(actorUuid);
     for (const [actorUuid, record] of [...armedToggles]) if (record.turn?.startsWith(`${combatant.parent.id}:`) && record.token?.endsWith(`Token.${tokenId}`)) await restoreToggle(actorUuid, record);
+    // (Recheck 104: its hits in that encounter too.)
+    for (const [actorUuid, last] of [...lastStrikes]) if (last.turn?.startsWith(`${combatant.parent.id}:`) && last.from?.endsWith(`Token.${tokenId}`)) lastStrikes.delete(actorUuid);
 }
 // (Rechecks 102–103) After a reload: any toggle a Strike activity left on, back off — world actors and every scene's unlinked tokens.
 export async function togglesAfterReload() {
@@ -1435,10 +1459,66 @@ export async function togglesAfterReload() {
     for (const actor of actors) for (const item of actor.items ?? []) {
         const flag = flagOf(item);
         if (!flag) continue;
+        // (Recheck 104: a marker known to be stale — its bonus already put back — only cleared, whatever the toggle is now.)
+        if (staleFlags.has(item)) { if (await setFlagRead(item, null)) staleFlags.delete(item); continue; }
         const record = { actor, item, domain: flag.domain, option: flag.option, itemId: item.id };
+        const wasOn = toggleOn(actor, flag.domain, flag.option);
         armedToggles.set(actor.uuid, record);
         await restoreToggle(actor.uuid, record);
+        // (Recheck 104: said, in case the GM had switched it on since.)
+        if (wasOn && !toggleOn(actor, flag.domain, flag.option)) await noteToGM(actor, null, [`<strong>${htmlEscape(item.name)}</strong>: its bonus, left on by the module before the reload, is off again. If you had switched it on yourself, switch it back on.`]).catch(() => null);
     }
+}
+// (Follow-up audit A3) A series of Strikes from one activity (For Nirmathas!, Thunderous Tail, Bloody Assault): each counted Strike's creature and
+// degree; a same-target series refuses a Strike at another creature, a different-target one a creature already struck. A save on each hit (its DC by
+// the degree), a save when every Strike hit the one creature, or a card once every Strike hit and PF2e applied damage from that Strike to each
+// creature. An attack-only toggle (For Nirmathas!'s −2) goes back after the last counted attack roll.
+const seriesWatch = new Map();
+async function seriesStrike(message, pending, { actor, strike, target, targetToken, context, hit }) {
+    const series = pending.plan.series;
+    const name = pending.item.name;
+    const victim = uuidOf(targetToken ?? target);
+    const tries = (pending.tries ??= []);
+    if (series.target === "same" && tries.length && victim !== tries[0].victim) { ui.notifications?.warn?.(`${name}: its Strikes are all against ${tries[0].name} — this Strike at ${target?.name ?? "no target"} isn't one of them.`); return; }
+    if (series.target === "different" && victim && tries.some((each) => each.victim === victim)) { ui.notifications?.warn?.(`${name}: each Strike is against a different creature — ${target.name} was already struck, so this Strike isn't one of them.`); return; }
+    tries.push({ victim, actor: target?.actor?.uuid ?? null, name: target?.name ?? null, target, targetToken, outcome: context.outcome, hit: Boolean(hit && target?.actor), strike: strike?.uuid ?? null });
+    const last = tries.length >= series.count;
+    const sourceToken = message.token ?? pending.token ?? null;
+    const rider = (plan) => ({ plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike?.name ?? "its Strike", cost: "activity" } });
+    if (last) {
+        pendingActivities.delete(actor.uuid);
+        if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle);
+    }
+    const save = series.perHit?.[context.outcome];
+    if (save && hit && target?.actor) await postCard(rider(save));
+    if (series.bothHit && last && tries.every((each) => each.hit) && tries.every((each) => each.victim === victim)) await postCard(rider(series.bothHit));
+    if (series.bothDamaged) {
+        if (!tries.every((each) => each.hit)) { seriesWatch.delete(actor.uuid); return; }
+        const watch = seriesWatch.get(actor.uuid)?.pending === pending ? seriesWatch.get(actor.uuid) : { pending, actor, sourceToken, damaged: new Set(), turn: pending.turn ?? null, at: Date.now() };
+        seriesWatch.set(actor.uuid, watch);
+        await seriesDamaged(watch);
+    }
+}
+// (PF2e's damage-taken message: its appliedDamage names the creature, its origin the Strike's weapon. Hit Points or temporary Hit Points lost.)
+export async function seriesAfterDamage(message) {
+    const applied = message.flags?.pf2e?.appliedDamage;
+    if (message.flags?.pf2e?.context?.type !== "damage-taken" || !applied || applied.isHealing) return;
+    if (!(applied.updates ?? []).some((entry) => /^system\.attributes\.hp\.(?:value|temp)$/.test(entry.path) && Number(entry.value) > 0)) return;
+    const origin = message.flags.pf2e.origin?.uuid ?? null;
+    for (const watch of seriesWatch.values()) {
+        if (Date.now() - watch.at > ACTIVITY_WAIT || (watch.turn && !sameTurn(watch.turn, watch.pending.token))) { seriesWatch.delete(watch.actor.uuid); continue; }
+        const struck = (watch.pending.tries ?? []).find((each) => each.hit && each.actor === applied.uuid && (!origin || !each.strike || each.strike === origin));
+        if (!struck) continue;
+        watch.damaged.add(struck.victim);
+        await seriesDamaged(watch);
+    }
+}
+async function seriesDamaged(watch) {
+    const { pending } = watch;
+    const tries = pending.tries ?? [];
+    if (tries.length < pending.plan.series.count || !tries.every((each) => watch.damaged.has(each.victim))) return;
+    seriesWatch.delete(watch.actor.uuid);
+    await postCard({ plan: pending.plan.series.bothDamaged, item: pending.item, sourceActor: watch.actor, sourceToken: watch.sourceToken, tokens: tries.map((each) => each.target), rider: { strikeName: "its Strikes", cost: "activity" } });
 }
 // A poisoned weapon's poison (batch 41), until its next weapon Strike that hits.
 const pendingPoisons = new Map();
@@ -1546,6 +1626,9 @@ async function followUpCard(item, plan, sourceToken, warning) {
             const victim = fresh.victim?.token ? await Promise.resolve(fromUuid(fresh.victim.token)).catch(() => null) : null;
             const victimToken = victim?.object ?? victim;
             if (lastStrikes.get(item.actor.uuid) !== fresh) return null;
+            // (Recheck 104: its turn checked again after the lookup.)
+            const late = strictProblem(fresh, sourceToken);
+            if (late) { ui.notifications?.warn?.(`${item.name}: ${late} — it can't be used now.`); return null; }
             const lastAction = `Only if that ${fresh.strike.name} Strike was ${item.actor.name}'s last action.`;
             if (fresh.victim?.token && (!victimToken?.actor || (fresh.victim.actor && victimToken.actor.uuid !== fresh.victim.actor))) { ui.notifications?.warn?.(`${item.name}: the creature its Strike hit isn't there any more (or its token is now another creature) — it can't be used now.`); return null; }
             const target = victimToken ?? fresh.target;
@@ -1608,6 +1691,9 @@ export async function cardsForRiders(message) {
         pendingNextHit.delete(actor.uuid);
         await postCard({ plan: armed.plan, item: armed.item, sourceActor: actor, sourceToken: message.token ?? null, tokens: [target], rider: { strikeName: strike.name, cost: "free" } });
     }
+    // (Recheck 104: another attack by it after the activity's hit, its damage still unrolled — the bonus back off before that Strike's damage.)
+    const waiting = armedToggles.get(actor.uuid);
+    if (waiting?.hit && !pendingActivities.get(actor.uuid)?.toggle) await restoreToggle(actor.uuid, waiting);
     // (The activity's Strike, hit or miss, uses it up.)
     const pending = pendingActivities.get(actor.uuid);
     // (Recheck 102: an activity with a toggle is its token's, this turn's — another token of the same actor, or a later turn, doesn't take it.)
@@ -1626,7 +1712,8 @@ export async function cardsForRiders(message) {
         const used = granted ? { name: granted.name.replace(/\b\w/g, (letter) => letter.toUpperCase()), system: strike?.system ?? {}, actor } : strike;
         // (Recheck 22: an any-Strike assist takes a weapon or natural Strike, never a spell's attack roll.)
         const spellAttack = pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
-        if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {
+        if (!spellAttack && pending.plan.series && (granted || strikeMatches(pending.plan, strike))) await seriesStrike(message, pending, { actor, strike: used, target, targetToken, context, hit });
+        else if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {
             // (Batch 152, Fan of Daggers: each of its Strikes, a card on a critical hit only.)
             if (pending.left > 1) pending.left--;
             else pendingActivities.delete(actor.uuid);
@@ -1638,6 +1725,8 @@ export async function cardsForRiders(message) {
                         const safe = htmlEscape;
                 await noteToGM(actor, message.token ?? null, [`<strong>${safe(pending.item.name)}</strong>: ${safe(used?.name ?? "its Strike")} — ${degree}${target?.name ? ` against ${safe(target.name)}` : ""}. The GM applies its printed result.`]);
             } else if (hit && target?.actor && !(pending.critOnly && context.outcome !== "criticalSuccess")) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
+            // (Follow-up audit A3: a failure that still deals damage — its card by that degree.)
+            else if (context.outcome === "failure" && pending.plan.onHit?.missDamage?.length && target?.actor) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
             // (Focused Assault, batch 43: a failure, not a critical one, still deals the Strike's damage.)
             else if (context.outcome === "failure" && pending.plan.failureDamage && target?.actor) await noteToGM(actor, message.token ?? null, [`<strong>${pending.item.name}</strong>: a failure still deals one ${used.name} Strike's damage to ${target.name}. Roll the Strike's damage from its attack card (not the extra dice).`]);
         }
@@ -2084,8 +2173,15 @@ async function activityCard(message, pending, { actor, strike, target, targetTok
     const rider = activityRider(pending.plan, { strikeType, targetProne: Boolean(target?.actor?.hasCondition?.("prone")), targetTraits: [...(target?.actor?.traits ?? [])] });
     if (!rider) return;
     const sourceToken = message.token ?? pending.token ?? null;
-    if (rider.plan) await activityResults(message, pending, rider, { actor, strike, target, targetToken, context, sourceToken });
+    // (Follow-up audit A3: a degree whose row brings nothing — Cruel Shot's hit with its sheet's own dice — no card.)
+    const row = rider.plan?.resolution?.outcomes?.[context.outcome];
+    const empty = row && row.damage?.mode === "none" && !row.effects?.length && !row.forcedMovement && !row.nativeEffects;
+    if (rider.plan && !(empty && pending.plan.onHit?.missDamage?.length)) await activityResults(message, pending, rider, { actor, strike, target, targetToken, context, sourceToken });
     // (Batch 127, Clobber: its save only against an off-guard target — a line for the GM.)
+    // (Follow-up audit A3: a failure's damage — its degree's row only; a save or skill action comes with a hit alone, Hit 'Em Hard's with a critical one.)
+    const landed = ["success", "criticalSuccess"].includes(context.outcome);
+    if (!landed) return;
+    if (rider.save && rider.saveOn && rider.saveOn !== context.outcome) return;
     if (rider.save && fitsSize(target.actor.size, rider.size)) await postCard({ plan: rider.save, item: pending.item, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "activity" }, ...(rider.saveIf === "off-guard" ? { warning: "Only if the target is off-guard." } : {}) });
     // A skill action after the hit (batch 35: Terrifying Charge's Demoralize): PF2e's basic action, its card on the creature hit.
     const follow = rider.follow ? basics()[rider.follow] : null;
