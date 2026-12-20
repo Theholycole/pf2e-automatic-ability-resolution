@@ -180,6 +180,8 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     listenForPresses();
     // (2026-10-29) The physical items PF2e deletes (the last dose of a consumable), for a card posted after: its level for an incapacitation save.
     Hooks.on("deleteItem", (item) => remember(item));
+    Hooks.on("updateCombat", (combat, changed) => { if ("turn" in changed || "round" in changed) nextHitTurn(combat); });
+    Hooks.on("deleteCombat", (combat) => { for (const [uuid, armed] of pendingNextHit) if (armed.combat?.id === combat.id) pendingNextHit.delete(uuid); });
     Hooks.on("createChatMessage", (message) => {
         if (!isActiveGM()) return;
         recordResult(message).catch((error) => console.error(`${MODULE_ID} | recording a roll`, error));
@@ -586,7 +588,7 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     const warning = formula ? rechargeWarning(item.actor, item.name) : null;
     if (plan?.resolution && plan.trigger?.nextHit) {
         const combat = game.combat?.started ? game.combat : null;
-        pendingNextHit.set(item.actor.uuid, { plan, item, at: Date.now(), combat: combat ? { id: combat.id, round: combat.round, turn: combat.turn } : null });
+        pendingNextHit.set(item.actor.uuid, { plan, item, at: Date.now(), actorId: item.actor.id, tokenId: (sourceToken?.document ?? sourceToken)?.id ?? null, combat: combat ? { id: combat.id, round: combat.round, turn: combat.turn } : null });
         const escape = (value) => String(value ?? "").replace(/[&<>"']/g, "");
         await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: until the start of its next turn, the first creature its ${escape(plan.trigger.nextHit.strike)} Strike hits rolls the save.${plan.requires ? ` Only if: ${escape(plan.requires)}.` : ""}`]);
         return;
@@ -607,6 +609,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             ui.notifications?.warn?.(`${item.name}: target exactly one creature adjacent to ${sourceToken?.name ?? item.actor.name}${sourceToken ? "" : " (its token on the scene)"}.`);
             return;
         }
+        // (Saves audit, Ball Lightning Breath: one damage roll; the primary's card, then the arcs' to its nearest creatures at their own DC.)
+        if (plan.chain) { await chainCards(item, plan, sourceToken, chosenTargets, warning); return; }
         const fixed = sourceToken ? areaRecipients(plan, sourceToken) : null;
         const tokens = plan.targeting?.target === "self" ? (sourceToken ? [sourceToken.object ?? sourceToken] : [])
             : fixed ? fixed
@@ -931,10 +935,25 @@ const ACTIVITY_WAIT = 10 * 60 * 1000;
 const pendingPoisons = new Map();
 // (Saves audit pilot, Lizard Frill: armed until the start of its next turn — the first creature its named Strike hits gets the save card.)
 const pendingNextHit = new Map();
+// (Recheck 10: in an encounter, gone when its own turn starts again or the encounter changes or ends — the turn hook below; the minute's
+// timeout only for one armed outside an encounter.)
 function nextHitLapsed(armed) {
     const combat = game.combat?.started ? game.combat : null;
-    if (armed.combat && combat?.id === armed.combat.id) return combat.round > armed.combat.round && (combat.round > armed.combat.round + 1 || combat.turn >= armed.combat.turn);
+    if (armed.combat) {
+        if (!combat || combat.id !== armed.combat.id) return true;
+        // (Also read from the turn order as it is now — its own turn reached again since it was armed, wherever it now sits.)
+        const index = (combat.turns ?? []).findIndex((entry) => (armed.tokenId && entry?.tokenId === armed.tokenId) || (armed.actorId && entry?.actorId === armed.actorId));
+        return combat.round > armed.combat.round + 1 || (combat.round === armed.combat.round + 1 && index >= 0 && combat.turn >= index);
+    }
     return Date.now() - armed.at > 60000;
+}
+function nextHitTurn(combat) {
+    for (const [uuid, armed] of pendingNextHit) {
+        if (!armed.combat) continue;
+        if (combat.id !== armed.combat.id) continue;
+        const actor = combat.combatant?.actor ?? combat.combatant?.token?.actor;
+        if (actor?.uuid === uuid || combat.combatant?.actorId === armed.actorId) pendingNextHit.delete(uuid);
+    }
 }
 // Each monster's last Strike, hit or miss (batch 36): the creature a follow-up acts on, and the Strike's degree.
 const lastStrikes = new Map();
@@ -947,6 +966,8 @@ async function followUpCard(item, plan, sourceToken, warning) {
     const fits = fresh && followUpFits(plan.trigger.followUp, { outcome: fresh.context.outcome, strikeName: fresh.strike.name, ranged: !!fresh.strike.isRanged, attackEffects: fresh.strike.system?.attackEffects?.value ?? [] });
     const token = sourceToken ?? fresh?.sourceToken ?? null;
     if (fits && plan.resolution.check?.statistic === "strike") return degreeCard(fresh.message, item, plan, { ...fresh, sourceToken: token, cost: "action" });
+    // (Recheck 10: a strict follow-up uses up that hit — one card from one Strike.)
+    if (fits && plan.trigger.followUp.strict) lastStrikes.delete(item.actor.uuid);
     if (fits) return postCard({ plan, item, sourceActor: item.actor, sourceToken: token, tokens: [fresh.target], rider: { strikeName: fresh.strike.name, cost: "action" }, warning });
     const need = plan.trigger.followUp;
     // (Recheck 8, Umbral Veil: no hit just before, no card — its requirement isn't the GM's guess.)
@@ -984,6 +1005,8 @@ async function cardsForRiders(message) {
     const hit = ["success", "criticalSuccess"].includes(context.outcome);
     const targetToken = context.target?.token ? await fromUuid(context.target.token) : null;
     const target = targetToken?.object ?? targetToken;
+    // (Recheck 10: a Strike with no creature to find still comes between — the old hit is gone.)
+    if (!target?.actor) lastStrikes.delete(actor.uuid);
     if (target?.actor) lastStrikes.set(actor.uuid, { message, actor, strike, target, targetToken, context, sourceToken: message.token ?? null, at: Date.now() });
     // (A poisoned weapon, batch 41: a weapon Strike, not an unarmed attack; it hits, or a critical miss wastes the poison.)
     const poisoned = pendingPoisons.get(actor.uuid);
@@ -1305,8 +1328,16 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
     }
     let posted = null;
     if (formula) {
+        const capped = Boolean(plan.capAtThreshold);
+        const hp = item.actor.system?.attributes?.hp ?? {};
+        const tops = (hp.thresholds ?? []).map((entry) => Number(entry?.hp)).filter(Number.isFinite).sort((a, b) => a - b);
+        const top = capped ? tops.find((value) => value >= Number(hp.value)) ?? null : null;
+        const before = Number(hp.value) || 0;
         const DamageRoll = damageRollClass();
-        const roll = await new DamageRoll(`(${formula})[healing]`).evaluate();
+        // (A plain roll when the module writes the healing — no PF2e Apply on it to heal a second time.)
+        const made = top !== null ? new Roll(formula) : new DamageRoll(`(${formula})[healing]`);
+        const evaluated = await made.evaluate();
+        const roll = evaluated?.toMessage ? evaluated : Object.assign(made, { total: evaluated?.total ?? made.total });
         const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
         const lines = [plan.requires ? `Only if: ${plan.requires}.` : null, ...(plan.notes ?? [])].filter(Boolean).map(escape);
         // (Recheck 7: a hidden creature's healing is the GMs' roll, the speaker unnamed.)
@@ -1314,23 +1345,50 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
         const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
         // (Recheck 9, Bolster the Wounded: "can't increase … beyond the maximum of its current Hit Point threshold" — a troop's segment top,
         // the healing applied by the module, capped and read back; thresholds unknown, the GM caps it by hand.)
-        const capped = (plan.notes ?? []).some((note) => /current Hit Point threshold/i.test(note));
-        const hp = item.actor.system?.attributes?.hp ?? {};
-        const tops = (hp.thresholds ?? []).map((entry) => Number(entry?.hp)).filter(Number.isFinite).sort((a, b) => a - b);
-        const top = capped ? tops.find((value) => value >= Number(hp.value)) ?? null : null;
-        if (capped && top !== null) {
-            const before = Number(hp.value) || 0;
-            const gain = Math.max(0, Math.min(roll.total, top - before));
-            if (gain > 0) await item.actor.update({ "system.attributes.hp.value": before + gain });
+        // (Recheck 10: the cap from the plan; the receipt posted first — with no PF2e Apply button when the module writes the healing — then the
+        // write, so a failed post changes nothing and a written heal is never offered again.)
+        const gain = top !== null ? Math.max(0, Math.min(roll.total, top - before)) : 0;
+        if (top !== null) lines.push(`Applied: ${gain} (its threshold's maximum is ${top}).`);
+        posted = await Promise.resolve(roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}`, ...(secret ? { whisper: gmIds, blind: true } : {}) }, secret ? { rollMode: "blindroll" } : {})).catch(() => null);
+        if (posted && top !== null && gain > 0) {
+            await Promise.resolve(item.actor.update({ "system.attributes.hp.value": before + gain })).catch(() => null);
             const after = Number(item.actor.system?.attributes?.hp?.value) || 0;
-            if (after !== before + gain) { await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: rolled ${roll.total}, but the healing couldn't be written — the GM heals it by hand (at most to ${top}).`]); return null; }
-            lines.push(`Applied: ${gain} (its threshold's maximum is ${top}).`);
+            if (after !== before + gain) await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: rolled ${roll.total}, but the healing couldn't be written — the GM heals it by hand (at most to ${top}).`]);
         }
-        posted = await roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}`, ...(secret ? { whisper: gmIds, blind: true } : {}) }, secret ? { rollMode: "blindroll" } : {});
     }
     const recharge = rechargeFormula(item, plan);
     if (recharge) await noteToGM(item.actor, sourceToken, [warning, await startRecharge({ actor: item.actor, item, formula: recharge, tokenUuid: sourceToken?.uuid ?? null })].filter(Boolean));
     return posted;
+}
+
+async function chainCards(item, plan, sourceToken, chosen, warning) {
+    if (chosen.length !== 1) { ui.notifications?.warn?.(`${item.name}: target its one primary creature first.`); return; }
+    const primary = chosen[0];
+    const component = plan.resolution.sharedDamage.components[0];
+    const kinds = /\[([^\]]+)\]\s*$/.exec(component.formula)?.[1] ?? "untyped";
+    const roll = await new Roll(component.formula.replace(/\[[^\]]+\]\s*$/, "")).evaluate();
+    const secret = hiddenTokenOf(sourceToken) || hiddenTokenOf(primary);
+    const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+    await roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${String(item.name).replace(/[&<>"']/g, "")}</strong>: damage, the same for every bolt`, ...(secret ? { whisper: gmIds } : {}) });
+    const fixed = (check, keepRecharge) => {
+        const next = foundry.utils.deepClone(plan);
+        delete next.chain;
+        next.resolution.sharedDamage.components = [{ ...component, formula: `${roll.total}[${kinds}]` }];
+        if (check) next.resolution.check = check;
+        if (!keepRecharge && next.trigger?.recharge) { next.trigger = { ...next.trigger }; delete next.trigger.recharge; }
+        return next;
+    };
+    await postCard({ plan: fixed(null, true), item, sourceActor: item.actor, sourceToken, tokens: [primary], warning });
+    const at = primary.document ?? primary;
+    const scene = at?.parent;
+    const grid = scene ? gridOf(scene) : null;
+    const source = sourceToken?.document ?? sourceToken;
+    const near = grid ? scene.tokens.filter((other) => (other.uuid ?? other.id) !== (at.uuid ?? at.id) && (other.uuid ?? other.id) !== (source?.uuid ?? source?.id) && sameLevel(at, other) && other.actor?.isOfType?.("creature") && !(other.actor.isDead ?? false))
+        .map((other) => ({ other, feet: distanceFeet(box(at, grid.size), box(other, grid.size), grid) })).filter(({ feet }) => feet <= plan.chain.within).sort((a, b) => a.feet - b.feet) : [];
+    const arcs = near.slice(0, plan.chain.count);
+    if (!arcs.length) return;
+    const tie = near.length > arcs.length && near[arcs.length].feet === arcs.at(-1).feet && !hiddenTokenOf(near[arcs.length].other) ? ` ${near[arcs.length].other.name} is as close as the last: the GM may swap them.` : "";
+    await postCard({ plan: fixed(plan.chain.check, false), item, sourceActor: item.actor, sourceToken, tokens: arcs.map(({ other }) => other.object ?? other), warning: `The arcs from ${primary.name ?? at.name}: the same ${roll.total} damage.${tie}` });
 }
 
 // A creature's senses' slugs, as PF2e keeps them ("greater-darkvision"); null when the sheet doesn't say.
@@ -1620,6 +1678,7 @@ async function press(message, action, targetId, data = {}) {
         const fromSource = state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? await fromUuid(state.source.tokenUuid ?? "").catch(() => null) : null;
         if ((state.plan?.targeting?.around || state.plan?.targeting?.inSpace) && !fromSource) throw new Error(`${state.source.name} isn't on the scene any more, so its area can't be refreshed.`);
         // (Recheck 9, Umbral Veil: the creature its Strike hit, and no other.)
+        if (state.plan?.trigger?.nextHit) throw new Error(`${state.ability.name} is on the first creature its Strike hit; its target can't change.`);
         if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
         let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];

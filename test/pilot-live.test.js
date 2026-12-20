@@ -122,3 +122,19 @@ test("a fixed area whose source has gone: Refresh area refuses rather than takin
     finally { scene.tokens.splice(at, 0, src); }
     assert.deepEqual(card.flags[ID].card.targets.map((t) => t.name), ["Ally", "Bog"]);
 });
+
+test("Ball Lightning Breath: one roll; the primary at DC 24, the three nearest within 30 feet at DC 22, the same damage, recharge once", async () => {
+    reset(); const count = posted.length;
+    const near1 = token("N1", 200), near2 = token("N2", 300), near3 = token("N3", 400), farther = token("N4", 900);
+    scene.tokens.push(near1, near2, near3, farther);
+    const original = globalThis.Roll;
+    globalThis.Roll = class { constructor(f) { this.formula = f; } async evaluate() { this.total = 23; return this; } async toMessage(data) { posted.push({ roll: this.total, ...data }); return { id: "roll" }; } };
+    try {
+        await play(32, [ally]);
+        const cards = posted.slice(count).filter((m) => m.flags?.[ID]?.card);
+        assert.equal(posted.slice(count).filter((m) => m.roll).length, 1);
+        const [primary, arcs] = cards.map((m) => m.flags[ID].card);
+        assert.deepEqual([primary.targets.map((t) => t.name), primary.plan.resolution.check.against.value, primary.plan.resolution.sharedDamage.components[0].formula, Boolean(primary.plan.trigger.recharge)], [["Ally"], 24, "23[electricity]", true]);
+        assert.deepEqual([arcs.targets.map((t) => t.name), arcs.plan.resolution.check.against.value, arcs.plan.resolution.sharedDamage.components[0].formula, Boolean(arcs.plan.trigger.recharge)], [["Bog", "N1", "N2"], 22, "23[electricity]", false]);
+    } finally { globalThis.Roll = original; scene.tokens.splice(scene.tokens.indexOf(near1), 4); }
+});

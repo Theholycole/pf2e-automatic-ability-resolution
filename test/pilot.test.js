@@ -67,6 +67,7 @@ test("Bolster the Wounded: as its turn ends, hurt, it heals itself 5d10; the thr
     const p = reaction(467);
     assert.deepEqual([p.trigger.event, p.trigger.wounded, p.targeting.target, p.resolution.native.healing.components[0].formula], ["own-turn-end", true, "self", "5d10"]);
     assert.match(p.notes.join(" "), /threshold/);
+    assert.equal(p.capAtThreshold, true);
 });
 
 test("Lizard Frill: armed for the first sharp edge hit before its next turn; Will 14, frightened 1 or 2", () => {

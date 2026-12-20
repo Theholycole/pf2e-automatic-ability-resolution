@@ -691,7 +691,9 @@ async function defend(message, context, scene, combat, attacker) {
             const wanted = (plan.trigger.damageTypes ?? []).flatMap((type) => (type === "physical" ? ["bludgeoning", "piercing", "slashing"] : [type]));
             const dealt = options.map((option) => /^item:damage:type:(\w+)$/.exec(option)?.[1]).filter(Boolean);
             if (wanted.length && dealt.length && !dealt.some((type) => wanted.includes(type))) continue;
-            const confirm = wanted.length ? `Did ${attacker.name}'s attack deal ${wanted.length > 1 ? `${wanted.slice(0, -1).join(", ")} or ${wanted.at(-1)}` : wanted[0]} damage to ${mine.token.name}?` : null;
+            // (Recheck 10, Internal Furnace: "hits it with a physical attack" — the hit is known; only its kind may need asking, and a known physical one needs no question.)
+            const physicalHit = plan.trigger.touchToo;
+            const confirm = physicalHit ? (dealt.length ? null : `Was ${attacker.name}'s attack a physical one (bludgeoning, piercing or slashing)?`) : wanted.length ? `Did ${attacker.name}'s attack deal ${wanted.length > 1 ? `${wanted.slice(0, -1).join(", ")} or ${wanted.at(-1)}` : wanted[0]} damage to ${mine.token.name}?` : null;
             return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(context.outcome)} against it`, note: damageNote(plan.trigger), free: !!plan.trigger.free, confirm });
         }
         // Only a hit it could undo (turning a miss into a critical miss rarely matters).

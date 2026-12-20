@@ -55,7 +55,7 @@ export function multiSave(item, plan, actor = null) {
     if (!resolution?.outcomes || resolution.kind !== "save" || !resolution.check) return plan;
     plan = asFailure(html, plan) ?? plan;
     const own = resolution.check.statistic;
-    for (const read of [fallIntoDamage, conditionThenSave, delayedSave, besideSave, byOpenFlame, typeChoice, dcByLight, dcByUse]) {
+    for (const read of [fallIntoDamage, conditionThenSave, delayedSave, besideSave, byOpenFlame, typeChoice, dcByLight, dcByUse, chainBolt]) {
         const next = read(html, plan, own, actor);
         if (next) return next;
     }
@@ -262,4 +262,16 @@ function byOpenFlame(html, plan, own) {
     for (const degree of DEGREES) flame.resolution.outcomes[degree].followUps = [...(flame.resolution.outcomes[degree].followUps ?? []), { kind: "save", check: saveCheck(match[1], match[2], true), sharedDamage: explosion, outcomes: basicRows(components.map((component) => component.id)) }];
     if (match[3]) flame.resolution.reminders = [...(flame.resolution.reminders ?? []), plain(match[3]).replace(/^, after which /i, "Then ").replace(/$/, ".")];
     return { builtin: "modes", actions: 1, trigger: plan.trigger, modes: [{ name: "Not by an open flame", plan: without }, { name: "By an open flame (it ignites)", plan: flame }] };
+}
+
+// (Saves audit, Ball Lightning Breath: "The lightning then arcs to up to three secondary targets within 30 feet of the primary target, striking the
+// closest available targets first. The secondary bolts … deal the same rolled damage value as the primary bolt (DC 22 basic Reflex)." — one roll
+// for all; the arcs' card follows at its own DC.)
+function chainBolt(html, plan, own) {
+    const match = new RegExp(`arcs to up to (\\w+) secondary targets within (\\d+) feet of the primary target, striking the closest available targets first\\. The secondary bolts each strike one secondary target and deal the same rolled damage value as the primary bolt \\(@Check\\[(\\w+)\\|dc:(\\d+)(\\|basic)?[^\\]]*\\] save\\)`, "i").exec(html);
+    const components = plan.resolution.sharedDamage?.components ?? [];
+    if (!match || components.length !== 1 || plan.targeting?.target !== "1 creature") return null;
+    const count = { one: 1, two: 2, three: 3, four: 4, five: 5 }[match[1].toLowerCase()] ?? Number(match[1]);
+    if (!count) return null;
+    return { ...plan, chain: { count, within: Number(match[2]), check: saveCheck(match[3], match[4], Boolean(match[5])) } };
 }

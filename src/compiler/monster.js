@@ -11242,7 +11242,9 @@ function selfHeal(item) {
         ...(requires ? { requires } : {}),
         // (Batch 230, Shed Armor: "this ability can't be used again until 1 hour has passed" — once a fight.)
         ...(/\bcan(?:'t|not) be used again until (?:1|an?|one) (?:hour|day)\b/i.test(effect) ? { oncePerFight: true } : {}),
-        ...(notes.length ? { notes } : {})
+        ...(notes.length ? { notes } : {}),
+        // (Recheck 10: Bolster the Wounded's "can't increase … beyond the maximum of its current Hit Point threshold" — the cap as data, not a note's words.)
+        ...(notes.some((note) => /\bbeyond the maximum of its current Hit Point threshold\b/i.test(note)) ? { capAtThreshold: true } : {})
     };
 }
 
