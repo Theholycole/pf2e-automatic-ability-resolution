@@ -171,7 +171,9 @@ test("tokenless with two active encounters: no unmarked end-of-turn effect, a GM
 test("Stone Throes: Petrified on itself on Apply; other stone words not taken", async () => {
     const { selfPetrify } = await import("../src/compiler/save-assist.js");
     const stone = selfPetrify(action("Stone Throes", "<p>Thessekka turns her own body into solid stone like a statue and immediately becomes Petrified. Any creature grabbed or restrained by her becomes Immobilized; to get free, the creature must succeed at a @Check[acrobatics|dc:36] check to Escape.</p>", []));
-    assert.deepEqual([stone.targeting.target, stone.resolution.outcomes.success.effects.map((effect) => effect.slug), stone.privateWords], ["self", ["petrified"], true]);
+    assert.deepEqual([stone.builtin, stone.ends, stone.privateWords], ["self-petrify", undefined, true]);
+    const thessekka = selfPetrify(action("Stone Throes", "<p>Thessekka turns her own body into solid stone like a statue and immediately becomes Petrified. The only action Thessekka can take while petrified is to use Stone Throes again to end the effect.</p>", []));
+    assert.equal(thessekka.ends, true);
     assert.equal(selfPetrify(action("Stone Skin", "<p>The golem turns its skin to stone, gaining resistance 5.</p>", [])), null);
     assert.equal(selfPetrify(action("Stone Throes", "<p>It turns its own body into solid stone like a statue and immediately becomes Petrified.</p>", [], { type: "reaction" })), null);
 });
@@ -189,4 +191,40 @@ test("Change Shape into a swarm: two ways, the change by hand and the swarm's ba
     assert.ok(plan.modes[1].plan.notes.some((note) => /plague of ancients/.test(note)));
     const plainShape = compileAbility(action("Change Shape", "<p>It takes the shape of a wolf.</p><p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>", [], { traits: ["polymorph"] }), {});
     assert.equal(plainShape.builtin, "no-effect");
+});
+
+// (Recheck 33) Stone Throes played: its own Petrified on itself, marked; used again (Thessekka) only that one goes; a Petrified it didn't make
+// is left; no card anyone could redirect.
+test("Stone Throes: marked Petrified on itself, End removes only its own", async () => {
+    const { selfPetrify } = await import("../src/compiler/save-assist.js");
+    notes.length = 0;
+    const conditions = [];
+    const actor = { uuid: "Actor.t", name: "Thessekka", itemTypes: { condition: conditions, melee: [], effect: [] },
+        async increaseCondition(slug) { if (!conditions.some((entry) => entry.slug === slug)) conditions.push({ id: `c${conditions.length + 1}`, slug, flags: {}, async update(data) { for (const [key, value] of Object.entries(data)) { const path = key.split("."); const last = path.pop(); path.reduce((o, k) => (o[k] ??= {}), this)[last] = value; } } }); },
+        async deleteEmbeddedDocuments(_type, ids) { for (const id of ids) conditions.splice(conditions.findIndex((entry) => entry.id === id), 1); } };
+    const html = "<p>Thessekka turns her own body into solid stone like a statue and immediately becomes Petrified. The only action Thessekka can take while petrified is to use Stone Throes again to end the effect.</p>";
+    const item = { ...action("Stone Throes", html, []), id: "st", uuid: "Item.st", actor };
+    const token = { uuid: "Token.t", name: "Thessekka", actor, document: { uuid: "Token.t" } };
+    await live.playAbility(item, selfPetrify(item), token, []);
+    assert.deepEqual(conditions.map((entry) => [entry.slug, entry.flags["pf2e-automatic-ability-resolution"]?.selfPetrify]), [["petrified", "st"]]);
+    assert.equal(notes.some((note) => note.content?.includes?.("aar-card")), false);
+    await live.playAbility(item, selfPetrify(item), token, []);
+    assert.equal(conditions.length, 0, "ended by using it again");
+    conditions.push({ id: "other", slug: "petrified", flags: {} });
+    await live.playAbility(item, selfPetrify(item), token, []);
+    assert.deepEqual(conditions.map((entry) => entry.id), ["other"], "a Petrified it didn't make is left");
+    assert.match(notes.at(-1).content, /not from this/);
+});
+
+// (Recheck 33) The swarm's way: its space, enemies only for the rats (every other creature for Biting Flies), the printed area options, the
+// riders for the GM.
+test("swarm ways: in its space, who, area options and riders", async () => {
+    const { compileAbility } = await import("../src/compiler/index.js");
+    const rats = compileAbility(action("Change Shape", "<p>The nosferatu transforms into a swarm of rats. In this swarm form, the nosferatu can take an action to deal each enemy in the swarm's space @Damage[2d10[piercing]|options:area-damage] damage with a @Check[reflex|basic|dc:36|options:area-effect] save. A creature that fails its save is also exposed to plague of ancients.</p><p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>", [], { traits: ["polymorph"] }), {}).modes[1].plan;
+    assert.deepEqual([rats.targeting.inSpace, rats.targeting.foes, rats.saveOptions, rats.damageOptions], [true, true, ["area-effect"], ["area-damage"]]);
+    assert.deepEqual(rats.gmRiders.map((rider) => [rider.item, rider.degrees]), [["Plague of Ancients", ["failure", "criticalFailure"]]]);
+    const flies = compileAbility(action("Change Shape", "<p>Ezio transforms into a swarm of Tiny flies. He gains the Biting Flies action.</p><p><strong>Biting Flies</strong> <span class=\"action-glyph\">1</span> Each creature that shares a space with Ezio takes @Damage[3d8[piercing]] damage with a @Check[reflex|dc:25|basic] save. On a critical failure, Ezio also gains the benefits of Drinking that creature's Blood.</p><p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>", [], { traits: ["polymorph"] }), {}).modes[1];
+    assert.equal(flies.name, "Biting Flies");
+    assert.deepEqual([flies.plan.targeting.inSpace, flies.plan.targeting.foes, flies.plan.saveOptions], [true, undefined, undefined]);
+    assert.deepEqual(flies.plan.gmRiders.map((rider) => [rider.item, rider.degrees]), [["Drink Blood", ["criticalFailure"]]]);
 });

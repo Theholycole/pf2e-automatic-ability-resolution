@@ -10822,23 +10822,39 @@ function trailingNotes(item, options) {
 // save card at the GM's targets; what else it carries (plague exposure, Drink Blood) a note.)
 function swarmShape(item, options) {
     const html = String(item.system?.description?.value ?? "");
-    const damages = html.match(/@Damage\[[^\]]*\]\]?/g) ?? [];
-    const checks = html.match(/@Check\[reflex\|[^\]]*\]/gi) ?? [];
-    if (damages.length !== 1 || checks.length !== 1 || !/\bbasic\b/.test(checks[0]) || !/\btransforms? into a swarm\b/i.test(html)) return null;
-    const damage = /@Damage\[(?:[^\[\]]|\[[^\[\]]*\])*\]/.exec(html)?.[0];
+    // (Recheck 33: one balanced reader for the tags — "@Damage[2d10[piercing]|options:area-damage]" nests brackets.)
+    const TAG = /@(Damage|Check)\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]/g;
+    const tags = [...html.matchAll(TAG)];
+    const damages = tags.filter((tag) => tag[1] === "Damage");
+    const checks = tags.filter((tag) => tag[1] === "Check" && /^reflex\|/i.test(tag[2]));
+    if (damages.length !== 1 || checks.length !== 1 || tags.length !== 2 || !/\bbasic\b/.test(checks[0][2]) || !/\btransforms? into a swarm\b/i.test(html)) return null;
     const named = /<strong>([^<]+)<\/strong>\s*(?:<span class="action-glyph">\d<\/span>)?\s*Each creature that shares a space with/i.exec(html)?.[1]?.trim();
-    const after = htmlToPlainText(html.replace(/@\w+\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\{([^}]*)\})?/g, "$1")).replace(/\s+/g, " ");
+    // (Who: Biting Flies' "each creature that shares a space with" it — every other creature; the rats' "each enemy in" its space — enemies.)
+    const everyone = /\bEach creature that shares a space with\b/i.test(html);
+    const after = htmlToPlainText(html.replace(TAG, "")).replace(/\s+/g, " ");
     const rest = after.split(/(?<=[.!?])\s+/).filter((sentence) => /\b(?:fails?|critical failure)\b/i.test(sentence)).map((sentence) => sentence.trim());
+    // (Recheck 33: the printed area options kept — "options:area-effect" on the save, "options:area-damage" on the damage.)
+    const optionsOf = (body) => (/(?:^|\|)options:([^|\]]+)/.exec(body)?.[1] ?? "").split(",").map((option) => option.trim()).filter(Boolean);
+    const saveOptions = optionsOf(checks[0][2]);
+    const damageOptions = optionsOf(damages[0][2].replace(/\[(?:[^\[\]]|\[[^\[\]]*\])*\]/g, ""));
     let plan = null;
     try {
-        plan = compileMonsterAbility({ type: "action", name: named ?? "Swarm damage", system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, description: { value: `<p>Each enemy in its space takes ${damage} damage (${checks[0]} save).</p>` }, rules: [] } }, options);
+        plan = compileMonsterAbility({ type: "action", name: named ?? "Swarm damage", system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, description: { value: `<p>Each enemy in its space takes ${damages[0][0]} damage (${checks[0][0]} save).</p>` }, rules: [] } }, options);
     } catch {
         plan = null;
     }
     if (!plan?.resolution?.sharedDamage?.components?.length) return null;
+    // (Recheck 33: the riders as GM lines after Apply, each with its creature's own ability linked — Plague of Ancients on a failed save, Drink
+    // Blood's benefits on a critical failure; nothing applied or rolled for them.)
+    const gmRiders = rest.map((sentence) => {
+        const degrees = /\bcritical failure\b/i.test(sentence) ? ["criticalFailure"] : ["failure", "criticalFailure"];
+        const name = /\bplague of ancients\b/i.test(sentence) ? "Plague of Ancients" : /\bDrinking (?:that creature's |its |their )?Blood\b/i.test(sentence) ? "Drink Blood" : null;
+        return { degrees, text: sentence, ...(name ? { item: name } : {}) };
+    });
     return { builtin: "modes", actions: Number(item.system?.actions?.value) || 1, modes: [
         { name: "Change shape", plan: { builtin: "no-effect" }, notes: ["The change itself is the GM's: its Speeds, size and Strikes from the ability's text."] },
-        { name: named ?? "Swarm damage", plan: { ...plan, notes: [...(plan.notes ?? []), "To each enemy in its space: the GM's targets.", ...rest] } }
+        { name: named ?? "Swarm damage", plan: { ...plan, targeting: { target: everyone ? "each other creature in its space" : "each enemy in its space", range: null, area: null, inSpace: true, ...(everyone ? {} : { foes: true }) },
+            ...(saveOptions.length ? { saveOptions } : {}), ...(damageOptions.length ? { damageOptions } : {}), ...(gmRiders.length ? { gmRiders } : {}), notes: [...(plan.notes ?? []), ...rest] } }
     ] };
 }
 

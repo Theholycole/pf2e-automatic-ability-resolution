@@ -357,6 +357,9 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     // stand-in item; nothing naming the source.)
     const traits = saveTraitsOf(state);
     if (traits.length) check.traits = traits;
+    // (Recheck 33: the printed save options — "area-effect" — as words, so the owner's roll carries what the GM's does.)
+    const saveOptions = [...(state.check.rollOptions ?? []), ...(state.plan?.saveOptions ?? [])].filter((option) => /^area-effect$/.test(option));
+    if (saveOptions.length) check.rollOptions = [...new Set(saveOptions)];
     // (Recheck 3: a row already rolled — kept through a retarget — is made "rolled", no button: one renderer for making and refreshing.)
     const targets = playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid, done: target.degree ? "rolled" : null }));
     const phase = state.status !== "open" ? "resolved" : targets.every((row) => row.done) ? "rolled" : "open";
@@ -692,6 +695,9 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // not when the ability links PF2e's own effect (its card offers that).
     // (Batch 39: a bonus to its AC for a while, Dueling Parry; a plan with its own time only, not a rage's, whose PF2e effect is linked.)
     // (Batch 235: with no time of its own, its model's rounds — Raise Shields, Blood Fury, a rage with no PF2e effect; its healing too.)
+    // (Recheck 33, Stone Throes: Petrified on itself as it's used, marked as this ability's; used again where it ends that way, the marked one
+    // goes. A Petrified it didn't make is never touched.)
+    if (plan?.builtin === "self-petrify") { await selfPetrifyNow(item, plan, sourceToken); return; }
     if (plan?.builtin === "self-effect" && (plan.duration || plan.model) && (plan.damage?.length || plan.model?.modifiers?.length || plan.model?.resistances?.length || plan.model?.tempHp || plan.model?.regeneration || plan.model?.materials?.length || plan.model?.toggle || plan.model?.hitBack || plan.model?.fastHealing) && !/@UUID\[Compendium\.[\w-]+\.[\w-]*effects?\.Item\./i.test(item.system?.description?.value ?? "")) {
         // (State family: a requirement, trigger, frequency or cost the module can't see — the GM confirms on the printed words first.)
         if (plan.nativeToggle && plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
@@ -880,6 +886,25 @@ export async function retireTurnEffects(combat, ended = false, only = null) {
         }).map((effect) => effect.id);
         if (done.length) await actor.deleteEmbeddedDocuments("Item", done);
     }
+}
+
+async function selfPetrifyNow(item, plan, sourceToken) {
+    const actor = sourceToken?.actor ?? item.actor;
+    const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+    const say = (line) => Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item.name)}</strong>: ${line}</p>${plan.gmText ? `<p>As printed: ${htmlEscape(plan.gmText)}</p>` : ""}`, speaker: { alias: "GM" }, whisper: gms })).catch(() => null);
+    const conditions = () => [...(actor?.itemTypes?.condition ?? [])].filter((condition) => condition.slug === "petrified");
+    const marked = conditions().filter((condition) => condition.flags?.[MODULE_ID]?.selfPetrify === item.id);
+    if (marked.length) {
+        if (!plan.ends) return say("it's already Petrified by this; ending it is the GM's.");
+        await actor.deleteEmbeddedDocuments("Item", marked.map((condition) => condition.id));
+        return say("its Petrified from this ends.");
+    }
+    if (conditions().length) return say("it's already Petrified (not from this) — nothing changed.");
+    await actor.increaseCondition("petrified");
+    const made = conditions()[0];
+    if (!made) return say("PF2e didn't add Petrified — add it by hand.");
+    await made.update({ [`flags.${MODULE_ID}.selfPetrify`]: item.id });
+    return say(`it's Petrified${plan.ends ? `; use ${htmlEscape(item.name)} again to end it` : ""}. The creatures it holds are the GM's.`);
 }
 
 // (State family) The printed words to the GM, "Can it do this now?": true to go on; no dialog or a no, a GM note and false.
@@ -1615,7 +1640,9 @@ export function areaRecipients(plan, sourceToken) {
     const grid = scene ? gridOf(scene) : null;
     if (!grid || !(plan.targeting?.around || plan.targeting?.inSpace)) return null;
     const feet = plan.targeting.inSpace ? 0 : Number(plan.targeting.area?.value) || 0;
+    // (Recheck 33: "each enemy in its space" — not its own side.)
     return scene.tokens.filter((other) => (other.uuid ?? other.id) !== (source.uuid ?? source.id) && sameLevel(source, other) && other.actor?.isOfType?.("creature") && !(other.actor.isDead ?? false)
+        && (!plan.targeting.foes || other.disposition !== source.disposition)
         && distanceFeet(box(source, grid.size), box(other, grid.size), grid) <= feet).map((other) => other.object ?? other);
 }
 
@@ -1742,7 +1769,7 @@ async function rollTarget(message, target) {
         const saveBonus = state.check.bonus && game.pf2e?.Modifier ? [new game.pf2e.Modifier({ label: state.ability.name, modifier: state.check.bonus.value, type: state.check.bonus.type })] : [];
         // (2026-10-27: an incapacitation effect — PF2e improves the save of a creature above the effect's level: the item's, a spell's twice its
         // rank, otherwise the source's. 2026-10-29: an item PF2e has deleted since, the last dose, as a stand-in at its level — standIn.)
-        return statistic.roll({ dc: { value: state.check.dc, label: `${state.ability.name} DC` }, identifier, skipDialog: true, item, origin: source, ...(saveBonus.length ? { modifiers: saveBonus } : {}), ...(state.check.misfortune ? { rollTwice: "keep-lower" } : {}), ...(state.check.incapacitation || state.check.traits?.length ? { extraRollOptions: [...new Set([...(state.check.incapacitation ? ["incapacitation"] : []), ...(state.check.traits ?? [])])].map((trait) => `item:trait:${trait}`) } : {}), ...secret });
+        return statistic.roll({ dc: { value: state.check.dc, label: `${state.ability.name} DC` }, identifier, skipDialog: true, item, origin: source, ...(saveBonus.length ? { modifiers: saveBonus } : {}), ...(state.check.misfortune ? { rollTwice: "keep-lower" } : {}), ...(() => { const options = [...new Set([...(state.check.incapacitation ? ["incapacitation"] : []), ...(state.check.traits ?? [])])].map((trait) => `item:trait:${trait}`).concat(...new Set([...(state.check.rollOptions ?? []), ...(state.plan?.saveOptions ?? [])])); return options.length ? { extraRollOptions: [...new Set(options)] } : {}; })(), ...secret });
     }
     // (2026-10-31, the feat module's spell attack cards, Rainbow Beam: PF2e's own spell attack roll from the source's best spellcasting
     // entry — an attack roll, so target options, attack notes and reactions see it — against the target's DC; else the set modifier below.)
@@ -2025,16 +2052,30 @@ async function chooseMode(message, state, index) {
         if (refused) throw new Error(`${refused} Pick again once it is.`);
     }
     const check = cardCheck(mode.plan);
+    // (Recheck 33: a way whose area the printed text fixes — the swarm's space — takes who's in it now, not the picker's targets; no source on the
+    // scene, the GM adjudicates.)
+    let picked = state.targets;
+    let hiddenIn = false;
+    if (mode.plan.targeting?.inSpace || mode.plan.targeting?.around) {
+        const source = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+        const inside = source ? areaRecipients(mode.plan, source) : null;
+        if (!inside) throw new Error(`${state.source.name}'s space can't be read (its token isn't on the scene) — the GM decides who's in it.`);
+        hiddenIn = inside.some(hiddenTokenOf);
+        picked = inside.map((token) => ({ id: foundry?.utils?.randomID?.() ?? `t${Math.random().toString(36).slice(2, 10)}`, actorUuid: token.actor?.uuid, tokenUuid: (token.document ?? token).uuid, name: token.name ?? token.actor?.name }));
+    }
     const targets = [];
-    for (const target of state.targets) {
+    for (const target of picked) {
         const actor = await fromUuid(target.actorUuid).catch(() => null);
         targets.push({ ...target, dc: check?.kind === "check" ? (check.levelDC ? levelDCOf(actor?.level, check.levelDC.adjustment) : !check.against && Number.isFinite(check.dc) ? check.dc : actor?.getStatistic?.(check.against)?.dc?.value ?? null) : null });
     }
-    const next = createCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, targets, warning: state.warning });
+    // (Recheck 33: the way's own notes on its card.)
+    const next = createCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, targets, warning: [state.warning, ...(mode.plan.notes ?? [])].filter(Boolean).join(" ") || null });
+    const becameSecret = hiddenIn && !state.gmOnly;
+    if (hiddenIn) next.gmOnly = true;
     // (First save review: the picker's privacy carried to the way's card; a GMs' save card with players' visible creatures gets their companion.)
     if (state.gmOnly) next.gmOnly = true;
     if (state.sourceHidden) next.sourceHidden = true;
-    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...(becameSecret ? { whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) } : {}) });
     if (next.gmOnly && next.check?.kind === "save") {
         const tokens = (await Promise.all(next.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
         const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
@@ -2239,6 +2280,18 @@ async function applyCardNow(message) {
         throw new Error(`applied, but the card couldn't be updated (${error.message}). Press Apply again to record it; nothing is applied twice.`);
     }
     Hooks.callAll(`${MODULE_ID}.applied`, hook);
+    // (Recheck 33: the riders — Plague of Ancients on a failed save, Drink Blood's benefits on a critical failure — to the GMs, each with the
+    // creatures it applies to and the source's own ability linked; nothing applied or rolled for them.)
+    if (next.plan?.gmRiders?.length) {
+        const sourceActor = state.source.actorUuid ? await fromUuid(state.source.actorUuid).catch(() => null) : null;
+        const lines = next.plan.gmRiders.map((rider) => {
+            const who = next.targets.filter((target) => rider.degrees.includes(target.degree)).map((target) => htmlEscape(target.name));
+            if (!who.length) return null;
+            const own = rider.item ? sourceActor?.items?.find?.((entry) => entry.name?.toLowerCase() === rider.item.toLowerCase()) : null;
+            return `${who.join(", ")}: ${own ? `@UUID[${own.uuid}]{${htmlEscape(own.name)}}` : htmlEscape(rider.item ?? "")} — ${htmlEscape(rider.text)}`;
+        }).filter(Boolean);
+        if (lines.length) await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(state.ability.name)}</strong> — for the GM:</p>${lines.map((line) => `<p>${line}</p>`).join("")}`, speaker: { alias: "GM" }, whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) })).catch(() => null);
+    }
     if (next.mirrorId) await refreshMirror(game.messages?.get?.(message.id) ?? message).catch(() => null);
     return updated;
 }
