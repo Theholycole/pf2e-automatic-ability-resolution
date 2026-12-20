@@ -59,15 +59,43 @@ test("self-healing left alone: another's healing, after a Strike or with damage 
 });
 
 // (Saves audit, "Strike": an adventure creature's one-Strike activity — its Strike from the sheet, PF2e's roll; the words and degree to the GMs.)
-const armed = (id) => ({ ...adventure, items: texts[id].strikes.map((strike) => ({ type: "melee", name: strike.name, system: { traits: { value: strike.traits } } })) });
+const armed = (id) => ({ ...adventure, items: texts[id].strikes.map((strike) => ({ type: "melee", name: strike.name, system: { traits: { value: strike.traits }, range: strike.range ?? null } })) });
 test("strike assist: Wicked Blow's scythe, Sudden Throw's ranged Strike, Silencing Strike's only melee Strike — the printed words, damage types kept", () => {
     const blow = plan(139, armed(139));
     assert.deepEqual([blow.builtin, blow.strike, blow.strikeAssist, blow.actions], ["strike-activity", "Scythe", true, 2]);
     assert.match(blow.gmText, /takes 3d6 bleed damage and is Doomed 1/);
     assert.equal(plan(95, armed(95)).strike, "ranged");
-    assert.equal(plan(553, armed(553)).strike, "Greatsword");
+    // (Recheck 22: "He makes a Strike" — any of its Strikes, the thrown Harrow Card too.)
+    assert.deepEqual([plan(553, armed(553)).anyStrike, plan(553, armed(553)).strike], [true, null]);
 });
 
 test("strike assist left alone: an attack bonus, damage in place of the Strike's, a last-action requirement, several Strikes", () => {
     for (const id of [256, 468, 104, 118, 110]) assert.notEqual(plan(id, armed(id))?.strikeAssist, true, texts[id].name);
+});
+
+// (Recheck 22) The right roller and attack mode, or left manual.
+test("strike assist binds the attack mode: Palzu's ranged Jax, Felling Throw's own Strike; Sudden Throw and the portal's off-guard come first", () => {
+    const palzu = plan("s-palzu", armed("s-palzu"));
+    assert.deepEqual([palzu.strike, palzu.strikeRanged], ["Jax", true]);
+    const urnak = plan("s-urnak", armed("s-urnak"));
+    assert.deepEqual([urnak.strike, urnak.strikeRanged], ["Felling Throw", true]);
+    assert.match(plan(95, armed(95)).before, /DC 22 Perception/);
+    assert.match(plan("s-portal", armed("s-portal")).before, /Off-Guard/);
+});
+
+test("strike assist left manual: an ally's or a command's Strike, a Disarm, a teleport first, every creature at once, a later Strike", () => {
+    for (const id of ["s-hiss", "s-demon", "s-oni", "s-slurp", "s-shimmer", "s-blink", "s-arrows"]) assert.notEqual(plan(id, armed(id))?.strikeAssist, true, texts[id].name);
+    const still = { ...texts["s-portal"], name: "Standstill", html: "<p>The great ironbill becomes unnervingly still. The next creature the ironbill makes a Strike against is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} to the ironbill.</p>" };
+    texts["s-still"] = still;
+    assert.notEqual(plan("s-still", armed("s-portal"))?.strikeAssist, true);
+});
+
+test("strikeMatches keeps a Strike assist's mode: the ranged Jax, not the melee Jax, in either order", async () => {
+    const { strikeMatches } = await import("../src/live/activity.js");
+    const assist = { strike: "Jax", strikeRanged: true };
+    assert.equal(strikeMatches(assist, { name: "Jax", isRanged: false }), false);
+    assert.equal(strikeMatches(assist, { name: "Jax", isRanged: true }), true);
+    assert.equal(strikeMatches({ strike: null, strikeRanged: false }, { name: "Battle Axe", isRanged: false }), true);
+    assert.equal(strikeMatches({ strike: null, strikeRanged: false }, { name: "Shortbow", isRanged: true }), false);
+    assert.equal(strikeMatches({ anyStrike: true }, { name: "Harrow Card", isRanged: true }), true);
 });

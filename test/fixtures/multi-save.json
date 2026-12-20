@@ -665,5 +665,326 @@
   ],
   "html": "<p><strong>Trigger</strong> Lord Pandelay is hit by a weapon Strike</p><hr /><p><strong>Effect</strong> The runes on Lord Pandelay's ebon regalia flash in an unpleasant shimmering blast of light, increasing Pandelay's AC against the strike by 2 to AC 26, potentially causing the strike to miss or not be a critical hit. Pandelay reflexively directs this light to focus on any adjacent creature; that creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} from the blast of color (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure). If there are no viable targets to direct this flash of light onto in an adjacent space (such as if Pandelay uses this reaction against a creature who uses a weapon with reach or a ranged weapon), then the nauseating glyphs affect Pandelay himself, and he must attempt the @Check[will|dc:21] save.</p>",
   "actor": "Lord Pandelay"
+ },
+ "s-shimmer": {
+  "name": "Shimmer Step",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "primal",
+   "teleportation"
+  ],
+  "html": "<p>The shimmernewt surges forward so quickly it slips through space, teleporting to a target for an unexpected attack. The shimmernewt teleports to an empty space adjacent to a creature it can see within 60 feet, then attempts a jaws Strike against the creature. The target creature is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} against this Strike.</p>",
+  "actor": "Shimmernewt",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "range": null
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "unarmed"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-urnak": {
+  "name": "Felling Throw",
+  "type": "action",
+  "actions": 1,
+  "traits": [],
+  "html": "<p>Urnak makes a ranged Strike with his greataxe. He has a +25 attack modifier for this Strike and the thrown greataxe's range increment is 40 feet. If he damages a flying creature, it descends 120 feet, possibly falling on the ground.</p>",
+  "actor": "Urnak Lostwind",
+  "strikes": [
+   {
+    "name": "Felling Throw",
+    "traits": [
+     "magical",
+     "sweep",
+     "thrown-40"
+    ],
+    "range": null
+   },
+   {
+    "name": "Greataxe",
+    "traits": [
+     "magical",
+     "sweep"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-hiss": {
+  "name": "Hissing Command",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "auditory"
+  ],
+  "html": "<p>Equendia utters a swift command in Necril to strike at adjacent enemies. Any blackfrost zombies within 30 feet can use a reaction to attempt a melee Strike.</p>",
+  "actor": "Equendia",
+  "strikes": [
+   {
+    "name": "Composite Longbow",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "propulsive",
+     "reload-0",
+     "volley-30"
+    ],
+    "range": {
+     "increment": 100,
+     "max": null
+    }
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "magical",
+     "unarmed"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-palzu": {
+  "name": "Howling Bullet",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "fear"
+  ],
+  "html": "<p><strong>Requirements</strong> Palzu has rolled initiative but hasn't acted yet in combat</p>\n<hr />\n<p><strong>Effect</strong> Palzu lets loose a blood-curdling howl while firing his rifle, making the report sound unearthly and disturbing. Palzu makes a Jax Strike against a foe within 40 feet. On a hit, creatures in a @Template[emanation|distance:10] centered on the target hit must attempt a @Check[will|dc:26] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}.</p>",
+  "actor": "Palzu",
+  "strikes": [
+   {
+    "name": "Jax",
+    "traits": [
+     "concussive",
+     "fatal-aim-d10",
+     "magical",
+     "reload-1"
+    ],
+    "range": {
+     "increment": 40,
+     "max": null
+    }
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "agile",
+     "unarmed"
+    ],
+    "range": null
+   },
+   {
+    "name": "Jax",
+    "traits": [
+     "critical-fusion",
+     "finesse",
+     "forceful",
+     "magical",
+     "sweep"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-demon": {
+  "name": "Command Demon",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "auditory"
+  ],
+  "html": "<p><strong>Requirements</strong> The entodemonologist has a demon ally in melee with an enemy</p><hr /><p><strong>Effect</strong> The entodemonologist commands their ally to attack. The demon ally uses its reaction to make a Strike against its opponent.</p>",
+  "actor": "Arrogant Entodemonologist",
+  "strikes": [
+   {
+    "name": "Sickle",
+    "traits": [
+     "agile",
+     "finesse",
+     "trip"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-blink": {
+  "name": "Brimstone Blink",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "divine",
+   "unholy"
+  ],
+  "html": "<p>Marius makes a quick hop through the Pit to reappear close to an enemy in a cloud of brimstone and ash. Marius teleports to any square within 15 feet that is within reach of another creature, then makes a melee Strike against one creature within his reach. This movement does not provoke reactions.</p>",
+  "actor": "Maralictor Marius Salutio",
+  "strikes": [
+   {
+    "name": "Battle Axe",
+    "traits": [
+     "magical",
+     "sweep"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-slurp": {
+  "name": "Slurp Something Shiny",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "attack"
+  ],
+  "html": "<p>Warty makes a [[/act disarm]] attempt with his tongue Strike against a shiny object held by a target in reach.</p>",
+  "actor": "Warty",
+  "strikes": [
+   {
+    "name": "Jaws",
+    "traits": [],
+    "range": null
+   },
+   {
+    "name": "Tongue",
+    "traits": [
+     "reach-10"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-oni": {
+  "name": "Command Onidoshi",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "auditory",
+   "linguistic"
+  ],
+  "html": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> Gurglegut barks out a command to a single mountain oni in area <strong>D1</strong>. That oni can use a reaction to attempt a melee Strike against an adjacent foe.</p>",
+  "actor": "Gurglegut (Level 12)",
+  "strikes": [
+   {
+    "name": "Crossbow",
+    "traits": [
+     "magical",
+     "reload-1"
+    ],
+    "range": {
+     "increment": 120,
+     "max": null
+    }
+   },
+   {
+    "name": "Kukri",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "reach-10",
+     "trip"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-arrows": {
+  "name": "Arrows of Rage",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>The hazard makes an arrows of rage Strike against all non-Shoanti creatures within 60 feet of the cairn.</p>",
+  "actor": "Shoanti Ancestor Storm",
+  "strikes": [
+   {
+    "name": "Arrows of Rage",
+    "traits": [
+     "fire",
+     "magical",
+     "occult"
+    ],
+    "range": {
+     "increment": 60,
+     "max": null
+    }
+   }
+  ]
+ },
+ "s-silence": {
+  "name": "Silencing Strike",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "occult"
+  ],
+  "html": "<p><strong>Frequency</strong> once per round</p>\n<hr />\n<p><strong>Effect</strong> The Inquisitor attacks a foe with the intent of putting an end to their words. He makes a Strike. On a hit, the creature becomes magically silenced for 1 round. Any attempts to use an auditory action or a verbal component requires a successful @Check[flat|dc:10] or the action is lost. If the Inquisitor's Strike was a critical hit, the DC is @Check[flat|dc:15].</p>",
+  "actor": "The Inquisitor",
+  "strikes": [
+   {
+    "name": "Harrow Card",
+    "traits": [
+     "agile",
+     "magical",
+     "thrown"
+    ],
+    "range": {
+     "increment": 20,
+     "max": null
+    }
+   },
+   {
+    "name": "Greatsword",
+    "traits": [
+     "magical",
+     "versatile-p"
+    ],
+    "range": null
+   }
+  ]
+ },
+ "s-portal": {
+  "name": "Force an Opening",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "manipulate",
+   "teleportation"
+  ],
+  "html": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The kerulkagon creates a momentary portal next to a creature within 30 feet and makes a melee Strike through the portal as if the target were within its reach. The target is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} and gains no cover against the Strike.</p>",
+  "actor": "Threshold Kerulkagon",
+  "strikes": [
+   {
+    "name": "Beak",
+    "traits": [
+     "magical",
+     "reach-10",
+     "unholy"
+    ],
+    "range": null
+   },
+   {
+    "name": "Tail",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-10",
+     "unholy"
+    ],
+    "range": null
+   }
+  ]
  }
 }

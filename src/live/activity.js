@@ -79,6 +79,12 @@ export function strikeMatches(activity, strike) {
     const name = String(strike?.name ?? "").toLowerCase();
     // (2026-10-30, the feat module: a character's feat that says only "Make a Strike" — any of its Strikes.)
     if (activity?.anyStrike) return true;
+    // (Recheck 22: a Strike assist's attack mode — Palzu's ranged Jax, not his melee one of the same name.)
+    if (typeof activity?.strikeRanged === "boolean" && strike) {
+        const ranged = typeof strike.isRanged === "boolean" ? strike.isRanged : (strike.system?.traits?.value ?? []).some((trait) => /^(?:range|thrown)/.test(trait)) || Number(strike.system?.range?.increment ?? strike.system?.range?.max) > 0;
+        if (ranged !== activity.strikeRanged) return false;
+        if (!wanted) return true;
+    }
     if (!wanted) return !strike?.isRanged;
     // (Batch 97: "makes a ranged Strike" — any of its ranged Strikes.)
     if (wanted === "ranged" && !name.includes("ranged")) return !!strike?.isRanged;

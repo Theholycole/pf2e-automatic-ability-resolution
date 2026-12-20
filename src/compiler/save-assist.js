@@ -137,30 +137,51 @@ const strikesOf = (actor) => {
 export function strikeAssist(item, actor = item?.actor ?? item?.parent ?? null) {
     if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
     const html = String(item.system?.description?.value ?? "");
-    const text = plain(html.replace(/<\/p>\s*<hr\s*\/?>\s*<p>/g, ". ").replace(/<\/p>\s*<p>/g, " ")).replace(/@Damage\[\(?([^\[\]]+?)\)?\[([^\]]*)\][^\]]*\](?:\{([^}]*)\})?/g, (_, formula, type, label) => label ?? `${formula} ${type.replace(/,/g, " ")}`).replace(/\s+/g, " ").trim();
+    const text = plain(html.replace(/<\/p>\s*<hr\s*\/?>\s*<p>/g, ". ").replace(/<\/p>\s*<p>/g, " ")).replace(/\s+/g, " ").trim();
     if (/^\s*Trigger\b|\bTrigger\b(?=\s+[A-Z])/.test(text) || /\b(?:last|previous) action\b/i.test(text)) return null;
+    // (Recheck 22: someone else's Strike — an ally's reaction, "any zombies … can", a command —, a skill action or check with it (Disarm, Feint,
+    // Shove), a spell through it, every creature at once, or a teleport before it: not one pending Strike of its own.)
+    if (/\breactions?\b|\b(?:allies|ally|commands?|any [\w' -]+? can)\b(?=[^.]*\bStrike\b)|\[\[\/act\b|\b(?:Disarm|Feint|Feints|Shove|Trip|Grapple|Reposition|Demoralize|spells?|cast)\b|\bagainst all\b|\bnext (?:creature|time|Strike)\b|\bteleports?\b|\breappears?\b|\bemerges?\b/i.test(text)) return null;
     if (/\b(?:Strides?|Flies|Fly|Leaps?|Swims?|Climbs?|Steps?|moves?|Burrows?)\b|\b(?:two|three|four|five|six|several|multiple|up to|each|both)\b|\binstead\b|\bStrikes\b(?! (?:a|an|the) )/i.test(text)) return null;
     // (Damage it sets in place of the Strike's — "dealing 3d6+22 damage", "If the Strike hits, it deals 4d6 bludgeoning damage" — and a bonus or
     // penalty to its attack roll: PF2e's roll from the sheet wouldn't carry them.)
     const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z])/);
     if (sentences.some((sentence) => /\bdeal(?:s|ing)? \d+d\d+/.test(sentence) && !/\b(?:additional|extra|also|plus|in addition)\b/.test(sentence))) return null;
-    if (/\b(?:bonus|penalty) (?:to|on) (?:its|his|her|their|the) attack\b/i.test(text)) return null;
+    const strikes = strikesOf(actor);
+    // (A Strike of the ability's own name on its sheet — Felling Throw's +25, thrown 40 feet —: that one, whatever else the text says of it.)
+    const own = strikes.filter((strike) => strike.name.toLowerCase() === String(item.name ?? "").toLowerCase());
+    if (!own.length && /\b(?:bonus|penalty) (?:to|on) (?:its|his|her|their|the) attack\b|\battack modifier\b/i.test(text)) return null;
     // (Healing it gains or an extra action with it — Gnaw and Chew, Snack, Consume Tattooed Flesh: the linked-HP family's, not this.)
     if (/\b(?:regains?|Hit Points|Quickened|temporary)\b/i.test(text)) return null;
     const phrases = [...text.matchAll(/\b(?:makes?|attempts?) (?:an? )?((?:[\w'-]+ ){0,3}?)Strike\b|\bStrikes (?:(?:a|an|the) [\w' -]+? )?with (?:its|his|her|their) ([\w'-]+(?: [\w'-]+){0,2}?)\b(?=[ ,.])/g)];
     if (phrases.length !== 1 || (text.match(/\bStrike\b/g) ?? []).length > 3) return null;
     // ("makes a Strike with their scythe": the weapon after it.)
     const after = phrases[0][1] !== undefined ? text.slice(phrases[0].index + phrases[0][0].length).match(/^ with (?:its|his|her|their) ([\w'-]+(?: [\w'-]+)?)/)?.[1] ?? "" : "";
-    const words = `${phrases[0][1] ?? phrases[0][2] ?? ""} ${after}`.toLowerCase().replace(/\b(?:melee|weapon|ghostly|quick|hasty|single)\b/g, " ").replace(/\s+/g, " ").trim();
-    const strikes = strikesOf(actor);
+    const said = `${phrases[0][1] ?? phrases[0][2] ?? ""} ${after}`.toLowerCase();
+    // (Recheck 22: its attack mode, kept through to the match — "ranged", firing or a shot, thrown; "melee", reach. Both, or a name shared by a
+    // melee and a ranged Strike with neither said: left manual.)
+    const rangedHint = /\branged\b/.test(said) || /\b(?:fir(?:es|ing)|shoots?|shot|throws?|thrown)\b/i.test(text);
+    const meleeHint = /\bmelee\b/.test(said) || /\breach\b/i.test(text);
+    if (rangedHint && meleeHint && !own.length) return null;
+    const mode = own.length ? null : rangedHint ? true : meleeHint ? false : null;
+    const words = said.replace(/\b(?:melee|ranged|weapon|ghostly|quick|hasty|single|flaming)\b/g, " ").replace(/\s+/g, " ").trim();
     if (!strikes.length) return null;
-    const named = [...new Map(strikes.map((strike) => [strike.name.toLowerCase(), strike])).values()].filter((strike) => words && (words.includes(strike.name.toLowerCase()) || strike.name.toLowerCase().includes(words)));
+    const fits = (strike) => mode === null || strike.ranged === mode;
+    const unique = (list) => [...new Map(list.map((strike) => [`${strike.name.toLowerCase()}|${strike.ranged}`, strike])).values()];
+    const named = own.length ? unique(own) : unique(strikes.filter((strike) => words && (words.includes(strike.name.toLowerCase()) || strike.name.toLowerCase().includes(words)) && fits(strike)));
     let strike = null;
-    if (named.length === 1) strike = named[0].name;
+    let strikeRanged = null;
+    let anyStrike = false;
+    if (named.length === 1) [strike, strikeRanged] = [named[0].name, named[0].ranged];
     else if (named.length > 1) return null;
-    else if (/^ranged$/.test(words) && strikes.some((each) => each.ranged)) strike = "ranged";
-    else if (/^(?:unarmed|)$/.test(words) && strikes.filter((each) => !each.ranged).length === 1) strike = strikes.find((each) => !each.ranged).name;
+    else if (words === "" && mode === true && strikes.some((each) => each.ranged)) [strike, strikeRanged] = ["ranged", true];
+    else if (words === "" && mode === false && strikes.some((each) => !each.ranged)) strikeRanged = false;
+    // (Recheck 22, Silencing Strike's "He makes a Strike": any of its Strikes — weapon or natural, not a spell — said so to the GM.)
+    else if (words === "" && mode === null) anyStrike = true;
+    else if (words === "unarmed" && unique(strikes.filter((each) => !each.ranged)).length === 1) [strike, strikeRanged] = [strikes.find((each) => !each.ranged).name, false];
     else return null;
+    // (Sudden Throw's Perception check, off-guard "by the attack": before the Strike, so the GM settles it first.)
+    const before = sentences.filter((sentence) => /\bOff-Guard\b/i.test(sentence) && /\b(?:by|against|to) (?:the|this) (?:attack|Strike)\b/i.test(sentence));
     return {
         builtin: "strike-activity",
         actions: Number(item.system?.actions?.value) || 1,
@@ -173,6 +194,9 @@ export function strikeAssist(item, actor = item?.actor ?? item?.parent ?? null) 
         oncePerFight: false,
         onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
         strikeAssist: true,
+        ...(strikeRanged === null ? {} : { strikeRanged }),
+        ...(anyStrike ? { anyStrike: true } : {}),
+        ...(before.length ? { before: before.join(" ") } : {}),
         gmText: text
     };
 }

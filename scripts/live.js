@@ -824,9 +824,10 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Saves audit, Strike: an adventure creature's Strike activity no reader takes — its Strike from the sheet as usual, PF2e's own roll; the
     // printed words to the GMs, and the Strike's degree when it lands.)
     if (plan?.builtin === "strike-activity" && plan.strikeAssist) {
-        const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-        const which = plan.strike === "ranged" ? "a ranged" : `its ${safe(plan.strike)}`;
-        await noteToGM(item.actor, sourceToken, [`<strong>${safe(item.name)}</strong>: make ${which} Strike from its sheet as usual; its result is noted here.`, `As printed — for the GM: ${safe(plan.gmText)}`]);
+        // (Recheck 22: which Strike in its words — any of its Strikes, a melee one, a ranged one, a named one; what comes before the roll first.)
+        const safe = htmlEscape;
+        const which = plan.anyStrike ? "any of its Strikes (weapon or natural)" : plan.strike === "ranged" ? "a ranged Strike" : plan.strike ? `its ${plan.strikeRanged === true ? "ranged " : plan.strikeRanged === false ? "melee " : ""}${safe(plan.strike)} Strike` : "a melee Strike";
+        await noteToGM(item.actor, sourceToken, [plan.before ? `<strong>${safe(item.name)}</strong>, before the Strike: ${safe(plan.before)}` : null, `<strong>${safe(item.name)}</strong>: make ${which} from its sheet as usual; its result is noted here.`, `As printed — for the GM: ${safe(plan.gmText)}`].filter(Boolean));
         pendingActivities.set(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now() });
     }
     // It casts a spell or has its effects (Dominate, Turn to Mist): a card to cast it through PF2e, at the ability's rank and DC.
@@ -1104,14 +1105,16 @@ async function cardsForRiders(message) {
         // (A Strike a stance grants: its message's origin is the stance's Effect, so the Strike by its roll options, named on the card.)
         const granted = !["weapon", "melee"].includes(strike?.type) ? strikesFromOptions(context.options ?? []).find((each) => strikeMatches(pending.plan, each)) : null;
         const used = granted ? { name: granted.name.replace(/\b\w/g, (letter) => letter.toUpperCase()), system: strike?.system ?? {}, actor } : strike;
-        if (granted || strikeMatches(pending.plan, strike)) {
+        // (Recheck 22: an any-Strike assist takes a weapon or natural Strike, never a spell's attack roll.)
+        const spellAttack = pending.plan.strikeAssist && !granted && !["weapon", "melee"].includes(strike?.type);
+        if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {
             // (Batch 152, Fan of Daggers: each of its Strikes, a card on a critical hit only.)
             if (pending.left > 1) pending.left--;
             else pendingActivities.delete(actor.uuid);
             // (Strike assist: the degree, hit or miss, for the GMs; they apply the printed result.)
             if (pending.plan.strikeAssist) {
                 const degree = { criticalSuccess: "critical hit", success: "hit", failure: "miss", criticalFailure: "critical miss" }[context.outcome] ?? "result unknown";
-                const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+                        const safe = htmlEscape;
                 await noteToGM(actor, message.token ?? null, [`<strong>${safe(pending.item.name)}</strong>: ${safe(used?.name ?? "its Strike")} — ${degree}${target?.name ? ` against ${safe(target.name)}` : ""}. The GM applies its printed result.`]);
             } else if (hit && target?.actor && !(pending.critOnly && context.outcome !== "criticalSuccess")) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
             // (Focused Assault, batch 43: a failure, not a critical one, still deals the Strike's damage.)
