@@ -725,6 +725,8 @@ async function redirectAnswer(message, context, scene, combat, token) {
     const sameActor = casterActor ? [...scene.tokens].filter((entry) => entry.actor?.uuid === casterActor) : [];
     const caster = missed ? token : named ? (fits ? namedToken : null) : sameActor.length === 1 ? sameActor[0] : null;
     if (!defender || !caster || defender.id === caster.id) return;
+    // (Recheck 81: a missed attack whose recorded caster isn't its roller's actor — not offered.)
+    if (missed && casterActor && caster.actor?.uuid !== casterActor) return;
     const mine = reactors(scene, combat).find((entry) => entry.token.id === defender.id);
     if (!mine || !isFoe(mine.token, caster)) return;
     const entry = mine.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "redirect-spell");
@@ -742,7 +744,7 @@ async function redirectAnswer(message, context, scene, combat, token) {
     const key = origin.messageId ? `cast:${origin.messageId}` : `roll:${message.id}`;
     // (Recheck 79: that casting or roll already offered — open, used or declined — isn't offered again.)
     if ((game.messages?.contents ?? []).some((other) => { const offered = other.flags?.[MODULE_ID]?.[FLAG]; return offered?.kind === "card" && offered.context?.key === key && offered.monster?.tokenUuid === mine.token.uuid; })) return;
-    await offer({ kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: caster, trigger: saved ? `cast ${name}; it saved` : `missed it with ${name}`, context: { rank, damageType, key }, encounter: combat });
+    await offer({ kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: caster, trigger: saved ? `cast ${name}; it saved` : `missed it with ${name}`, context: { rank, damageType, key, casterActor: caster.actor?.uuid ?? null }, encounter: combat });
 }
 
 // An attack roll on a monster: Nimble Dodge when its AC bonus changes the result; Challenge Fate on a hit.
@@ -1797,6 +1799,12 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         }
         // (Trigger family, Redirect Magic: its dice per spell rank, of the spell's damage type when it had one; the rank asked when unknown.)
         if (plan?.perRank) {
+            // (Recheck 81: the caster's token still that caster — checked before and after the rank prompt; otherwise nothing spent.)
+            const sameCaster = async () => {
+                const now = state.target?.tokenUuid ? await Promise.resolve(fromUuid(state.target.tokenUuid)).catch(() => null) : null;
+                if (state.context?.casterActor && now?.actor?.uuid !== state.context.casterActor) throw new Error(`${state.target?.name ?? "The caster"}'s token is now another creature; the reaction isn't spent.`);
+            };
+            await sameCaster();
             let rank = Number(state.context?.rank);
             if (!(Number.isInteger(rank) && rank >= 1)) {
                 const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
@@ -1804,6 +1812,7 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
                 if (!(Number.isInteger(said) && said >= 1 && said <= 10)) throw new Error(`${state.ability.name}: the spell's rank wasn't given; the reaction isn't spent.`);
                 rank = said;
             }
+            await sameCaster();
             const type = state.context?.damageType || plan.perRank.type;
             const formula = `${rank * plan.perRank.count}${plan.perRank.die}[${type}]`;
             const outcomes = Object.fromEntries(Object.entries(plan.resolution.outcomes).map(([degree, row]) => [degree, row?.damage?.mode === "formulas" ? { ...row, damage: { ...row.damage, formulas: [{ formula }] } } : row]));

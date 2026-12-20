@@ -2646,6 +2646,8 @@ async function targetOf(state, id) {
     const target = state.targets.find((entry) => entry.id === id);
     if (!target) return {};
     const token = target.tokenUuid ? await fromUuid(target.tokenUuid) : null;
+    // (Recheck 81: a locked card's creature is the one it was posted for — its token now someone else's actor, refused.)
+    if (state.plan?.lockTargets && token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) throw new Error(`${target.name}'s token is now another creature; nothing was applied.`);
     return { target, token, actor: token?.actor ?? (await fromUuid(target.actorUuid)) };
 }
 
