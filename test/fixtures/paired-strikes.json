@@ -1,0 +1,255 @@
+{
+ "Frozen Flurry": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Rai Sho Postulant",
+  "actions": 1,
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The Rai Sho Postulant makes two Strikes, which can be any combination of claw or icicle Strikes. If both hit the same creature, combine their damage for the purpose of resistances and weaknesses. If either Strike hits and deals damage, the target must succeed at a @Check[fortitude|dc:37|traits:incapacitation] save or be @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} (or @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 3} on a critical failure); this save has the incapacitation trait.</p>",
+  "strikes": [
+   {
+    "name": "Icicle",
+    "traits": [
+     "cold",
+     "magical",
+     "thrown-20"
+    ],
+    "damage": {
+     "damage": "2d8+17",
+     "damageType": "piercing"
+    }
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "magical",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "3d10+17",
+     "damageType": "slashing"
+    }
+   }
+  ]
+ },
+ "Stunning Flurry": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Abbot Tsujon",
+  "actions": 1,
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> Abbot Tsujon makes two Strikes, each of which must be an unarmed Strike or crying temple bell Strike. If both hit the same creature, combine their damage for the purpose of resistances and weaknesses. If either Strike hits and deals damage, the target must succeed at a @Check[fortitude|dc:39|options:inflicts:stunned|traits:incapacitation] save or be @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} (or @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 3} on a critical failure); this save has the incapacitation trait.</p>",
+  "strikes": [
+   {
+    "name": "Temple Bell",
+    "traits": [
+     "sonic"
+    ],
+    "damage": {
+     "damage": "4d10+8",
+     "damageType": "sonic"
+    }
+   },
+   {
+    "name": "Sal Blossom",
+    "traits": [
+     "deadly-d10",
+     "finesse",
+     "magical",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "4d10+13",
+     "damageType": "void"
+    }
+   },
+   {
+    "name": "Khakkhara",
+    "traits": [
+     "magical",
+     "shove",
+     "two-hand-d10",
+     "versatile-p"
+    ],
+    "damage": {
+     "damage": "4d6+13",
+     "damageType": "bludgeoning"
+    }
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "nonlethal",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "4d6+13",
+     "damageType": "bludgeoning"
+    }
+   }
+  ]
+ },
+ "Dimensional Flurry": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Spinel Leviathan Syndara",
+  "actions": 3,
+  "rules": [],
+  "description": "<p>Syndara makes six Strikes. Any creature struck must succeed at a @Check[will|dc:46|name:Dimentional Flurry|traits:conjuration,divine,teleportation] save or be teleported to a location of Syndara's choice within 60 feet of him when the flurry is complete. The teleportation has the conjuration, divine, and teleportation traits.</p>",
+  "strikes": [
+   {
+    "name": "Tentacle",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-20",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "7d8+20",
+     "damageType": "bludgeoning"
+    }
+   },
+   {
+    "name": "Spatial Pincers",
+    "traits": [
+     "magical",
+     "reach-15",
+     "versatile-s"
+    ],
+    "damage": {
+     "damage": "7d10+18",
+     "damageType": "piercing"
+    }
+   },
+   {
+    "name": "Warpspines",
+    "traits": [
+     "agile",
+     "brutal",
+     "magical",
+     "propulsive",
+     "splash"
+    ],
+    "damage": {
+     "damage": "4d6+12",
+     "damageType": "piercing"
+    }
+   }
+  ]
+ },
+ "Flooding Thrust": {
+  "pack": "pathfinder-bestiary-2",
+  "creature": "Quoppopak",
+  "actions": 2,
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The quoppopak's ventral tube is in water</p>\n<hr />\n<p><strong>Effect</strong> The quoppopak uses Tentacle Stab against a creature within reach; if either of these Strikes hits, the creature must attempt a @Check[reflex|dc:30|traits:damaging-effect] save. On a failed save, the quoppopak shoots water through its tentacles into the creature, dealing @Damage[(2d6+5)[bludgeoning]] damage and making the creature @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} as its internal organs fill with water (double damage and @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure).</p>",
+  "strikes": [
+   {
+    "name": "Beak",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "3d8+13",
+     "damageType": "piercing"
+    }
+   },
+   {
+    "name": "Water Jet",
+    "traits": [
+     "water"
+    ],
+    "damage": {
+     "damage": "2d6+13",
+     "damageType": "bludgeoning"
+    }
+   },
+   {
+    "name": "Tentacle",
+    "traits": [
+     "agile",
+     "reach-15",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "2d8+13",
+     "damageType": "bludgeoning"
+    }
+   },
+   {
+    "name": "Ventral Tube",
+    "traits": [
+     "reach-10"
+    ],
+    "damage": {
+     "damage": "2d6+13",
+     "damageType": "slashing"
+    }
+   }
+  ],
+  "otherActions": [
+   {
+    "name": "Tentacle Stab",
+    "description": "<p><strong>Frequency</strong> once per round</p>\n<hr />\n<p><strong>Effect</strong> The quoppopak makes two tentacle Strikes against the same creature. These Strikes deal piercing damage instead of bludgeoning, and the quoppopak can't @UUID[Compendium.pf2e.bestiary-ability-glossary-srd.Item.Tkd8sH4pwFIPzqTr]{Grab} with them. Its multiple attack penalty doesn't increase until after both attacks.</p>"
+   }
+  ]
+ },
+ "Hammer and Flail": {
+  "pack": "pfs-season-7-bestiary",
+  "creature": "Undead Hellknight Maralictor",
+  "actions": 2,
+  "rules": [],
+  "description": "<p>The undead Hellknight maralictor makes a war flail and a warhammer Strike against the same target. If both Strikes hit, the damage counts as one source for overcoming resistances, Additionally, the target takes an additional @Damage[2d6[void]] damage and the maralictor gains temporary Hit Points equal to this void damage for 1 hour.</p>",
+  "strikes": [
+   {
+    "name": "War Flail",
+    "traits": [
+     "disarm",
+     "magical",
+     "sweep",
+     "trip"
+    ],
+    "damage": {
+     "damage": "1d4",
+     "damageType": "void"
+    }
+   },
+   {
+    "name": "Warhammer",
+    "traits": [
+     "magical",
+     "shove"
+    ],
+    "damage": {
+     "damage": "1d4",
+     "damageType": "void"
+    }
+   }
+  ]
+ },
+ "Flurry of Blows": {
+  "pack": "shades-of-blood-bestiary",
+  "creature": "Vinn Karskell",
+  "actions": 1,
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> Vinn makes two unarmed Strikes. If both hit the same creature, combine their damage for the purpose of resistances and weaknesses. Apply Vinn's multiple attack penalty to the Strikes normally. When Vinn targets the same creature with both Strikes, if either Strike hits, the target must succeed at a @Check[fortitude|dc:24] save or be @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} (@UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 3} on a critical failure). This is an incapacitation effect.</p>\n<p>Alternatively, Vinn can replace one or both of his attacks during Flurry of Blows with Grapples, Repositions, Shoves, or Trips.</p>",
+  "strikes": [
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "nonlethal",
+     "unarmed"
+    ],
+    "damage": {
+     "damage": "1d6+4",
+     "damageType": "bludgeoning"
+    }
+   }
+  ]
+ }
+}

@@ -77,11 +77,22 @@ function doubled(formula) {
 }
 
 // The Strike rolled is the activity's: its named Strike ("jaws" for "Jaws"), or any melee Strike when it names none.
+// (Follow-up audit B1) Which of a series' allowed Strikes this is — its index, or −1. "unarmed": a Strike with the unarmed trait.
+export function strikeSlot(allowed, strike) {
+    const name = String(strike?.name ?? "").toLowerCase();
+    const traits = strike?.system?.traits?.value ?? [];
+    return allowed.findIndex((wanted) => (wanted === "unarmed" ? traits.includes("unarmed") : Boolean(name) && (name === wanted || name.startsWith(wanted) || wanted.startsWith(name) || name.includes(wanted))));
+}
+
 export function strikeMatches(activity, strike) {
     const wanted = String(activity?.strike ?? "").toLowerCase();
     const name = String(strike?.name ?? "").toLowerCase();
     // (2026-10-30, the feat module: a character's feat that says only "Make a Strike" — any of its Strikes.)
     if (activity?.anyStrike) return true;
+    // (Follow-up audit B1: a series' allowed Strikes — "any combination of claw or icicle Strikes", "an unarmed Strike or temple bell Strike" —
+    // melee or thrown alike.)
+    const allowed = activity?.series?.strikes ?? activity?.strikes;
+    if (Array.isArray(allowed) && allowed.length) return strikeSlot(allowed, strike) >= 0;
     // (Recheck 22: a Strike assist's attack mode — Palzu's ranged Jax, not his melee one of the same name.)
     if (typeof activity?.strikeRanged === "boolean" && strike) {
         const ranged = typeof strike.isRanged === "boolean" ? strike.isRanged : (strike.system?.traits?.value ?? []).some((trait) => /^(?:range|thrown)/.test(trait)) || Number(strike.system?.range?.increment ?? strike.system?.range?.max) > 0;

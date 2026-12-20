@@ -2756,6 +2756,81 @@ function strikeException(item, actor) {
             series: { count: 2, target: "different", bothDamaged: bleed }
         });
     }
+    // (Follow-up audit B1, 2026-12-20) Paired Strikes: one save for each creature its Strikes hit (or hit and damaged), when the series is done —
+    // Frozen and Stunning Flurry, Vinn's Flurry of Blows, Flooding Thrust's Tentacle Stab, Dimensional Flurry; Hammer and Flail's extra damage
+    // and temporary Hit Points when both its Strikes hit the one creature.
+    const victimSave = (check, rows, target = "each creature its Strikes hit") => ({
+        ...base(item, { time: "free" }),
+        targeting: { target, range: "touch", area: null },
+        trigger: { event: "strike-activity" },
+        lockTargets: true,
+        resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc }, ...(check.traits?.length ? { traits: [...new Set(check.traits)] } : {}) }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), ...rows.failure }, criticalFailure: { ...none(), ...rows.criticalFailure } } }
+    });
+    const stunned = (value) => ({ effects: [{ kind: "condition", slug: "stunned", value, duration: null }] });
+    const strikeWord = (name) => (/^unarmed$/i.test(name) ? "unarmed" : sheetStrikeName(actor, name.toLowerCase()));
+    const combineNote = "If both hit the same creature, their damage counts together against its resistances and weaknesses — roll each and apply them as one.";
+    // Frozen Flurry, Stunning Flurry.
+    if ((match = new RegExp(`^Frequency once per round Effect ${NAME} makes two Strikes, (?:which can be any combination of ([\\w' -]+?) or ([\\w' -]+?) Strikes|each of which must be an? ([\\w' -]+?) Strike or (?:an? )?([\\w' -]+?) Strike)\\. If both hit the same creature, combine their damage for the purpose of resistances and weaknesses\\. If either Strike hits and deals damage, the target must succeed at a CHECK save or be Stunned 1 \\(or Stunned 3 on a critical failure\\); this save has the incapacitation trait\\.$`, "i").exec(words)) && checks.length === 1 && fixedSave(checks[0])) {
+        const check = { ...checks[0], traits: [...(checks[0].traits ?? []), "incapacitation"] };
+        return activity({
+            strike: null,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 2, target: "any", strikes: [match[1] ?? match[3], match[2] ?? match[4]].map(strikeWord), perVictim: { gate: "damaged", plan: victimSave(check, { failure: stunned(1), criticalFailure: stunned(3) }, "each creature its Strikes hit and damaged") } },
+            notes: [combineNote, "Once per round."]
+        });
+    }
+    // Flurry of Blows (Vinn's): both Strikes at the one creature, either a hit — the save; a maneuver in place of a Strike isn't one of them.
+    if ((match = new RegExp(`^Frequency once per round Effect ${NAME} makes two unarmed Strikes\\. If both hit the same creature, combine their damage for the purpose of resistances and weaknesses\\. Apply ${NAME}['’]s multiple attack penalty to the Strikes normally\\. When ${NAME} targets the same creature with both Strikes, if either Strike hits, the target must succeed at a CHECK save or be Stunned 1 \\(Stunned 3 on a critical failure\\)\\. This is an incapacitation effect\\. Alternatively, ${NAME} can replace one or both of (?:his|her|its|their) attacks during Flurry of Blows with Grapples, Repositions, Shoves, or Trips\\.$`, "i").exec(words)) && checks.length === 1 && fixedSave(checks[0])) {
+        const check = { ...checks[0], traits: [...(checks[0].traits ?? []), "incapacitation"] };
+        return activity({
+            strike: null,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 2, target: "any", strikes: ["unarmed"], maneuvers: true, perVictim: { gate: "hit", sameTarget: true, plan: victimSave(check, { failure: stunned(1), criticalFailure: stunned(3) }, "the creature both its Strikes targeted") } },
+            notes: [combineNote, "Once per round.", "A Grapple, Reposition, Shove or Trip in place of a Strike isn't counted as one: the stun save needs both Strikes at the one creature — press End after a maneuver."]
+        });
+    }
+    // Hammer and Flail.
+    if ((match = new RegExp(`^${NAME} makes an? ([\\w' -]+?) and an? ([\\w' -]+?) Strike against the same target\\. If both Strikes hit, the damage counts as one source for overcoming resistances[,.] Additionally, the target takes an additional DMG damage and ${NAME} gains temporary Hit Points equal to this (\\w+) damage for 1 hour\\.$`, "i").exec(words)) && damages.length === 1) {
+        const extra = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "the creature both its Strikes hit", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula: damages[0] }], rollScope: "outcome" }, effects: [{ kind: "temp-hp", fromDamage: true, recipient: "self", duration: { mode: "fixed", value: 1, unit: "hours", expiry: null, anchor: "effect-start" } }] }, failure: none(), criticalFailure: none() } }
+        };
+        return activity({
+            strike: null,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 2, target: "same", strikes: [match[1], match[2]].map(strikeWord), eachStrike: true, bothHit: extra },
+            notes: ["If both hit, their damage counts as one source against its resistances — roll each and apply them as one."]
+        });
+    }
+    // Flooding Thrust: its Tentacle Stab (two Strikes at the one creature, read from that action), either a hit — the save.
+    if ((match = new RegExp(`^Requirements (.+?) Effect ${NAME} uses ([\\w' -]+?) against a creature within reach; if either of these Strikes hits, the creature must attempt a CHECK save\\. On a failed save, [^.]*?, dealing DMG damage and making the creature Sickened 1 [^.]*?\\(double damage and Sickened 2 on a critical failure\\)\\.$`, "i").exec(words)) && checks.length === 1 && checks[0].dc && damages.length === 1) {
+        const used = [...(actor?.items ?? [])].find((entry) => entry?.type === "action" && String(entry.name).toLowerCase() === match[2].toLowerCase());
+        const usedWords = htmlToPlainText(String(used?.system?.description?.value ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1")).replace(/\s+/g, " ").trim();
+        const pair = /\bmakes two ([\w' -]+?) Strikes against the same creature\.( These Strikes deal (\w+) damage instead of (\w+)[^.]*\.)?/i.exec(usedWords);
+        const formula = /^\(?([^[\]]+?)\)?\[(\w+)\]$/.exec(damages[0]);
+        if (pair && formula) {
+            const row = (value, formulaText) => ({ damage: { mode: "formulas", formulas: [{ formula: formulaText }], rollScope: "outcome" }, effects: [{ kind: "condition", slug: "sickened", value, duration: null }] });
+            return activity({
+                strike: null,
+                onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+                series: { count: 2, target: "same", strikes: [strikeWord(pair[1])], perVictim: { gate: "hit", plan: victimSave({ ...checks[0], traits: (checks[0].traits ?? []).filter((trait) => trait !== "damaging-effect") }, { failure: row(1, damages[0]), criticalFailure: row(2, `2*(${formula[1]})[${formula[2]}]`) }, "the creature its Strikes hit") } },
+                notes: [`Only if ${match[1].replace(/^The /, "the ").replace(/\.$/, "")}.`, `Its ${match[2]}: two ${pair[1]} Strikes at the one creature${pair[3] ? `, dealing ${pair[3].toLowerCase()} damage instead of ${pair[4].toLowerCase()}` : ""}; its multiple attack penalty doesn't increase until after both.`]
+            });
+        }
+    }
+    // Dimensional Flurry: each creature struck, its save when the flurry is done; where it lands is the GM's.
+    if ((match = new RegExp(`^${NAME} makes (two|three|four|five|six|seven|eight) Strikes\\. Any creature struck must succeed at a CHECK save or be teleported to a location of ${NAME}['’]s choice within (\\d+) feet of (?:him|her|it|them) when the flurry is complete\\. The teleportation has the [\\w, ]+ traits\\.$`, "i").exec(words)) && checks.length === 1 && fixedSave(checks[0])) {
+        const moved = { manualInstructions: [`{target} is teleported to a location of {source}'s choice within ${match[2]} feet of it.`] };
+        return activity({
+            strike: null,
+            anyStrike: true,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: countWord(match[1]), target: "any", perVictim: { gate: "hit", plan: victimSave(checks[0], { failure: moved, criticalFailure: moved }) } }
+        });
+    }
     // Hit 'Em Hard.
     if ((match = new RegExp(`^${NAME} unleashes a particularly powerful attack and makes a melee ([\\w' -]+?) Strike that counts as two attacks when calculating ${PRO} multiple attack penalty\\. If this strike hits, (?:he|she|it|they) deals? an extra (\\d+)d(\\d+) points of damage; on a critical hit, the creature struck must succeed at a CHECK save or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && checks[0]?.save && checks[0].dc && !checks[0].basic) {
         const native = nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-damage`);
