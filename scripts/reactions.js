@@ -1449,6 +1449,8 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
         const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
         const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
         const picked = DialogV2?.wait ? await DialogV2.wait({ window: { title: state.ability.name }, content: `<p>Which creature dealt this damage to ${escape(state.monster.name)}?</p>`, buttons: [...state.chooseFrom.map((entry, index) => ({ action: String(index), label: escape(entry.name) })), { action: "none", label: "None of them" }], rejectClose: false }).catch(() => null) : null;
+        // (Recheck 56: the picker closed unanswered — open, nothing spent; "None of them" declines.)
+        if (picked == null && DialogV2?.wait) return;
         const chosen = /^\d+$/.test(String(picked ?? "")) ? state.chooseFrom[Number(picked)] : null;
         if (!chosen) return settle(message, state, "declined", DialogV2?.wait ? "The GM picked none of them." : "Who dealt it couldn't be asked; use it by hand if it happened.");
         // (Recheck 53: the picked roll must be damage of a type the reaction needs, where it names some.)
@@ -1460,7 +1462,9 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
         const rolls = (typeof chosen.types?.[0] === "string" ? [chosen.types] : chosen.types ?? []).filter((types) => types?.length);
         if (wanted.length && rolls.length && !rolls.some(fits)) return settle(message, state, "declined", `${chosen.name}'s roll wasn't ${wanted.join(" or ")} damage; nothing is spent.`);
         if (wanted.length && rolls.length && !rolls.every(fits)) {
-            const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>Was the damage ${escape(chosen.name)} dealt ${escape(wanted.join(" or "))} damage?</p>`, rejectClose: false }).catch(() => false) : false;
+            const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>Was the damage ${escape(chosen.name)} dealt ${escape(wanted.join(" or "))} damage?</p>`, rejectClose: false }).catch(() => null) : false;
+            // (Recheck 56: closed unanswered — the offer stays open, nothing spent; asked again on the next press.)
+            if (yes == null) return;
             if (!yes) return settle(message, state, "declined", `Not ${wanted.join(" or ")} damage (or it couldn't be asked); nothing is spent.`);
         }
         state.target = { tokenUuid: chosen.tokenUuid, name: chosen.name };
