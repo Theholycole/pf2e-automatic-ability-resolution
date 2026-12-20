@@ -1273,7 +1273,8 @@ function recipientRefusal(plan, name, source, tokens) {
     const rule = plan?.recipient;
     if (!rule) return null;
     const list = [...new Map([...(tokens ?? [])].filter(Boolean).map((token) => [(token.document ?? token).uuid ?? token.id, token])).values()];
-    const what = `${rule.living ? "a living creature" : "a creature"} within ${rule.within} feet`;
+    // (Recheck 58: a count with no distance — Raptor Jaw Disarm's one creature — checks no range.)
+    const what = `${rule.living ? "a living creature" : "a creature"}${rule.within != null ? ` within ${rule.within} feet` : ""}`;
     if (list.length !== rule.count) return `${name}: target exactly ${rule.count === 1 ? "one" : rule.count} — ${what}.`;
     const from = source?.document ?? source;
     const grid = from?.parent ? gridOf(from.parent) : null;
@@ -1292,7 +1293,7 @@ function recipientRefusal(plan, name, source, tokens) {
         if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
         // (Position family, Solidify Mist: "a single Medium or smaller creature" — a known bigger one refused.)
         if (rule.maxSize && !fitsSize(actor.system?.traits?.size?.value, rule.maxSize)) return `${name}: ${token.name ?? to.name} is bigger than ${rule.maxSize}.`;
-        if (!grid || (to.parent !== from.parent && to.parent?.id !== from.parent?.id) || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > rule.within) return `${name}: ${token.name ?? to.name} isn't ${what.replace(/^an? (living )?creature /, "")} of ${source?.name ?? "it"}, on its Level.`;
+        if (rule.within != null && (!grid || (to.parent !== from.parent && to.parent?.id !== from.parent?.id) || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > rule.within)) return `${name}: ${token.name ?? to.name} isn't ${what.replace(/^an? (living )?creature /, "")} of ${source?.name ?? "it"}, on its Level.`;
     }
     return null;
 }

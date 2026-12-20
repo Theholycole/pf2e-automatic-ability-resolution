@@ -3782,9 +3782,12 @@ function jawDisarm(item) {
         builtin: "modes",
         actions: 1,
         trigger,
+        showNotes: true,
+        notes: [`${String(/\bFrequency ([^.]+?)(?= Trigger)/.exec(plain)?.[1] ?? "").replace(/^\w/, (letter) => letter.toUpperCase())}`].filter((line) => line && line !== "undefined").map((line) => `${line} (the GM's).`),
         modes: [
-            { name: "Unarmed attack: its limb", plan: auto({ damage: { mode: "formulas", formulas: [{ formula: hurt }], rollScope: "outcome" }, effects: [{ kind: "condition", slug: "clumsy", value: Number(limb[1]), duration: null }] }, [`Clumsy until the limb is reset (${limb[2]}); remove it then.`]) },
-            { name: "Weapon Strike: its weapon", plan: auto(none(), [`The weapon takes ${broke.replace(/\[(\w+)\]$/, " $1")} damage (the GM's).`]) }
+            // (Recheck 58: the limb's card fixed on its one creature; the weapon's way an instruction for the GM, no creature card.)
+            { name: "Unarmed attack: its limb", plan: { ...auto({ damage: { mode: "formulas", formulas: [{ formula: hurt }], rollScope: "outcome" }, effects: [{ kind: "condition", slug: "clumsy", value: Number(limb[1]), duration: null }] }, [`Clumsy until the limb is reset (${limb[2]}); remove it then.`]), lockTargets: true, recipient: { count: 1, within: null } } },
+            { name: "Weapon Strike: its weapon", plan: null, notes: [`The weapon takes ${broke.replace(/\[(\w+)\]$/, " $1")} damage (the GM applies it to the item).`] }
         ]
     };
 }
@@ -11514,7 +11517,8 @@ export function readReactionTrigger(text) {
     const missing = new RegExp(String.raw`^An? (adjacent )?(?:creature|enemy|foe) (critically )?misses ${SELF} with an? (melee )?(?:Strike|attack)$`).exec(trigger);
     // (Trigger family, Raptor Jaw Disarm: "A creature makes a melee Strike against the worldwatcher but misses" — the same miss.)
     const missedOn = new RegExp(String.raw`^An? (adjacent )?(?:creature|enemy|foe) makes an? (melee )?(?:Strike|attack) against ${SELF} but (critically )?misses$`).exec(trigger);
-    if (missedOn) return { event: "hit-by", reaction: true, missed: true, melee: Boolean(missedOn[1] || missedOn[2]), ...(missedOn[3] ? { critical: true } : {}), ...(missedOn[1] ? { within: 5 } : {}) };
+    // (Recheck 58: a Strike — not a spell attack.)
+    if (missedOn) return { event: "hit-by", reaction: true, missed: true, strike: true, melee: Boolean(missedOn[1] || missedOn[2]), ...(missedOn[3] ? { critical: true } : {}), ...(missedOn[1] ? { within: 5 } : {}) };
     if (missing) return { event: "hit-by", reaction: true, missed: true, melee: Boolean(missing[1] || missing[3]), ...(missing[2] ? { critical: true } : {}), ...(missing[1] ? { within: 5 } : {}) };
     // A foe's mishap near it (batch 57, Jeer at Failure): "A foe within 90 feet becomes Prone or critically fails on a Strike".
     const mishap = /^An? (?:foe|enemy) within (\d+) feet becomes Prone or critically fails on a Strike$/i.exec(trigger);

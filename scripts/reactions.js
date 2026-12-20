@@ -36,7 +36,7 @@ import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
 import { serially as queued } from "./serial.js";
-import { aimedAt, areaRecipients, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { aimedAt, areaRecipients, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postModeCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -734,6 +734,8 @@ async function defend(message, context, scene, combat, attacker) {
         }
         // Shrapnel Splash, Reactive Thrash: its card on Use.
         if (hitSetsOff(plan.trigger, { outcome: context.outcome, ranged, unarmed, distance })) {
+            // (Recheck 58: a trigger that says Strike isn't set off by a spell attack.)
+            if (plan.trigger.strike && spellAttack) continue;
             // (Recheck 9, Slime Squirt, Internal Furnace: damage of those types — a Strike known to deal none of them doesn't set it off; otherwise
             // the GM confirms the damage before the reaction is spent.)
             const wanted = (plan.trigger.damageTypes ?? []).flatMap((type) => (type === "physical" ? ["bludgeoning", "piercing", "slashing"] : [type]));
@@ -1622,11 +1624,22 @@ async function useClaimed(message, state, actor, monster, slug) {
         // (Batch 300: a reaction whose plan is one of the module's own kinds — a spell cast, a choice of ways, an effect on itself — played as from
         // its sheet, at the creature that set it off.)
         const item = await fromUuid(state.ability.uuid);
-        const target = state.target ? await fromUuid(state.target.tokenUuid) : null;
+        const target = state.target ? await fromUuid(state.target.tokenUuid).catch(() => null) : null;
+        // (Recheck 58: a way-picker on the creature that set it off — posted with that creature, the GM's own targets untouched; gone, or no
+        // picker posted, nothing is spent.)
+        const builtPlan = item ? compile(item) : null;
+        if (builtPlan?.builtin === "modes") {
+            if (state.target && !target) throw new Error(`${state.target.name} isn't on the scene any more; the reaction isn't spent.`);
+            const picker = await postModeCard({ plan: builtPlan, item, sourceToken: monster.object ?? monster, tokens: target ? [target.object ?? target] : [] });
+            if (!picker) throw new Error(`${state.ability.name}: its card couldn't be posted; the reaction isn't spent.`);
+            result = `${state.ability.name}: its ways are posted${target ? ` for ${target.name}` : ""}.`;
+            if (state.free) return settle(message, state, "used", result);
+        } else {
         if (target?.object) target.object.setTarget(true, { releaseOthers: true, groupSelection: false });
         await item.toMessage(undefined, { speaker: ChatMessage.getSpeaker({ token: monster }) });
         result = `${state.ability.name}: played${target ? ` at ${target.name}` : ""}.`;
         if (state.free) return settle(message, state, "used", result);
+        }
     } else if (state.kind === "card" && (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.builtin === "zone") {
         // (Batch 256: an area that lasts, Cloud of Allergens' as it rolls initiative — its Region and card.)
         const item = await fromUuid(state.ability.uuid);

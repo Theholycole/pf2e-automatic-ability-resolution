@@ -67,5 +67,7 @@ test("Raptor Jaw Disarm: on a melee miss; two ways — the limb (6d6 bludgeoning
     assert.deepEqual([p.builtin, p.trigger.event, p.trigger.missed, p.trigger.melee, p.modes.length], ["modes", "hit-by", true, true, 2]);
     const limb = p.modes[0].plan.resolution.outcomes.success;
     assert.deepEqual([limb.damage.formulas[0].formula, limb.effects[0].slug, limb.effects[0].value], ["6d6[bludgeoning]", "clumsy", 1]);
-    assert.match(p.modes[1].plan.notes[0], /weapon takes 6d6 bludgeoning/);
+    assert.equal(p.modes[1].plan, null);
+    assert.match(p.modes[1].notes[0], /weapon takes 6d6 bludgeoning/);
+    assert.deepEqual([p.modes[0].plan.lockTargets, p.modes[0].plan.recipient, p.trigger.strike, p.notes], [true, { count: 1, within: null }, true, ["Once per round (the GM's)."]]);
 });
