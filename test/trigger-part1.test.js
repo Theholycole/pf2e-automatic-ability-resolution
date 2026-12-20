@@ -37,3 +37,15 @@ test("Slough: offered as it gains persistent damage or a hold; a DC 5 flat check
     const p = make("Slough", "<p><strong>Trigger</strong> The skinslough gains a persistent damage condition or becomes @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed}, @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized}, or @UUID[Compendium.pf2e.conditionitems.Item.VcDeM8A5oI6VqhbM]{Restrained}</p><hr /><p><strong>Effect</strong> The skinslough sheds part of its skin and attempts a @Check[flat|dc:5] to end the condition.</p>");
     assert.deepEqual(p, { builtin: "negate-condition", conditions: ["persistent-damage", "grabbed", "immobilized", "restrained"], flat: 5 });
 });
+
+test("Brimstone Defense: resistance 8 to the fire; the burn back on a touch, a note", () => {
+    const p = make("Brimstone Defense", "<p><strong>Trigger</strong> The Chelaxian devilcaster takes fire damage</p><hr /><p><strong>Effect</strong> The Chelaxian devilcaster gains resistance 8 to fire against the triggering attack. If this damage came from an unarmed attack, a non-reach melee weapon, or a spell with a range of touch, the creature who caused the damage takes @Damage[8[fire]] damage.</p>");
+    assert.deepEqual([p.builtin, p.value, p.on, p.types], ["resist-damage", 8, ["fire"], ["fire"]]);
+    assert.match(p.note, /non-reach melee weapon.*8 fire damage/);
+});
+
+test("Profane Whispers: persistent mental on every living creature around it; the fever save and its day, notes", () => {
+    const p = compileAbility({ type: "action", name: "Profane Whispers", system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: ["auditory", "mental", "occult"] }, rules: [], description: { value: "<p>The ghoul whispers profane secrets of undeath. Living creatures within @Template[emanation|distance:10]{10 feet} of the ghoul take @Damage[2d8[persistent,mental]|options:area-damage] damage. Those with ghoul fever must also succeed at a @Check[will|dc:29|options:area-effect] save or have the disease advance one step. The profane ghoul can't use Profane Whispers again for 24 hours.</p>" } }, actor: { name: "G", items: [] } }, { actor: { name: "G", items: [] } });
+    assert.deepEqual([p.targeting.area, p.targeting.living, p.resolution.outcomes.success.effects, p.damageOptions], [{ type: "emanation", value: 10 }, true, [{ kind: "condition", slug: "persistent-damage", damage: { formula: "2d8", type: "mental" } }], ["area-damage"]]);
+    assert.match(p.notes.join(" "), /DC 29 Will save.*24 hours/);
+});

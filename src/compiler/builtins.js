@@ -1547,6 +1547,11 @@ function readResistDamage(text, trigger, effect) {
         lashBack = { bonus: Number(lash[1]) };
         after.length = 0;
     }
+    // (Trigger family, Brimstone Defense: "If this damage came from an unarmed attack, a non-reach melee weapon, or a spell with a range of touch, the
+    // creature who caused the damage takes @Damage[8[fire]] damage." — the resistance as usual; that damage back, the GM's, a note.)
+    let burnsBack = null;
+    const back = /^If this damage came from (an unarmed attack, a non-reach melee weapon, or a spell with a range of touch), the creature who caused the damage takes @Damage\[((?:[^[\]]|\[[^\]]*\])*)\](?:\{[^}]*\})? damage\.$/i.exec(after.at(-1) ?? "");
+    if (back) { burnsBack = `If the damage came from ${back[1].replace(/, or /, " or ")}, the creature that dealt it takes ${back[2].replace(/\[(\w+)\]$/, " $1").replace(/^(\d+)\s/, "$1 ")} damage (the GM's).`; after.pop(); }
     if (!after.every((sentence) => /^(?:The [\w' -]+?['’]s|Its|Their) AC can(?:not|'t) be reduced below \d+ in this way\.$|^This movement (?:does not|doesn't) trigger reactions\.$/i.test(sentence))) return null;
     const read = resist.exec(sentences[at]);
     const named = read[1] ?? read[3] ?? read[4] ?? read[5] ?? null;
@@ -1567,7 +1572,8 @@ function readResistDamage(text, trigger, effect) {
         // (Batch 152, Overcharge: Quickened for 1d4 rounds after it.)
         ...(read[8] ? { quickened: read[8] } : {}),
         ...(lashBack ? { lashBack, note: `Then it attacks the attacker (+${lashBack.bonus}): on a hit, that creature takes as much damage, of the same type, as it resisted (plus up to 10 of its own damage type if the attack carried that type).` } : {}),
-        ...(frequency ? { uses: frequency.toLowerCase() === "twice" ? 2 : 1 } : {})
+        ...(frequency ? { uses: frequency.toLowerCase() === "twice" ? 2 : 1 } : {}),
+        ...(burnsBack ? { note: burnsBack } : {})
     };
 }
 
