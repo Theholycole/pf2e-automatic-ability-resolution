@@ -412,3 +412,35 @@ test("recheck 108: Bloody Assault's open question retired by encounter changes; 
     game.combat = null; game.combats = null;
     delete globalThis.foundry.applications;
 });
+
+// (Recheck 109) A use from outside any encounter: its creature's encounter starting and ending before the last damage — no card, automatic or
+// by the GM's Yes; joining a running encounter too. Another creature's encounter leaves it alone.
+test("recheck 109: an outside use retired for good when its creature enters an encounter", async () => {
+    const results = {};
+    for (const mode of ["outside", "cycle", "cycleAsk", "joined", "unrelated"]) {
+        fresh();
+        const c = creature("Bloody Assault"); c.t.actor.uuid += `r109${mode}`;
+        const [a, b, other] = foes(`F9${mode}`, `S9${mode}`, `C9${mode}`);
+        const w = c.weapon("Orc Necksplitter");
+        for (const t of [a, b, other, c.t]) { t.disposition = t === c.t ? -1 : 1; t.actor.alliance = t === c.t ? "opposition" : "party"; t.actor.isEnemyOf = (o) => o.alliance != null && o.alliance !== t.actor.alliance; }
+        const mine = { token: c.t, tokenId: c.t.id };
+        const combat = (game.combat = { id: `r109${mode}`, started: false, round: 1, turn: 0, combatant: mine });
+        combat.combatants = mode === "unrelated" ? [(combat.combatant = { token: other, tokenId: other.id })] : [mine]; game.combats = [combat];
+        let answer, asked = 0;
+        globalThis.foundry = { ...(globalThis.foundry ?? {}), applications: { api: { DialogV2: { async confirm() { asked++; return new Promise((resolve) => { answer = resolve; }); } } } } };
+        const taken = (v) => live.seriesAfterDamage({ token: v, flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: w.uuid }, appliedDamage: { uuid: v.actor.uuid, isHealing: false, updates: [{ path: "system.attributes.hp.value", value: 5 }] } } } });
+        await live.playAbility(c.item, c.plan, c.t, []);
+        await attack(c.t, a, w, "success");
+        if (mode !== "cycleAsk") await taken(a);
+        await attack(c.t, b, w, "success");
+        let wait = null;
+        if (mode === "cycleAsk") { await taken(a); wait = taken(b); }
+        if (mode === "joined") { combat.combatants = []; combat.started = true; combat.combatants = [mine]; live.retireOutsideWatches(combat); combat.started = false; }
+        else if (mode !== "outside") { combat.started = true; await live.togglesAtTurn(combat); combat.started = false; await live.togglesAtTurn(combat, true); }
+        if (wait) { answer(true); await wait; } else await taken(b);
+        results[mode] = [asked, cards().length];
+    }
+    assert.deepEqual(results, { outside: [0, 1], cycle: [0, 0], cycleAsk: [1, 0], joined: [0, 0], unrelated: [0, 1] });
+    game.combat = null; game.combats = null;
+    delete globalThis.foundry.applications;
+});
