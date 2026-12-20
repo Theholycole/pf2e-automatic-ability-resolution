@@ -102,3 +102,9 @@ test("Spellblock Ledger: targeted by a spell — a DC 5 flat check to absorb it;
     const p = make("Spellblock Ledger", "<p><strong>Trigger</strong> Cizoboseth is targeted by a spell</p><hr /><p><strong>Effect</strong> Cizoboseth flings a ledger from his personal archive at the spell. He attempts a @Check[flat|dc:5]. On a success, the ledger fully absorbs the effects of the spell and burns up into a harmless pile of ash. Regardless of the result, Cizoboseth can't use this ability again for [[/gmr 1d4 #Recharge this ability]]{1d4 rounds}.</p>");
     assert.deepEqual(p, { builtin: "spell-absorb", dc: 5, recharge: "1d4" });
 });
+
+test("Redirect Magic: a save card at the caster — 1d6 per spell rank on a failure or worse, a success negates; filled in as it's used", () => {
+    const p = make("Redirect Magic", "<p><strong>Trigger</strong> Nathatel succeeds at a save against a foe's harmful spell, or a foe fails a spell attack roll against him</p>\n<hr />\n<p><strong>Effect</strong> Nathatel redirects the spell's energy back at its caster. The caster takes @Damage[1d6[bludgeoning]] damage per spell rank (@Check[reflex|dc:23] negates). If the harmful spell dealt damage of a particular type, such fire damage, use that type instead of bludgeoning.</p>");
+    assert.deepEqual([p.trigger, p.targeting.target, p.perRank, p.resolution.check.statistic, p.resolution.check.against.value], [{ event: "redirect-spell", reaction: true }, "the triggering creature", { count: 1, die: "d6", type: "bludgeoning" }, "reflex", 23]);
+    assert.deepEqual([p.resolution.outcomes.success.damage.mode, p.resolution.outcomes.failure.damage.formulas, p.resolution.outcomes.criticalFailure.damage.formulas], ["none", [{ formula: "1d6[bludgeoning]" }], [{ formula: "1d6[bludgeoning]" }]]);
+});

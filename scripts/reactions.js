@@ -357,6 +357,8 @@ async function onMessage(message) {
         if (context.outcome === "criticalFailure") await mishapAnswers(scene, token, "critically failed a Strike", context.target?.token ? fromUuidSync(context.target.token)?.id ?? null : null);
         return;
     }
+    // (Trigger family, Redirect Magic: its own successful save against a foe's spell, or a foe's spell attack at it that missed.)
+    if (["saving-throw", "attack-roll", "spell-attack-roll"].includes(context?.type)) await redirectAnswer(message, context, scene, combat, token);
     // A failed saving throw (batch 53): Golden Luck, Word of Wisdom, Cat's Luck.
     if (context?.type === "saving-throw" && ["failure", "criticalFailure"].includes(context.outcome)) await saveAnswers(message, context, scene, combat, token);
     // (A skill check that's an attack, Trip or Grapple: Tail Lash's other trigger, batch 38.)
@@ -702,6 +704,29 @@ async function spellRankOf(message) {
     const option = (message.flags?.pf2e?.context?.options ?? []).map((entry) => /^item:rank:(\d+)$/.exec(entry)?.[1]).find(Boolean);
     const rank = Number(origin?.castRank ?? option ?? (origin?.uuid ? (await fromUuid(origin.uuid))?.rank : NaN));
     return Number.isFinite(rank) && rank > 0 ? rank : null;
+}
+
+// (Trigger family, Redirect Magic) A foe's spell it saved against or that missed it: its card at the caster, with the spell's rank and damage type.
+async function redirectAnswer(message, context, scene, combat, token) {
+    const options = context.options ?? [];
+    const origin = message.flags?.pf2e?.origin ?? context.origin ?? {};
+    if (!(options.includes("item:type:spell") || origin.type === "spell" || message.item?.type === "spell")) return;
+    const saved = context.type === "saving-throw" && ["success", "criticalSuccess"].includes(context.outcome);
+    const missed = context.type !== "saving-throw" && ["failure", "criticalFailure"].includes(context.outcome);
+    if (!saved && !missed) return;
+    const defender = saved ? token : context.target?.token ? fromUuidSync(context.target.token) : null;
+    const casterActor = origin.actor ?? message.actor?.uuid ?? null;
+    const caster = missed ? token : casterActor ? [...scene.tokens].find((entry) => entry.actor?.uuid === casterActor) ?? null : null;
+    if (!defender || !caster || defender.id === caster.id) return;
+    const mine = reactors(scene, combat).find((entry) => entry.token.id === defender.id);
+    if (!mine || !isFoe(mine.token, caster)) return;
+    const entry = mine.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "redirect-spell");
+    if (!entry) return;
+    const rank = await spellRankOf(message);
+    const spell = origin.uuid ? await Promise.resolve(fromUuid(origin.uuid)).catch(() => null) : null;
+    const damageType = Object.values(spell?.system?.damage ?? {}).map((part) => part?.type).find(Boolean) ?? null;
+    const name = spell?.name ?? message.item?.name ?? "a spell";
+    await offer({ kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: caster, trigger: saved ? `cast ${name}; it saved` : `missed it with ${name}`, context: { rank, damageType }, encounter: combat });
 }
 
 // An attack roll on a monster: Nimble Dodge when its AC bonus changes the result; Challenge Fate on a hit.
@@ -1751,6 +1776,20 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
                 const outcomes = Object.fromEntries(Object.entries(plan.resolution.outcomes).map(([degree, row]) => [degree, { ...row, damage: { ...none } }]));
                 plan = { ...plan, showNotes: true, notes: [...(plan.notes ?? []), "No damage to send back; the save is for its other result."], resolution: { ...plan.resolution, sharedDamage: null, outcomes } };
             }
+        }
+        // (Trigger family, Redirect Magic: its dice per spell rank, of the spell's damage type when it had one; the rank asked when unknown.)
+        if (plan?.perRank) {
+            let rank = Number(state.context?.rank);
+            if (!(Number.isInteger(rank) && rank >= 1)) {
+                const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+                const said = DialogV2?.prompt ? await DialogV2.prompt({ window: { title: state.ability.name }, content: `<p>What rank was the spell?</p><input type="number" name="rank" min="1" max="10" value="1" autofocus>`, ok: { label: "Use", callback: (_event, button) => Number(button.form.elements.rank.value) }, rejectClose: false }) : null;
+                if (!(Number.isInteger(said) && said >= 1 && said <= 10)) throw new Error(`${state.ability.name}: the spell's rank wasn't given; the reaction isn't spent.`);
+                rank = said;
+            }
+            const type = state.context?.damageType || plan.perRank.type;
+            const formula = `${rank * plan.perRank.count}${plan.perRank.die}[${type}]`;
+            const outcomes = Object.fromEntries(Object.entries(plan.resolution.outcomes).map(([degree, row]) => [degree, row?.damage?.mode === "formulas" ? { ...row, damage: { ...row.damage, formulas: [{ formula }] } } : row]));
+            plan = { ...plan, resolution: { ...plan.resolution, outcomes } };
         }
         if (!plan?.resolution) throw new Error("Its results aren't readable any more.");
         // (Recheck 9, Bolster the Wounded: its healing of itself — still hurt as it's used, the roll posted (and, capped, written) before it counts.)
