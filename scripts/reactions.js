@@ -124,9 +124,9 @@ const reactionUsed = (actor, name = null) => !reactionOpen(allowances(actor), us
 export const reactionsLeft = (actor) => reactionCount(allowances(actor), usedNames(actor));
 // (Batch 296: whether it can react now — for the reminders, scripts/reminders.js.)
 // (Recheck 65: the started encounter this token is in — its combatant matched by the token's full UUID; null otherwise.)
-// (Recheck 91) Own-Strike reactions whose use was posted but couldn't be recorded on the sheet: not offered again until reload (the item
-// document itself, kept for the session).
-const unrecordedUse = new WeakSet();
+// (Recheck 91/92) Own-Strike reactions whose use was posted but couldn't be recorded on the sheet: not offered again until reload — by the owned
+// item's full UUID, so a fresh copy of the same item stays blocked.
+const unrecordedUse = new Set();
 
 export function encounterOf(token) {
     const doc = token?.document ?? token;
@@ -862,7 +862,7 @@ async function ownStrike(message, context, scene, combat, token) {
         const trigger = plan.trigger;
         if (!trigger?.reaction || trigger.event !== "own-strike" || !trigger.on?.includes(context.outcome)) continue;
         // (Follow-up audit, Voltaic Surge: "Frequency once per minute" — PF2e's frequency; none left (or a use not recorded), no offer.)
-        if (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item)) continue;
+        if (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item.uuid)) continue;
         const conditions = [...(target.actor.conditions ?? [])].map((condition) => condition.slug);
         if (!ownStrikeSetsOff(trigger, { outcome: context.outcome, strikeName: strike.name, options: context.options ?? [], conditions, ownTurn: combat?.combatant ? combat.combatant.tokenId === mine.token.id : null }) || !fitsSize(target.actor.size, trigger.maxSize)) continue;
         return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target, trigger: `took ${degreeWords(context.outcome)} from ${strike.name}`, free: !!trigger.free });
@@ -1868,7 +1868,7 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         if (onTrigger && state.target?.actorUuid && tokens[0]?.actor?.uuid !== state.target.actorUuid) throw new Error(`${state.target.name ?? "The triggering creature"}'s token is now another creature; the reaction isn't spent.`);
         // (Recheck 91: its use checked again in the queue — none left, or one whose debit wasn't recorded, nothing posted or spent.)
         const counted = plan?.trigger?.event === "own-strike" && item && Number.isFinite(Number(item.system?.frequency?.value));
-        if (plan?.trigger?.event === "own-strike" && item && (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item))) throw new Error(`${state.ability.name} has no use left; the reaction isn't spent.`);
+        if (plan?.trigger?.event === "own-strike" && item && (Number(item.system?.frequency?.value) <= 0 || unrecordedUse.has(item.uuid))) throw new Error(`${state.ability.name} has no use left; the reaction isn't spent.`);
         const cardPlan = onTrigger ? { ...plan, lockTargets: true } : plan;
         // (Recheck 63: no card posted — nothing spent, the offer open to try again.)
         const posted = applications.length ? await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens }) : await postCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
@@ -1876,11 +1876,16 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         // (Follow-up audit, Voltaic Surge: an own-Strike reaction with PF2e's frequency — a use of it spent once its card is posted. Recheck 91: read back;
         // a debit that failed or was vetoed doesn't undo the posted card — the GM is told, and it isn't offered again this encounter.)
         if (counted) {
-            const left = Number(item.system.frequency.value);
-            await Promise.resolve(item.update({ "system.frequency.value": Math.max(0, left - 1) })).catch(() => null);
-            const now = Number((fromUuidSync?.(item.uuid) ?? item)?.system?.frequency?.value);
-            if (!(now <= left - 1)) {
-                unrecordedUse.add(item);
+            // (Recheck 92: the whole debit and its read-back caught — a throw of any kind after posting is an unrecorded use, never a reopened offer.)
+            let recorded = false;
+            try {
+                const left = Number(item.system.frequency.value);
+                await item.update({ "system.frequency.value": Math.max(0, left - 1) });
+                const now = Number((globalThis.fromUuidSync?.(item.uuid) ?? item)?.system?.frequency?.value);
+                recorded = now <= left - 1;
+            } catch { recorded = false; }
+            if (!recorded) {
+                unrecordedUse.add(item.uuid);
                 ui.notifications?.warn?.(`${state.ability.name}: its card is posted, but the use couldn't be recorded on the sheet — mark it spent by hand (it won't be offered again until reload).`);
             }
         }
@@ -2097,3 +2102,9 @@ export async function markUsed(actor, token, name = null, encounter = undefined)
         }
     }]);
 }
+
+// (Recheck 92) For the suite: an own Strike's reactions as the hook finds them, with a given plan, and a press of Use.
+export const testing = {
+    ownStrike: (plan, context, scene, combat, token) => { compile = () => plan; return ownStrike({ flags: { pf2e: { origin: { uuid: "Strike" } } } }, context, scene, combat, token); },
+    press: (message) => use(message, "use")
+};
