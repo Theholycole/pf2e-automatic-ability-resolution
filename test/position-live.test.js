@@ -166,3 +166,34 @@ test("held: two holders — B stays A replaced refused; B leaves A unchanged app
     // (Past the hold check: the next thing it needs, here a double without the core, is what stops it.)
     await assert.rejects(live.asGM(second, "apply", null, {}), /resolution core/);
 });
+
+// (Recheck 41) Unknown holder: the Grabbed shown (old) bound, not a suppressed duplicate (new); old removed and new shown, during the question or
+// before Apply → refused; unchanged → applies.
+test("held, unknown: a suppressed duplicate taking the shown one's place is refused, both timings", async () => {
+    const make = (name) => {
+        const t = token(name, { held: true });
+        t.actor.itemTypes.condition.splice(0, 1, { slug: "grabbed", active: true, id: "old" }, { slug: "grabbed", active: false, id: "new" });
+        let dealt = 0;
+        t.actor.applyDamage = async () => { dealt++; };
+        tokens.set(t.uuid, t);
+        return { t, dealt: () => dealt };
+    };
+    const swap = (t) => { t.actor.itemTypes.condition.splice(0, 2, { slug: "grabbed", active: true, id: "new" }); };
+    posted.length = 0;
+    const during = make("SwapDuring");
+    const confirm = foundry.applications.api.DialogV2.confirm;
+    foundry.applications.api.DialogV2.confirm = async () => { swap(during.t); return true; };
+    try { await live.playAbility(gnaw, plan, worm, [during.t]); } finally { foundry.applications.api.DialogV2.confirm = confirm; }
+    assert.equal(posted.filter((m) => m.flags?.[ID]?.card).length, 0);
+    const before = make("SwapBefore");
+    await live.playAbility(gnaw, plan, worm, [before.t]);
+    const card = posted.find((m) => m.flags?.[ID]?.card);
+    assert.deepEqual(card.flags[ID].card.plan.heldBinding.conditions, ["old"]);
+    swap(before.t);
+    await assert.rejects(live.asGM(card, "apply", null, {}), /as it was/);
+    assert.equal(before.dealt(), 0);
+    posted.length = 0;
+    const stable = make("Stable");
+    await live.playAbility(gnaw, plan, worm, [stable.t]);
+    await assert.rejects(live.asGM(posted.find((m) => m.flags?.[ID]?.card), "apply", null, {}), /resolution core/);
+});

@@ -960,8 +960,9 @@ function holdBinding(target, hold, holderUuid = null) {
     // that one only.)
     const all = (actor?.itemTypes?.condition ?? []).filter((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.id);
     const granted = all.filter((entry) => effects.includes(entry.flags?.pf2e?.grantedBy?.id));
-    const conditions = (granted.length ? granted : all).map((entry) => entry.id);
-    return { hold, conditions, all: all.map((entry) => entry.id), effects, holder: holderUuid };
+    // (Recheck 41: a hold of unknown source — the Grabbed shown now, not a suppressed duplicate that could take its place.)
+    const conditions = (granted.length ? granted : hold === "unknown" ? all.filter((entry) => entry.active !== false) : all).map((entry) => entry.id);
+    return { hold, conditions, all: all.map((entry) => entry.id), active: all.filter((entry) => entry.active !== false).map((entry) => entry.id), effects, holder: holderUuid };
 }
 function heldStill(holder, target, binding) {
     const now = holdState(holder, target);
@@ -969,7 +970,9 @@ function heldStill(holder, target, binding) {
     if (!binding) return true;
     const current = holdBinding(target, now, binding.holder ?? holder.actor?.uuid ?? null);
     // (The same Grabbed or Restrained it had — not a new one in its place; a known holder's grab Effect still there; an unknown hold still unknown.)
-    if (binding.conditions.length && !binding.conditions.some((id) => current.all.includes(id))) return false;
+    // (Recheck 41: an unknown hold's bound Grabbed still the one shown; a known holder's own, shown or suppressed.)
+    const present = binding.hold === "unknown" ? current.active : current.all;
+    if (binding.conditions.length && !binding.conditions.some((id) => present.includes(id))) return false;
     if (binding.hold === "known" && (now !== "known" || (binding.effects.length && !binding.effects.some((id) => current.effects.includes(id))))) return false;
     if (binding.hold === "unknown" && now !== "unknown") return false;
     return true;
