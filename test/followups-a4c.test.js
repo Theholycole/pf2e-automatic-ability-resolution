@@ -113,3 +113,19 @@ test("Snuff: a rolled row whose token is now another creature isn't applied — 
     assert.deepEqual(stateOf(m).targets.map((t) => [t.actorUuid, t.degree ?? null]), [[fresh.uuid, null]]);
     ally.actor = old; stuck.x -= 5000; lurker.x -= 5000;
 });
+
+// (Recheck 114) Nothing left to end is said and not done; a partial removal names the kind still there once, with how many stayed.
+test("the end op: already gone, and partly blocked", async () => {
+    const state = (actor) => ({ source: { name: "Venexus" }, targets: [{ id: "t", actorUuid: actor.uuid, name: "Burning" }] });
+    const change = () => ({ op: "end", target: "t", what: { conditions: ["persistent-damage-fire"] } });
+    const none = { uuid: "Actor.none", itemTypes: { condition: [{ id: "b", slug: "persistent-damage", system: { persistent: { damageType: "bleed" } } }] }, deleteEmbeddedDocuments: async () => assert.fail("nothing to delete") };
+    items.set(none.uuid, none);
+    await assert.rejects(live.applyChange(change(), state(none)), { blocked: true, message: "Burning already wasn't taking persistent fire damage; nothing to end" });
+    const fire = (id) => ({ id, slug: "persistent-damage", system: { persistent: { damageType: "fire" } } });
+    const partly = { uuid: "Actor.partly", itemTypes: { condition: [fire("f1"), fire("f2"), { id: "b", slug: "persistent-damage", system: { persistent: { damageType: "bleed" } } }] }, deleteEmbeddedDocuments: async () => { partly.itemTypes.condition = partly.itemTypes.condition.filter((c) => c.id !== "f1"); } };
+    items.set(partly.uuid, partly);
+    const c = change();
+    assert.equal(await live.applyChange(c, state(partly)), "Burning is still taking persistent fire damage — 1 of its 2 couldn't be removed");
+    assert.deepEqual(c.ended, { removed: ["f1"], blocked: ["f2"] });
+    assert.deepEqual(partly.itemTypes.condition.map((x) => x.id), ["f2", "b"]);
+});

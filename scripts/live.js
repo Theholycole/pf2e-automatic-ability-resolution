@@ -2904,7 +2904,7 @@ async function applyCardNow(message) {
     // (Recheck 82: every locked row still its creature before the card is claimed — otherwise refused, the card left open to apply once it is.)
     // (Recheck 113: every rolled row too, on any card — a token given another creature since its roll needs that creature's own roll first.)
     {
-        for (const target of state.targets.filter((entry) => state.plan?.lockTargets || entry.degree)) {
+        for (const target of state.targets.filter((entry) => rowBound(state, entry))) {
             const token = target.tokenUuid ? await Promise.resolve(fromUuid(target.tokenUuid)).catch(() => null) : null;
             if (token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) throw new Error(`${target.name}'s token is now another creature${state.plan?.lockTargets ? "" : ` — ${ownArea(state.plan) ? "Refresh area" : "Use my targets"} to roll for it`}; nothing was applied.`);
         }
@@ -3235,6 +3235,9 @@ async function grantImmunity(state, applied = null) {
     return lines;
 }
 
+// (Recheck 114: one test for a row held to the creature it was made for — a locked card's, or any rolled row.)
+const rowBound = (state, target) => Boolean(state.plan?.lockTargets || target?.degree);
+
 async function targetOf(state, id) {
     // The user itself (Trip's critical failure, Escape's success).
     if (id === "source") {
@@ -3247,7 +3250,7 @@ async function targetOf(state, id) {
     // (Recheck 81/82: a locked card's creature is the one it was posted for — its token now someone else's actor is no target (said so as it's
     // applied, the others still written).)
     // (Recheck 113: and a rolled row on any card — its result is that creature's, never the next one's on the token.)
-    if ((state.plan?.lockTargets || target.degree) && token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) return { target, token, actor: null, swapped: true };
+    if (rowBound(state, target) && token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) return { target, token, actor: null, swapped: true };
     return { target, token, actor: token?.actor ?? (await fromUuid(target.actorUuid)) };
 }
 
@@ -3439,7 +3442,16 @@ export async function applyChange(change, state) {
             const gone = found.filter((condition) => !left.has(condition.id));
             const kept = found.filter((condition) => left.has(condition.id));
             const words = (condition) => (condition.slug === "persistent-damage" ? `taking persistent ${condition.system?.persistent?.damageType ?? ""} damage`.replace(/ {2,}/g, " ") : condition.slug);
-            const said = [gone.length ? `${target.name} is no longer ${[...new Set(gone.map(words))].join(" or ")}` : null, kept.length ? `${target.name} is still ${[...new Set(kept.map(words))].join(" or ")} — its removal was blocked` : null].filter(Boolean);
+            // (Recheck 114: each kind said once — gone only where none of it is left; one still there says how many of its own couldn't be removed.)
+            const keptWords = [...new Set(kept.map(words))];
+            const goneWords = [...new Set(gone.map(words))].filter((word) => !keptWords.includes(word));
+            const blockedWords = keptWords.map((word) => {
+                const of = found.filter((condition) => words(condition) === word).length, left = kept.filter((condition) => words(condition) === word).length;
+                return left < of ? `${word} — ${left} of its ${of} couldn't be removed` : `${word} — its removal was blocked`;
+            });
+            const said = [goneWords.length ? `${target.name} is no longer ${goneWords.join(" or ")}` : null, blockedWords.length ? `${target.name} is still ${blockedWords.join("; still ")}` : null].filter(Boolean);
+            // (Recheck 114: nothing there to end — gone before Apply — said, and not counted as done.)
+            if (!found.length) throw Object.assign(new Error(`${target.name} already wasn't ${slugs.map((slug) => (/^persistent-damage-/.test(slug) ? `taking persistent ${slug.slice("persistent-damage-".length)} damage` : slug)).join(" or ")}; nothing to end`), { blocked: true });
             // (Recheck 113: nothing ended — not counted as done, so the applied hook doesn't report it; some ended — the change says which.)
             if (kept.length && !gone.length) throw Object.assign(new Error(said.join("; ")), { blocked: true });
             if (kept.length) change.ended = { removed: gone.map((condition) => condition.id), blocked: kept.map((condition) => condition.id) };
