@@ -311,10 +311,11 @@ async function onMessage(message) {
         // (Recheck 72: one offer per casting — PF2e's cast message where the roll names it; otherwise that spell in this turn (two castings of one
         // spell in one turn read as one); a casting already offered, used or declined, isn't offered again.)
         const origin = message.flags?.pf2e?.origin ?? {};
-        const castKey = origin.messageId ? `cast:${origin.messageId}` : origin.uuid ? `spell:${origin.uuid}:${game.combat?.started ? `${game.combat.id}:${game.combat.round}:${game.combat.turn}` : "out"}` : `roll:${message.id}`;
+        // (Recheck 73: the fallback keyed on this encounter's turn and the caster's token — a shared spell item is each caster's own.)
+        const castKey = origin.messageId ? `cast:${origin.messageId}` : origin.uuid ? `spell:${origin.uuid}:${event.attacker?.uuid ?? event.attacker?.id ?? "?"}:${combat.id}:${combat.round}:${combat.turn}` : `roll:${message.id}`;
         const offeredBefore = absorb && (game.messages?.contents ?? []).some((entry) => { const offered = entry.flags?.[MODULE_ID]?.[FLAG]; return offered?.kind === "flat" && offered.attack?.castKey === castKey && offered.monster?.tokenUuid === mine.token.uuid; });
         const spellName = message.item?.name ?? origin.name ?? null;
-        if (absorb && !offeredBefore) await offer({ kind: "flat", item: absorb.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: spellName ? `aimed ${spellName} at it` : "aimed a spell at it", note: `It rolls a DC ${absorb.plan.dc} flat check; on a success, the spell's effects on it are absorbed. It recharges in ${absorb.plan.recharge} rounds either way.`, attack: { messageId: message.id, dc: absorb.plan.dc, success: `success. The spell is absorbed: ignore its effects on ${mine.token.name}.`, failure: "failure. The spell affects it as normal.", recharge: absorb.plan.recharge, castKey } });
+        if (absorb && !offeredBefore) await offer({ kind: "flat", item: absorb.item, monster: mine.token, actor: mine.actor, target: event.attacker, trigger: spellName ? `aimed ${spellName} at it` : "aimed a spell at it", note: `It rolls a DC ${absorb.plan.dc} flat check; on a success, the spell's effects on it are absorbed. It recharges in ${absorb.plan.recharge} rounds either way.`, attack: { messageId: message.id, dc: absorb.plan.dc, success: `success. The spell is absorbed: ignore its effects on ${mine.token.name}.`, failure: "failure. The spell affects it as normal.", recharge: absorb.plan.recharge, castKey }, encounter: combat });
         // (Batch 193, Divert Essence: a spell aimed at it — resistance to spells equal to the spell's rank, until the start of its next turn.)
         const divert = mine && event.spell && isFoe(mine.token, event.attacker) ? mine.reactions.find(({ plan }) => plan.builtin === "resist-damage" && plan.spell) : null;
         if (divert) {
@@ -1371,9 +1372,10 @@ export async function trapStrikes({ item, plan, sourceToken }) {
 }
 
 // The whispered offer, unless one for the same monster and creature is still open.
-async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, ownTurn = false, chooseFrom = null, release = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false }) {
+async function offer({ kind, item, monster, actor, target, strikes = [], penalty = 0, trigger, note = null, confirm = null, attack = null, retribution = null, negate = null, survive = null, free = false, ownTurn = false, chooseFrom = null, release = false, skill = null, move = null, noGrab = false, context = null, triggerTarget = false, encounter = undefined }) {
     // (Its trigger window: an open offer from an earlier round of the running encounter doesn't hold this one back.)
-    const combat = game.combat?.started ? game.combat : null;
+    // (Recheck 73: the reacting creature's own encounter when the caller resolved it — not whichever one the GM is viewing.)
+    const combat = encounter !== undefined ? (encounter?.started ? encounter : null) : game.combat?.started ? game.combat : null;
     // (Recheck 48: one offered as its own turn begins — that turn only, the combatant's own.)
     const window = combat ? { combatId: combat.id, round: combat.round, ...(ownTurn ? { turn: combat.turn, combatantId: combat.combatant?.id ?? null } : {}) } : null;
     const open = !!openCard((flags) => {
@@ -1493,7 +1495,11 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
     // (Recheck spec 4: an offer from an earlier round or another encounter is stale — closed, nothing spent; one made outside an encounter
     // stays usable until an encounter starts.)
     const combat = game.combat?.started ? game.combat : null;
-    if (state.window && (!combat || combat.id !== state.window.combatId || combat.round !== state.window.round || (state.window.turn !== undefined && (combat.turn !== state.window.turn || (combat.combatant?.id ?? null) !== state.window.combatantId)))) return settle(message, state, "declined", "Its moment has passed.");
+    // (Recheck 73: an offer's moment judged in its own encounter, by id — not the one in view.)
+    const windowCombat = state.window ? (game.combats?.get?.(state.window.combatId) ?? (combat?.id === state.window.combatId ? combat : null)) : null;
+    if (state.window && windowCombat?.started) {
+        if (windowCombat.round !== state.window.round || (state.window.turn !== undefined && (windowCombat.turn !== state.window.turn || (windowCombat.combatant?.id ?? null) !== state.window.combatantId))) return settle(message, state, "declined", "Its moment has passed.");
+    } else if (state.window && (!combat || combat.id !== state.window.combatId || combat.round !== state.window.round || (state.window.turn !== undefined && (combat.turn !== state.window.turn || (combat.combatant?.id ?? null) !== state.window.combatantId)))) return settle(message, state, "declined", "Its moment has passed.");
     const monster = await fromUuid(state.monster.tokenUuid);
     const actor = monster?.actor;
     if (!actor) throw new Error(`${state.monster.name} isn't there any more.`);
@@ -1890,21 +1896,24 @@ async function useClaimed(message, state, actor, monster, slug) {
             if (state.attack.recharge && rechargeWarning(actor, ability.name)) return settle(message, state, "declined", `${state.ability.name} is recharging; nothing was rolled or spent.`);
             // The flat check, rolled for all to see; a success turns the critical hit into a normal hit.
             // (Recheck 72: a hidden reactor's roll to the GMs only, its speaker unnamed.)
-            const hiddenReactor = Boolean(monster?.hidden ?? monster?.document?.hidden);
             const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
             const roll = await new Roll("1d20").evaluate();
+            // (Recheck 73: read as the roll is posted.)
+            const hiddenReactor = Boolean(monster?.hidden ?? monster?.document?.hidden);
             await roll.toMessage({ flavor: `${hiddenReactor ? "Flat check" : state.ability.name}: DC ${state.attack.dc} flat check`, speaker: hiddenReactor ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: monster }), ...(hiddenReactor ? { whisper: gmIds, blind: true } : {}) }, hiddenReactor ? { rollMode: "blindroll", messageMode: "blind" } : {});
             // (Spellblock Ledger: its recharge, whatever the roll. Recheck 72: once the check is posted it stands — a recharge that can't be
             // recorded is reported for the GM to mark, never a reason to roll again; spent once.)
             let recharged = "";
             if (state.attack.recharge) {
+                // (Recheck 73: its rounds rolled here, before anything is written — a failed write still tells the GM that number.)
+                const rounds = Math.max(1, (await new Roll(state.attack.recharge).evaluate()).total);
                 let line = null;
                 try {
-                    line = await startRecharge({ actor, item: ability, formula: state.attack.recharge, tokenUuid: monster.uuid ?? null });
+                    line = await startRecharge({ actor, item: ability, formula: state.attack.recharge, rounds, tokenUuid: monster.uuid ?? null });
                 } catch (error) {
                     console.warn(`${MODULE_ID} | recharge`, error);
                 }
-                recharged = line && rechargeWarning(actor, ability.name) ? ` ${line}` : ` Its recharge (${state.attack.recharge} rounds) couldn't be recorded — mark it by hand; the check above stands.`;
+                recharged = line && rechargeWarning(actor, ability.name) ? ` ${line}` : ` Its recharge (${rounds} rounds, rolled on ${state.attack.recharge}) couldn't be recorded — mark ${rounds} rounds by hand; the check above stands.`;
             }
             result = (roll.total >= state.attack.dc ? `${roll.total}: ${state.attack.success ?? "success. The critical hit becomes a normal hit; apply the attack's normal damage."}` : `${roll.total}: ${state.attack.failure ?? "failure. The critical hit stands."}`) + recharged;
         }

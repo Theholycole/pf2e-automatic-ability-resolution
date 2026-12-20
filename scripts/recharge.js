@@ -46,9 +46,9 @@ export function rechargeWarning(actor, name) {
 
 // Rolls the recharge and starts it, replacing one still running. Returns the card's line.
 // (Batch 262: shares, another ability's name that recharges with it — a reshaped Breath Weapon is its Breath Weapon too: the same rounds on both.)
-export async function startRecharge({ actor, item, formula, tokenUuid = null, shares = null }) {
-    const roll = await new Roll(formula).evaluate();
-    const rounds = Math.max(1, roll.total);
+export async function startRecharge({ actor, item, formula, tokenUuid = null, shares = null, rounds: given = null }) {
+    // (Recheck 73: rounds already rolled by the caller, kept.)
+    const rounds = Number.isFinite(given) ? given : Math.max(1, (await new Roll(formula).evaluate()).total);
     const other = shares ? actor.items.find((entry) => entry.name === shares && entry !== item) : null;
     const abilities = [item, ...(other ? [other] : [])];
     const old = abilities.flatMap((ability) => recharging(actor, ability.name));
