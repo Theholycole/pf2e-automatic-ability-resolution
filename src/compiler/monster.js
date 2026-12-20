@@ -4889,6 +4889,31 @@ function randomTable(item, actor, options = {}) {
         }
         return { builtin: "modes", actions, random: { formula: `${count}d${die}`, times: 1 }, modes };
     }
+    // (2026-12-20, saves audit "Variable" family, Pick a Card, Any Card: "… designates an adjacent living creature who must pick a card … The creature
+    // rolls 1d6 to determine the suit …" then "<p><strong>1—Hammer:</strong> (void) The target becomes Enfeebled 1 for 24 hours.</p>" … — the die
+    // picks the row: its conditions, Hit Points regained or damage on that creature, automatically; what isn't read, a note.)
+    const suit = /\brolls \[\[\/(?:r|gmr|br) 1d(\d+)[^\]]*\]\](?:\{[^}]*\})? to determine the suit of the card drawn\b/i.exec(html);
+    const cards = [...html.matchAll(/<p>\s*<strong>\s*(\d+)\s*[—–-]\s*([\w' -]+?):?\s*<\/strong>:?\s*(?:\(([^)]*)\)\s*)?([\s\S]*?)<\/p>/gi)];
+    if (suit && /\bdesignates an adjacent living creature\b/i.test(plain) && cards.length === Number(suit[1]) && cards.every((card, index) => Number(card[1]) === index + 1)) {
+        const targeting = { target: "1 creature", range: "touch", area: null };
+        const modes = [];
+        for (const card of cards) {
+            const text = card[4];
+            const tags = inlineTags(text, "Damage");
+            const said = htmlToPlainText(String(text).replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "@D")).replace(/\s+/g, " ").trim();
+            let plan = null;
+            if (tags.length === 1 && /\bhealing\b/i.test(tags[0]) && /^The target regains @D (?:HP|Hit Points)\.$/i.test(said)) {
+                const formula = readDamage(tags[0]).replace(/\[[^\]]*healing[^\]]*\]$/i, "").replace(/^\((.*)\)$/, "$1");
+                plan = { ...base(item), targeting, trigger, resolution: { kind: "healing", native: { healing: { components: [{ id: "0", formula, kinds: ["healing"] }], recipients: "any" } } } };
+            } else {
+                const row = tableRow(text);
+                if (!row.read || tags.some((tag) => /healing/i.test(tag))) return null;
+                plan = { ...base(item), targeting, trigger, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: row.failure, failure: none(), criticalFailure: none() } } };
+            }
+            modes.push({ name: `${card[1]}: ${card[2].trim()}`, faces: [Number(card[1])], plan: card[3] ? { ...plan, traits: [...new Set([...(plan.traits ?? []), ...card[3].split(/,\s*/).map((trait) => trait.trim().toLowerCase())])] } : plan });
+        }
+        return { builtin: "modes", actions, random: { formula: `1d${suit[1]}`, times: 1 }, modes, notes: ["Its hands full or unable to act, it still draws."] };
+    }
     // Inflict Warpwave: PF2e's warpwave table on a failed save.
     const warp = /\binflicts a warpwave on a creature within (\d+) feet \(@Check\[(?:type:)?(fortitude|reflex|will)\|dc:(\d+)[^\]]*\](?:\{[^}]*\})? save to resist\)\.$/i.exec(htmlToPlainText(html).replace(/\s+/g, " ").trim());
     if (warp) {
@@ -10765,6 +10790,11 @@ function fillMissingDCs(source, actor) {
     if (!html || /@Damage\[\(0\)\[/.test(html)) return source;
     const hard = levelDC(actor, true);
     let filled = html.replace(/@Check\[([^\]]*)\]/g, (all, inner) => {
+        // (2026-12-20, saves audit "Variable" family, Vomit Flotsam: "… with a @Check[type:reflex|against:fortitude|basic] save against the floodslain's
+        // Fortitude DC" — its own save's DC, 10 + its modifier.)
+        const against = /(?:^|\|)against:(fortitude|reflex|will)(?=\||$)/.exec(inner)?.[1];
+        const mod = against ? Number(actor?.system?.saves?.[against]?.value ?? actor?.saves?.[against]?.mod) : NaN;
+        if (against && !/\bdc:\d/.test(inner)) return Number.isFinite(mod) ? `@Check[${inner.replace(/\|?against:\w+/, "")}|dc:${10 + mod}]` : all;
         if (!/\bdc:(?=\||$)/.test(inner)) return all;
         const hidden = /data-pf2-dc="(\d+)/.exec(inner)?.[1];
         const dc = hidden ?? hard;
