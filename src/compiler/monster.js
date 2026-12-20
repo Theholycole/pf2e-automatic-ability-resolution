@@ -3673,10 +3673,14 @@ function disruptingSave(item) {
         return {
             ...base(item),
             targeting: { target: "1 creature", range: `${judged[1]} feet`, area: null },
+            // (Recheck 61: one creature, within that range — on the sheet and on a retarget.)
+            recipient: { count: 1, within: Number(judged[1]) },
             trigger: { event: "use" },
             resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: lost, criticalFailure: structuredClone(lost) } },
             showNotes: true,
-            notes: [`Its trigger is the GM's: ${split[1].trim().replace(/\.$/, "")}.`, ...(reminded[1] ? [`Either way, that creature is then immune to it for ${reminded[2]} (the GM's).`] : [])]
+            // (Recheck 61: the trigger's words — what the creature knows and wants — to the GMs alone, not on the public card or its flags.)
+            gmText: `Trigger: ${split[1].trim().replace(/\.$/, "")}.`,
+            notes: [...(reminded[1] ? [`Either way, that creature is then immune to it for ${reminded[2]} (the GM's).`] : [])]
         };
     }
     if (!["provoke", "targeted-by"].includes(trigger?.event) || !check) return null;
