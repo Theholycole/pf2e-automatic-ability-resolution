@@ -140,6 +140,7 @@ test("Ball Lightning Breath: one roll; the primary at DC 24, the three nearest w
         const [primaryCard, arcCard] = posted.slice(count).filter((m) => m.flags?.[ID]?.card);
         await assert.rejects(live.asGM(primaryCard, "targets", null, { targetUuids: ["Token.Far"] }), /fixed/);
         await assert.rejects(live.asGM(arcCard, "targets", null, { targetUuids: ["Token.Far", "Token.N1", "Token.N2"] }), /closest/);
+        await assert.rejects(live.asGM(arcCard, "targets", null, { targetUuids: ["Token.Bog", "Token.Gone", "Token.T"] }), /closest/, "a required creature gone: refused");
         await live.asGM(arcCard, "targets", null, { targetUuids: ["Token.Bog", "Token.N1", "Token.T"] });
         assert.deepEqual(arcCard.flags[ID].card.targets.map((t) => t.name), ["Bog", "N1", "T"], "a creature tied at the boundary swaps in");
         const before = posted.length;
@@ -161,4 +162,27 @@ test("Heat Beam in an encounter: DC 20, then 16, then 12 in the same round; a ne
         const dcs = posted.slice(count).filter((m) => m.flags?.[ID]?.card).map((m) => m.flags[ID].card.plan.resolution.check.against.value);
         assert.deepEqual(dcs, [20, 16, 12, 12, 20]);
     } finally { delete game.combat; }
+});
+
+test("Heat Beam: one living creature within 30 feet, checked before a use counts and on retarget; a card that didn't post isn't counted", async () => {
+    reset(); const count = posted.length;
+    game.combat = { id: "c2", started: true, round: 1, turn: 0 };
+    const undead = token("Zombie", 100); undead.y = 100; undead.actor.system.traits = { value: ["undead"] };
+    scene.tokens.push(undead);
+    const create = ChatMessage.create;
+    try {
+        await play(11, [far]);
+        await play(11, [ally, bog]);
+        await play(11, [undead]);
+        assert.equal(posted.length, count, "nothing posted or counted");
+        ChatMessage.create = async () => null;
+        await play(11, [ally]).catch(() => null);
+        ChatMessage.create = create;
+        await play(11, [ally]);
+        const [card] = posted.slice(count).filter((m) => m.flags?.[ID]?.card);
+        assert.equal(card.flags[ID].card.plan.resolution.check.against.value, 20, "the failed post wasn't a use");
+        await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Ally", "Token.Bog"] }), /exactly one/);
+        await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Far"] }), /within 30 feet/);
+        await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.Zombie"] }), /living/);
+    } finally { ChatMessage.create = create; delete game.combat; scene.tokens.pop(); }
 });

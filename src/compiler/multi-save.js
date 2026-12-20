@@ -126,7 +126,10 @@ function dcByUse(html, plan, own) {
     const match = new RegExp(`second and third time [^.]*?the DC lowers to @Check\\[${own}\\|dc:(\\d+)[^\\]]*\\] or @Check\\[${own}\\|dc:(\\d+)`, "i").exec(html);
     if (!match) return null;
     const first = plan.resolution.check.against?.value;
-    return { byUse: true, ...modesOf(plan, [{ name: `First use this round (DC ${first})`, plan: withDC(plan, first) }, { name: `Second use this round (DC ${match[1]})`, plan: withDC(plan, match[1]) }, { name: `Third use this round (DC ${match[2]})`, plan: withDC(plan, match[2]) }]) };
+    // (Recheck 12: "targets a living creature within 30 feet" — one, living, in reach: held to on use and on a target change.)
+    const one = /\btargets an? (living )?creature within (\d+) feet\b/i.exec(html);
+    if (one) plan = { ...plan, recipient: { count: 1, living: Boolean(one[1]), within: Number(one[2]) } };
+    return { byUse: true, ...(plan.recipient ? { recipient: plan.recipient } : {}), ...modesOf(plan, [{ name: `First use this round (DC ${first})`, plan: withDC(plan, first) }, { name: `Second use this round (DC ${match[1]})`, plan: withDC(plan, match[1]) }, { name: `Third use this round (DC ${match[2]})`, plan: withDC(plan, match[2]) }]) };
 }
 
 // "On a failure, they fall into the freezing water, whereupon they must succeed at a basic @Check[fortitude|dc:30] save against @Damage[…] damage."
@@ -276,21 +279,42 @@ function chainBolt(html, plan, own) {
     return { ...plan, chain: { count, within: Number(match[2]), check: saveCheck(match[3], match[4], Boolean(match[5])) } };
 }
 
-// (Saves audit: "Label player controls by purpose" — a staged ability's buttons say which save this is: "Roll Reflex (first save)", then
-// "Roll Fortitude against cold"; a later save with no damage, "(next save)".)
+// (Saves audit: "Label player controls by purpose" — a staged ability's buttons say what each save is against, from its own failure: "Roll Reflex
+// to avoid falling into the freezing water", then "Roll Fortitude against cold"; "Roll Reflex against grabbed", then "Roll Fortitude against
+// prone". Its ways too (Pungent Cloud by an open flame). Only where nothing says it, "(first save)" / "(next save)".)
 function withPurposes(plan) {
-    const outcomes = plan?.resolution?.outcomes;
-    if (!outcomes) return plan;
-    const typesOf = (shared) => [...new Set((shared?.components ?? []).map((component) => /\[([^\]]+)\]\s*$/.exec(component.formula ?? "")?.[1]?.split(",").filter((kind) => kind !== "persistent").join(" ")).filter(Boolean))];
+    for (const way of plan?.modes ?? []) if (way?.plan) withPurposes(way.plan);
+    const resolution = plan?.resolution;
+    if (!resolution?.outcomes) return plan;
     let staged = false;
-    for (const row of Object.values(outcomes)) {
+    for (const row of Object.values(resolution.outcomes)) {
         for (const follow of row?.followUps ?? []) {
             if (follow?.kind !== "save" || !follow.check) continue;
             staged = true;
-            const types = typesOf(follow.sharedDamage);
-            follow.check = { ...follow.check, purpose: types.length ? `against ${types.join(" and ")}` : "(next save)" };
+            follow.check = { ...follow.check, purpose: purposeOf(follow) ?? "(next save)" };
         }
     }
-    if (staged && plan.resolution.check && !plan.resolution.check.purpose) plan.resolution.check = { ...plan.resolution.check, purpose: "(first save)" };
+    if (staged && resolution.check && !resolution.check.purpose) resolution.check = { ...resolution.check, purpose: purposeOf(resolution) ?? "(first save)" };
     return plan;
+}
+
+function purposeOf(stage) {
+    const failed = ["failure", "criticalFailure"].map((degree) => stage.outcomes?.[degree]).filter(Boolean);
+    const components = stage.sharedDamage?.components ?? [];
+    const types = new Set();
+    for (const row of failed) {
+        if (row.damage?.mode === "none") continue;
+        for (const component of components) {
+            if (row.damage?.sourceComponentIds?.length && !row.damage.sourceComponentIds.includes(component.id)) continue;
+            for (const [, kinds] of String(component.formula ?? "").matchAll(/\[([a-z,-]+)\]/g)) for (const kind of kinds.split(",")) if (kind && kind !== "persistent") types.add(kind);
+        }
+    }
+    const conditions = new Set(failed.flatMap((row) => (row.effects ?? []).filter((effect) => effect?.kind === "condition" && effect.slug !== "persistent-damage").map((effect) => effect.slug)));
+    const parts = [...types, ...conditions];
+    if (parts.length) return `against ${parts.join(" and ")}`;
+    const said = failed[0]?.manualInstructions?.[0];
+    const match = /^\{target\} (\w+?)s (.+?)\.?$/.exec(String(said ?? ""));
+    if (!match) return null;
+    const verb = match[1].endsWith("e") && !match[1].endsWith("ee") ? match[1].slice(0, -1) : match[1];
+    return `to avoid ${verb}ing ${match[2]}`;
 }

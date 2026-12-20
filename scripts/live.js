@@ -640,14 +640,20 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // (Batch 273: or ways that are builtins — a stance or a self-effect of its choice, a maneuver against everyone around it.)
     // (Saves audit, Heat Beam: "The second and third time … in the same round, the DC lowers" — counted per creature and round in an encounter,
     // the way picked for the GM; outside one, the GM picks.)
+    // (Recheck 12: its one living creature in reach first, before a use is counted; the uses read from the cards in chat — each card posted this
+    // round of this encounter for this creature's ability — so a card that failed to post isn't counted, and a reload or another GM counts the
+    // same; one at a time per ability on this client.)
     if (plan?.builtin === "modes" && plan.byUse && game.combat?.started) {
+        const refused = recipientRefusal(plan, item.name, sourceToken, chosenTargets);
+        if (refused) { ui.notifications?.warn?.(refused); return; }
         const combat = game.combat;
         const key = `${item.actor.uuid}|${item.id ?? item.name}`;
-        const seen = USES_THIS_ROUND.get(key);
-        const used = seen && seen.combatId === combat.id && seen.round === combat.round ? seen.used : 0;
-        USES_THIS_ROUND.set(key, { combatId: combat.id, round: combat.round, used: used + 1 });
-        const way = plan.modes[Math.min(used, plan.modes.length - 1)];
-        if (way?.plan) return playAbility(item, way.plan, sourceToken, chosenTargets);
+        return serially(`uses:${key}`, async () => {
+            const used = usesThisRound(key, combat);
+            const way = plan.modes[Math.min(used, plan.modes.length - 1)];
+            if (!way?.plan) return;
+            return playAbility(item, { ...way.plan, useCount: { key, combatId: combat.id, round: combat.round } }, sourceToken, chosenTargets);
+        });
     }
     if (modesWithCards(plan)) {
         await postModeCard({ plan, item, sourceToken, tokens: [...chosenTargets], warning });
@@ -944,7 +950,34 @@ const pendingActivities = new Map();
 const ACTIVITY_WAIT = 10 * 60 * 1000;
 // A poisoned weapon's poison (batch 41), until its next weapon Strike that hits.
 const pendingPoisons = new Map();
-const USES_THIS_ROUND = new Map();
+// (Recheck 12: Heat Beam's uses this round, from the cards in chat.)
+function usesThisRound(key, combat) {
+    let used = 0;
+    for (const message of game.messages?.values?.() ?? []) {
+        const count = message?.flags?.[MODULE_ID]?.card?.plan?.useCount;
+        if (count?.key === key && count.combatId === combat.id && count.round === combat.round) used += 1;
+    }
+    return used;
+}
+// (Recheck 12, Heat Beam: "targets a living creature within 30 feet" — exactly one, living, on its scene and Level within the reach.)
+function recipientRefusal(plan, name, source, tokens) {
+    const rule = plan?.recipient;
+    if (!rule) return null;
+    const list = [...new Map([...(tokens ?? [])].filter(Boolean).map((token) => [(token.document ?? token).uuid ?? token.id, token])).values()];
+    const what = `${rule.living ? "a living creature" : "a creature"} within ${rule.within} feet`;
+    if (list.length !== rule.count) return `${name}: target exactly ${rule.count === 1 ? "one" : rule.count} — ${what}.`;
+    const from = source?.document ?? source;
+    const grid = from?.parent ? gridOf(from.parent) : null;
+    for (const token of list) {
+        const to = token.document ?? token;
+        const actor = token.actor ?? to.actor;
+        const mode = actor?.modeOfBeing;
+        const traits = actor?.system?.traits?.value ?? [];
+        if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
+        if (!grid || (to.parent !== from.parent && to.parent?.id !== from.parent?.id) || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > rule.within) return `${name}: ${token.name ?? to.name} isn't ${what.replace(/^an? (living )?creature /, "")} of ${source?.name ?? "it"}, on its Level.`;
+    }
+    return null;
+}
 // (Saves audit pilot, Lizard Frill: armed until the start of its next turn — the first creature its named Strike hits gets the save card.)
 const pendingNextHit = new Map();
 // (Recheck 10: in an encounter, gone when its own turn starts again or the encounter changes or ends — the turn hook below; the minute's
@@ -1330,6 +1363,12 @@ export const sameLevel = (a, b) => {
     return !level(a) || !level(b) || level(a) === level(b);
 };
 // (Recheck 9: its healing of itself, shared by the sheet and its reactions — the posted roll, or null when nothing was rolled or written.)
+// (A troop's current Hit Point threshold: the smallest segment top at or above its Hit Points now.)
+function thresholdTop(hp) {
+    const current = Number(hp?.value) || 0;
+    return (hp?.thresholds ?? []).map((entry) => Number(entry?.hp)).filter(Number.isFinite).sort((a, b) => a - b).find((value) => value >= current) ?? null;
+}
+
 export async function healSelf(item, plan, sourceToken, warning = null) {
     const formula = plan.resolution.native?.healing?.components?.[0]?.formula;
     // (Saves audit pilot, Rebuild: "only if it is near suitable rock or rubble" — the GM confirms first; no, and nothing is rolled.)
@@ -1344,8 +1383,7 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
     if (formula) {
         const capped = Boolean(plan.capAtThreshold);
         const hp = item.actor.system?.attributes?.hp ?? {};
-        const tops = (hp.thresholds ?? []).map((entry) => Number(entry?.hp)).filter(Number.isFinite).sort((a, b) => a - b);
-        const top = capped ? tops.find((value) => value >= Number(hp.value)) ?? null : null;
+        const top = capped ? thresholdTop(hp) : null;
         const before = Number(hp.value) || 0;
         const DamageRoll = damageRollClass();
         // (A plain roll when the module writes the healing — no PF2e Apply on it to heal a second time.)
@@ -1361,19 +1399,18 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
         // the healing applied by the module, capped and read back; thresholds unknown, the GM caps it by hand.)
         // (Recheck 10: the cap from the plan; the receipt posted first — with no PF2e Apply button when the module writes the healing — then the
         // write, so a failed post changes nothing and a written heal is never offered again.)
-        if (top !== null) lines.push(`Up to its threshold's maximum, ${top}.`);
+        if (top !== null) lines.push("Up to its current threshold's maximum.");
         posted = await Promise.resolve(roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}`, ...(secret ? { whisper: gmIds, blind: true } : {}) }, secret ? { rollMode: "blindroll" } : {})).catch(() => null);
         // (Recheck 11: its Hit Points and threshold read again as it's written — damage taken meanwhile counts — and the gain said as read back.)
         if (posted && top !== null) {
             const nowHp = item.actor.system?.attributes?.hp ?? {};
             const current = Number(nowHp.value) || 0;
-            const nowTops = (nowHp.thresholds ?? []).map((entry) => Number(entry?.hp)).filter(Number.isFinite).sort((a, b) => a - b);
-            const cap = nowTops.find((value) => value >= current) ?? top;
+            const cap = thresholdTop(nowHp) ?? top;
             const gain = Math.max(0, Math.min(roll.total, cap - current));
             if (gain > 0) await Promise.resolve(item.actor.update({ "system.attributes.hp.value": current + gain })).catch(() => null);
             const after = Number(item.actor.system?.attributes?.hp?.value) || 0;
             if (after !== current + gain) await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: rolled ${roll.total}, but the healing couldn't be written — the GM heals it by hand (at most to ${cap}).`]);
-            else await Promise.resolve(posted.update?.({ flavor: `${posted.flavor ?? ""} Applied: ${after - current}.` })).catch(() => null);
+            else await Promise.resolve(posted.update?.({ flavor: `${posted.flavor ?? ""} Applied: ${after - current} (from ${current}; its threshold's maximum is ${cap}).` })).catch(() => null);
         }
     }
     const recharge = rechargeFormula(item, plan);
@@ -1714,16 +1751,22 @@ async function press(message, action, targetId, data = {}) {
         if ((state.plan?.targeting?.around || state.plan?.targeting?.inSpace) && !fromSource) throw new Error(`${state.source.name} isn't on the scene any more, so its area can't be refreshed.`);
         // (Recheck 9, Umbral Veil: the creature its Strike hit, and no other.)
         if (state.plan?.lockTargets) throw new Error(`${state.ability.name}: this card's creatures are fixed.`);
-        if (state.plan?.arcSwap) {
-            const swap = state.plan.arcSwap;
-            const ids = (Array.isArray(data.targetUuids) ? data.targetUuids : [...(presser.targets ?? [])].map((token) => token.document?.uuid ?? token.uuid)).filter(Boolean);
-            const ok = ids.length === swap.count && swap.keep.every((uuid) => ids.includes(uuid)) && ids.every((uuid) => swap.keep.includes(uuid) || swap.tied.includes(uuid));
-            if (!ok) throw new Error(`${state.ability.name}: the arcs strike the closest creatures — only one tied at the same distance can be swapped in.`);
-        }
         if (state.plan?.trigger?.nextHit) throw new Error(`${state.ability.name} is on the first creature its Strike hit; its target can't change.`);
         if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
         let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
+        // (Recheck 12: Ball Lightning's arcs — checked on the creatures as found now, each once: every closer one kept, only tied ones swapped in.)
+        if (state.plan?.arcSwap) {
+            const swap = state.plan.arcSwap;
+            const ids = [...new Set(tokens.map((token) => token?.document?.uuid ?? token?.uuid).filter(Boolean))];
+            const ok = ids.length === swap.count && ids.length === tokens.length && swap.keep.every((uuid) => ids.includes(uuid)) && ids.every((uuid) => swap.keep.includes(uuid) || swap.tied.includes(uuid));
+            if (!ok) throw new Error(`${state.ability.name}: the arcs strike the closest creatures — only one tied at the same distance can be swapped in.`);
+        }
+        if (state.plan?.recipient) {
+            const from = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+            const refused = recipientRefusal(state.plan, state.ability.name, from, tokens);
+            if (refused) throw new Error(refused);
+        }
         if (state.plan?.exceptTrait) tokens = tokens.filter((token) => !(token?.actor?.system?.traits?.value ?? []).includes(state.plan.exceptTrait));
         if (state.plan?.immuneSense) tokens = tokens.filter((token) => !sensesOf(token?.actor).includes(state.plan.immuneSense));
         if (!tokens.length) throw new Error(refreshed ? "nobody is in its area now." : Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
