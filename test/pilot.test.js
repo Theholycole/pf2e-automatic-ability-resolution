@@ -76,3 +76,9 @@ test("Lizard Frill: armed for the first sharp edge hit before its next turn; Wil
     assert.match(p.requires, /lizard shape/);
     assert.deepEqual([p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.outcomes.failure.effects[0].value, p.resolution.outcomes.criticalFailure.effects[0].value, p.resolution.outcomes.success.effects.length], ["will", 14, 1, 2, 0]);
 });
+
+test("staged saves say which save each is: the first, then the one against its damage", () => {
+    const r = plan(28).resolution;
+    assert.equal(r.check.purpose, "(first save)");
+    assert.deepEqual([...new Set(Object.values(r.outcomes).flatMap((row) => (row.followUps ?? []).map((follow) => follow.check.purpose)))], ["against piercing"]);
+});

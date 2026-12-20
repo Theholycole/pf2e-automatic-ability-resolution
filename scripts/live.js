@@ -353,7 +353,7 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
 // active GM's client after each change to the card.)
 function mirrorHTML(flag, rows, phase) {
     const label = statisticLabel(flag.check.statistic);
-    return `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} save, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${phase === "resolved" ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}</button>`}</p>`).join("")}</section>`;
+    return `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} save, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${phase === "resolved" ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}${flag.check.purpose ? ` ${htmlEscape(flag.check.purpose)}` : ""}</button>`}</p>`).join("")}</section>`;
 }
 async function refreshMirror(card) {
     const state = stateOf(card);
@@ -638,6 +638,17 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // Used in one of several ways (two breath weapons): the GM picks the way on the card.
     // (Batch 179: or one that casts a spell, Hilarious Exhalation's Laughing Gas.)
     // (Batch 273: or ways that are builtins — a stance or a self-effect of its choice, a maneuver against everyone around it.)
+    // (Saves audit, Heat Beam: "The second and third time … in the same round, the DC lowers" — counted per creature and round in an encounter,
+    // the way picked for the GM; outside one, the GM picks.)
+    if (plan?.builtin === "modes" && plan.byUse && game.combat?.started) {
+        const combat = game.combat;
+        const key = `${item.actor.uuid}|${item.id ?? item.name}`;
+        const seen = USES_THIS_ROUND.get(key);
+        const used = seen && seen.combatId === combat.id && seen.round === combat.round ? seen.used : 0;
+        USES_THIS_ROUND.set(key, { combatId: combat.id, round: combat.round, used: used + 1 });
+        const way = plan.modes[Math.min(used, plan.modes.length - 1)];
+        if (way?.plan) return playAbility(item, way.plan, sourceToken, chosenTargets);
+    }
     if (modesWithCards(plan)) {
         await postModeCard({ plan, item, sourceToken, tokens: [...chosenTargets], warning });
         return;
@@ -933,6 +944,7 @@ const pendingActivities = new Map();
 const ACTIVITY_WAIT = 10 * 60 * 1000;
 // A poisoned weapon's poison (batch 41), until its next weapon Strike that hits.
 const pendingPoisons = new Map();
+const USES_THIS_ROUND = new Map();
 // (Saves audit pilot, Lizard Frill: armed until the start of its next turn — the first creature its named Strike hits gets the save card.)
 const pendingNextHit = new Map();
 // (Recheck 10: in an encounter, gone when its own turn starts again or the encounter changes or ends — the turn hook below; the minute's
@@ -942,7 +954,7 @@ function nextHitLapsed(armed) {
     if (armed.combat) {
         if (!combat || combat.id !== armed.combat.id) return true;
         // (Also read from the turn order as it is now — its own turn reached again since it was armed, wherever it now sits.)
-        const index = (combat.turns ?? []).findIndex((entry) => (armed.tokenId && entry?.tokenId === armed.tokenId) || (armed.actorId && entry?.actorId === armed.actorId));
+        const index = (combat.turns ?? []).findIndex((entry) => (armed.tokenId ? entry?.tokenId === armed.tokenId : armed.actorId && entry?.actorId === armed.actorId));
         return combat.round > armed.combat.round + 1 || (combat.round === armed.combat.round + 1 && index >= 0 && combat.turn >= index);
     }
     return Date.now() - armed.at > 60000;
@@ -952,7 +964,9 @@ function nextHitTurn(combat) {
         if (!armed.combat) continue;
         if (combat.id !== armed.combat.id) continue;
         const actor = combat.combatant?.actor ?? combat.combatant?.token?.actor;
-        if (actor?.uuid === uuid || combat.combatant?.actorId === armed.actorId) pendingNextHit.delete(uuid);
+        // (Recheck 11: its own token's turn — another token of the same creature isn't it.)
+        const mine = armed.tokenId ? combat.combatant?.tokenId === armed.tokenId : actor?.uuid === uuid;
+        if (mine) pendingNextHit.delete(uuid);
     }
 }
 // Each monster's last Strike, hit or miss (batch 36): the creature a follow-up acts on, and the Strike's degree.
@@ -1347,13 +1361,19 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
         // the healing applied by the module, capped and read back; thresholds unknown, the GM caps it by hand.)
         // (Recheck 10: the cap from the plan; the receipt posted first — with no PF2e Apply button when the module writes the healing — then the
         // write, so a failed post changes nothing and a written heal is never offered again.)
-        const gain = top !== null ? Math.max(0, Math.min(roll.total, top - before)) : 0;
-        if (top !== null) lines.push(`Applied: ${gain} (its threshold's maximum is ${top}).`);
+        if (top !== null) lines.push(`Up to its threshold's maximum, ${top}.`);
         posted = await Promise.resolve(roll.toMessage({ speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${escape(sourceToken?.name ?? item.actor.name)} heals itself${lines.length ? `<br>${lines.join(" ")}` : ""}`, ...(secret ? { whisper: gmIds, blind: true } : {}) }, secret ? { rollMode: "blindroll" } : {})).catch(() => null);
-        if (posted && top !== null && gain > 0) {
-            await Promise.resolve(item.actor.update({ "system.attributes.hp.value": before + gain })).catch(() => null);
+        // (Recheck 11: its Hit Points and threshold read again as it's written — damage taken meanwhile counts — and the gain said as read back.)
+        if (posted && top !== null) {
+            const nowHp = item.actor.system?.attributes?.hp ?? {};
+            const current = Number(nowHp.value) || 0;
+            const nowTops = (nowHp.thresholds ?? []).map((entry) => Number(entry?.hp)).filter(Number.isFinite).sort((a, b) => a - b);
+            const cap = nowTops.find((value) => value >= current) ?? top;
+            const gain = Math.max(0, Math.min(roll.total, cap - current));
+            if (gain > 0) await Promise.resolve(item.actor.update({ "system.attributes.hp.value": current + gain })).catch(() => null);
             const after = Number(item.actor.system?.attributes?.hp?.value) || 0;
-            if (after !== before + gain) await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: rolled ${roll.total}, but the healing couldn't be written — the GM heals it by hand (at most to ${top}).`]);
+            if (after !== current + gain) await noteToGM(item.actor, sourceToken, [`<strong>${escape(item.name)}</strong>: rolled ${roll.total}, but the healing couldn't be written — the GM heals it by hand (at most to ${cap}).`]);
+            else await Promise.resolve(posted.update?.({ flavor: `${posted.flavor ?? ""} Applied: ${after - current}.` })).catch(() => null);
         }
     }
     const recharge = rechargeFormula(item, plan);
@@ -1364,6 +1384,13 @@ export async function healSelf(item, plan, sourceToken, warning = null) {
 async function chainCards(item, plan, sourceToken, chosen, warning) {
     if (chosen.length !== 1) { ui.notifications?.warn?.(`${item.name}: target its one primary creature first.`); return; }
     const primary = chosen[0];
+    // (Recheck 11: "a primary target within 100 feet" — on its scene and Level, elevation counted, before anything's rolled.)
+    const reach = Number(/^(\d+) feet$/.exec(String(plan.targeting?.range ?? ""))?.[1]) || null;
+    const from = sourceToken?.document ?? sourceToken;
+    const to = primary.document ?? primary;
+    const sceneOf = from?.parent;
+    const gridAt = sceneOf ? gridOf(sceneOf) : null;
+    if (reach && (!gridAt || to?.parent !== sceneOf && to?.parent?.id !== sceneOf?.id || !sameLevel(from, to) || distanceFeet(box(from, gridAt.size), box(to, gridAt.size), gridAt) > reach)) { ui.notifications?.warn?.(`${item.name}: its primary target must be within ${reach} feet of ${sourceToken?.name ?? item.actor.name}, on its Level.`); return; }
     const component = plan.resolution.sharedDamage.components[0];
     const kinds = /\[([^\]]+)\]\s*$/.exec(component.formula)?.[1] ?? "untyped";
     const roll = await new Roll(component.formula.replace(/\[[^\]]+\]\s*$/, "")).evaluate();
@@ -1378,7 +1405,9 @@ async function chainCards(item, plan, sourceToken, chosen, warning) {
         if (!keepRecharge && next.trigger?.recharge) { next.trigger = { ...next.trigger }; delete next.trigger.recharge; }
         return next;
     };
-    await postCard({ plan: fixed(null, true), item, sourceActor: item.actor, sourceToken, tokens: [primary], warning });
+    const primaryPlan = fixed(null, true);
+    primaryPlan.lockTargets = true;
+    await postCard({ plan: primaryPlan, item, sourceActor: item.actor, sourceToken, tokens: [primary], warning });
     const at = primary.document ?? primary;
     const scene = at?.parent;
     const grid = scene ? gridOf(scene) : null;
@@ -1387,8 +1416,14 @@ async function chainCards(item, plan, sourceToken, chosen, warning) {
         .map((other) => ({ other, feet: distanceFeet(box(at, grid.size), box(other, grid.size), grid) })).filter(({ feet }) => feet <= plan.chain.within).sort((a, b) => a.feet - b.feet) : [];
     const arcs = near.slice(0, plan.chain.count);
     if (!arcs.length) return;
-    const tie = near.length > arcs.length && near[arcs.length].feet === arcs.at(-1).feet && !hiddenTokenOf(near[arcs.length].other) ? ` ${near[arcs.length].other.name} is as close as the last: the GM may swap them.` : "";
-    await postCard({ plan: fixed(plan.chain.check, false), item, sourceActor: item.actor, sourceToken, tokens: arcs.map(({ other }) => other.object ?? other), warning: `The arcs from ${primary.name ?? at.name}: the same ${roll.total} damage.${tie}` });
+    // (Recheck 11: Use my targets on the arcs swaps only creatures tied at the boundary; the closer ones stay. A hidden primary isn't named.)
+    const boundary = arcs.at(-1).feet;
+    const tied = near.filter(({ feet }) => feet === boundary);
+    const tie = near.length > arcs.length && near[arcs.length].feet === boundary && !hiddenTokenOf(near[arcs.length].other) ? ` ${near[arcs.length].other.name} is as close as the last: the GM may swap them.` : "";
+    const arcPlan = fixed(plan.chain.check, false);
+    arcPlan.arcSwap = { keep: near.filter(({ feet }) => feet < boundary).map(({ other }) => other.uuid), tied: tied.map(({ other }) => other.uuid), count: arcs.length };
+    if (!(near.length > arcs.length && near[arcs.length].feet === boundary)) arcPlan.lockTargets = true;
+    await postCard({ plan: arcPlan, item, sourceActor: item.actor, sourceToken, tokens: arcs.map(({ other }) => other.object ?? other), warning: `The arcs from ${hiddenTokenOf(primary) ? "the primary target" : primary.name ?? at.name}: the same ${roll.total} damage.${tie}` });
 }
 
 // A creature's senses' slugs, as PF2e keeps them ("greater-darkvision"); null when the sheet doesn't say.
@@ -1678,6 +1713,13 @@ async function press(message, action, targetId, data = {}) {
         const fromSource = state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? await fromUuid(state.source.tokenUuid ?? "").catch(() => null) : null;
         if ((state.plan?.targeting?.around || state.plan?.targeting?.inSpace) && !fromSource) throw new Error(`${state.source.name} isn't on the scene any more, so its area can't be refreshed.`);
         // (Recheck 9, Umbral Veil: the creature its Strike hit, and no other.)
+        if (state.plan?.lockTargets) throw new Error(`${state.ability.name}: this card's creatures are fixed.`);
+        if (state.plan?.arcSwap) {
+            const swap = state.plan.arcSwap;
+            const ids = (Array.isArray(data.targetUuids) ? data.targetUuids : [...(presser.targets ?? [])].map((token) => token.document?.uuid ?? token.uuid)).filter(Boolean);
+            const ok = ids.length === swap.count && swap.keep.every((uuid) => ids.includes(uuid)) && ids.every((uuid) => swap.keep.includes(uuid) || swap.tied.includes(uuid));
+            if (!ok) throw new Error(`${state.ability.name}: the arcs strike the closest creatures — only one tied at the same distance can be swapped in.`);
+        }
         if (state.plan?.trigger?.nextHit) throw new Error(`${state.ability.name} is on the first creature its Strike hit; its target can't change.`);
         if (state.plan?.trigger?.followUp?.strict) throw new Error(`${state.ability.name} is on the creature its Strike hit; its target can't change.`);
         const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;

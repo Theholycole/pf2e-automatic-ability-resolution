@@ -63,7 +63,7 @@ export function cardCheck(plan) {
     // (2026-10-27, for the item module's Horn of the Aoyin: an incapacitation effect — PF2e's own save adjustment, by the item's level or the
     // source's.)
     // (2026-10-27, the item module's Essence Prism: a secret check — PF2e's blind roll, its result on the card for the GM only.)
-    if (check.roll === "save" && check.against?.dc === "fixed") return { kind: "save", statistic: check.statistic, dc: check.against.value, basic: !!check.basic, ...(Number(check.bonus?.value) ? { bonus: { value: Number(check.bonus.value), type: check.bonus.type ?? "untyped" } } : {}), ...(check.misfortune ? { misfortune: true } : {}), ...(incapacitates(plan) ? { incapacitation: true } : {}), ...(check.secret ? { secret: true } : {}), ...(Array.isArray(check.traits) && check.traits.length ? { traits: [...check.traits] } : {}) };
+    if (check.roll === "save" && check.against?.dc === "fixed") return { kind: "save", statistic: check.statistic, dc: check.against.value, basic: !!check.basic, ...(check.purpose ? { purpose: String(check.purpose) } : {}), ...(Number(check.bonus?.value) ? { bonus: { value: Number(check.bonus.value), type: check.bonus.type ?? "untyped" } } : {}), ...(check.misfortune ? { misfortune: true } : {}), ...(incapacitates(plan) ? { incapacitation: true } : {}), ...(check.secret ? { secret: true } : {}), ...(Array.isArray(check.traits) && check.traits.length ? { traits: [...check.traits] } : {}) };
     // No roll ("The target takes 3d8 fire damage"): every target is affected (2026-10-10).
     if (check.roll === "automatic") return { kind: "automatic" };
     // (A bonus of its own, "a +4 status bonus to the Athletics check", batch 36: added to the roll.)
@@ -263,11 +263,11 @@ export function cardHTML(state) {
         const result = state.check.kind === "automatic" ? `<span class="aar-result">affected</span>`
             : target.degree
             ? shown(`<span class="aar-result aar-${escape(target.degree)}">${escape(roll)}: ${escape(DEGREE_LABELS[target.degree])}</span>`)
-            : state.status === "open" ? `<button type="button" data-aar-action="roll" data-target-id="${escape(target.id)}">Roll ${escape(state.check.kind === "save" ? statisticLabel(state.check.statistic) : statisticLabel(state.check.statistic))}</button>` : "<span class=\"aar-result\">not rolled</span>";
+            : state.status === "open" ? `<button type="button" data-aar-action="roll" data-target-id="${escape(target.id)}">Roll ${escape(state.check.kind === "save" ? statisticLabel(state.check.statistic) : statisticLabel(state.check.statistic))}${state.check.purpose ? ` ${escape(state.check.purpose)}` : ""}</button>` : "<span class=\"aar-result\">not rolled</span>";
         return `<li class="aar-target" data-target-id="${escape(target.id)}"><span class="aar-name">${escape(target.name)}</span>${result}</li>`;
     }).join("");
     const controls = state.status === "open"
-        ? `<footer class="aar-controls">${state.plan?.trigger?.followUp?.strict || state.plan?.trigger?.nextHit ? "" : `<button type="button" data-aar-action="targets" data-gm-only="true">${state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? "Refresh area" : "Use my targets"}</button>`}${state.check.kind === "automatic" ? "" : `<button type="button" data-aar-action="roll-all" data-gm-only="true"${state.targets.some((target) => !target.degree) ? "" : " disabled"}>Roll the rest</button>`}<button type="button" data-aar-action="apply" data-gm-only="true"${allRolled(state) ? "" : " disabled"}>Apply</button></footer>`
+        ? `<footer class="aar-controls">${state.plan?.trigger?.followUp?.strict || state.plan?.trigger?.nextHit || state.plan?.lockTargets ? "" : `<button type="button" data-aar-action="targets" data-gm-only="true">${state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? "Refresh area" : "Use my targets"}</button>`}${state.check.kind === "automatic" ? "" : `<button type="button" data-aar-action="roll-all" data-gm-only="true"${state.targets.some((target) => !target.degree) ? "" : " disabled"}>Roll the rest</button>`}<button type="button" data-aar-action="apply" data-gm-only="true"${allRolled(state) ? "" : " disabled"}>Apply</button></footer>`
         : "";
     // (Recheck 4: a later save that couldn't be posted — the GM's button to post just that.)
     const pendingControls = state.status !== "open" && state.pendingStages?.length ? `<footer class="aar-controls"><button type="button" data-aar-action="stage" data-gm-only="true">Post the next save</button></footer>` : "";

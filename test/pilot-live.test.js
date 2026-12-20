@@ -125,8 +125,9 @@ test("a fixed area whose source has gone: Refresh area refuses rather than takin
 
 test("Ball Lightning Breath: one roll; the primary at DC 24, the three nearest within 30 feet at DC 22, the same damage, recharge once", async () => {
     reset(); const count = posted.length;
-    const near1 = token("N1", 200), near2 = token("N2", 300), near3 = token("N3", 400), farther = token("N4", 900);
-    scene.tokens.push(near1, near2, near3, farther);
+    const near1 = token("N1", 200), near2 = token("N2", 300), near3 = token("N3", 400), farther = token("N4", 900), twin = token("T", 300);
+    twin.y = 100;
+    scene.tokens.push(near1, near2, near3, farther, twin);
     const original = globalThis.Roll;
     globalThis.Roll = class { constructor(f) { this.formula = f; } async evaluate() { this.total = 23; return this; } async toMessage(data) { posted.push({ roll: this.total, ...data }); return { id: "roll" }; } };
     try {
@@ -136,5 +137,28 @@ test("Ball Lightning Breath: one roll; the primary at DC 24, the three nearest w
         const [primary, arcs] = cards.map((m) => m.flags[ID].card);
         assert.deepEqual([primary.targets.map((t) => t.name), primary.plan.resolution.check.against.value, primary.plan.resolution.sharedDamage.components[0].formula, Boolean(primary.plan.trigger.recharge)], [["Ally"], 24, "23[electricity]", true]);
         assert.deepEqual([arcs.targets.map((t) => t.name), arcs.plan.resolution.check.against.value, arcs.plan.resolution.sharedDamage.components[0].formula, Boolean(arcs.plan.trigger.recharge)], [["Bog", "N1", "N2"], 22, "23[electricity]", false]);
-    } finally { globalThis.Roll = original; scene.tokens.splice(scene.tokens.indexOf(near1), 4); }
+        const [primaryCard, arcCard] = posted.slice(count).filter((m) => m.flags?.[ID]?.card);
+        await assert.rejects(live.asGM(primaryCard, "targets", null, { targetUuids: ["Token.Far"] }), /fixed/);
+        await assert.rejects(live.asGM(arcCard, "targets", null, { targetUuids: ["Token.Far", "Token.N1", "Token.N2"] }), /closest/);
+        await live.asGM(arcCard, "targets", null, { targetUuids: ["Token.Bog", "Token.N1", "Token.T"] });
+        assert.deepEqual(arcCard.flags[ID].card.targets.map((t) => t.name), ["Bog", "N1", "T"], "a creature tied at the boundary swaps in");
+        const before = posted.length;
+        const distant = token("Distant", 2200);
+        scene.tokens.push(distant);
+        await play(32, [distant]);
+        scene.tokens.pop();
+        assert.equal(posted.length, before, "a primary past 100 feet: nothing rolled or posted");
+    } finally { globalThis.Roll = original; scene.tokens.splice(scene.tokens.indexOf(near1), 5); }
+});
+
+test("Heat Beam in an encounter: DC 20, then 16, then 12 in the same round; a new round starts at 20 again", async () => {
+    reset(); const count = posted.length;
+    game.combat = { id: "c1", started: true, round: 1, turn: 0 };
+    try {
+        for (let i = 0; i < 4; i++) await play(11, [ally]);
+        game.combat.round = 2;
+        await play(11, [ally]);
+        const dcs = posted.slice(count).filter((m) => m.flags?.[ID]?.card).map((m) => m.flags[ID].card.plan.resolution.check.against.value);
+        assert.deepEqual(dcs, [20, 16, 12, 12, 20]);
+    } finally { delete game.combat; }
 });

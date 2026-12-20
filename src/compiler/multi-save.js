@@ -57,7 +57,7 @@ export function multiSave(item, plan, actor = null) {
     const own = resolution.check.statistic;
     for (const read of [fallIntoDamage, conditionThenSave, delayedSave, besideSave, byOpenFlame, typeChoice, dcByLight, dcByUse, chainBolt]) {
         const next = read(html, plan, own, actor);
-        if (next) return next;
+        if (next) return withPurposes(next);
     }
     return plan;
 }
@@ -126,7 +126,7 @@ function dcByUse(html, plan, own) {
     const match = new RegExp(`second and third time [^.]*?the DC lowers to @Check\\[${own}\\|dc:(\\d+)[^\\]]*\\] or @Check\\[${own}\\|dc:(\\d+)`, "i").exec(html);
     if (!match) return null;
     const first = plan.resolution.check.against?.value;
-    return modesOf(plan, [{ name: `First use this round (DC ${first})`, plan: withDC(plan, first) }, { name: `Second use this round (DC ${match[1]})`, plan: withDC(plan, match[1]) }, { name: `Third use this round (DC ${match[2]})`, plan: withDC(plan, match[2]) }]);
+    return { byUse: true, ...modesOf(plan, [{ name: `First use this round (DC ${first})`, plan: withDC(plan, first) }, { name: `Second use this round (DC ${match[1]})`, plan: withDC(plan, match[1]) }, { name: `Third use this round (DC ${match[2]})`, plan: withDC(plan, match[2]) }]) };
 }
 
 // "On a failure, they fall into the freezing water, whereupon they must succeed at a basic @Check[fortitude|dc:30] save against @Damage[…] damage."
@@ -274,4 +274,23 @@ function chainBolt(html, plan, own) {
     const count = { one: 1, two: 2, three: 3, four: 4, five: 5 }[match[1].toLowerCase()] ?? Number(match[1]);
     if (!count) return null;
     return { ...plan, chain: { count, within: Number(match[2]), check: saveCheck(match[3], match[4], Boolean(match[5])) } };
+}
+
+// (Saves audit: "Label player controls by purpose" — a staged ability's buttons say which save this is: "Roll Reflex (first save)", then
+// "Roll Fortitude against cold"; a later save with no damage, "(next save)".)
+function withPurposes(plan) {
+    const outcomes = plan?.resolution?.outcomes;
+    if (!outcomes) return plan;
+    const typesOf = (shared) => [...new Set((shared?.components ?? []).map((component) => /\[([^\]]+)\]\s*$/.exec(component.formula ?? "")?.[1]?.split(",").filter((kind) => kind !== "persistent").join(" ")).filter(Boolean))];
+    let staged = false;
+    for (const row of Object.values(outcomes)) {
+        for (const follow of row?.followUps ?? []) {
+            if (follow?.kind !== "save" || !follow.check) continue;
+            staged = true;
+            const types = typesOf(follow.sharedDamage);
+            follow.check = { ...follow.check, purpose: types.length ? `against ${types.join(" and ")}` : "(next save)" };
+        }
+    }
+    if (staged && plan.resolution.check && !plan.resolution.check.purpose) plan.resolution.check = { ...plan.resolution.check, purpose: "(first save)" };
+    return plan;
 }
