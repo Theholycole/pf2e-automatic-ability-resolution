@@ -36,7 +36,7 @@ import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
 import { serially as queued } from "./serial.js";
-import { aimedAt, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { aimedAt, areaRecipients, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -1530,6 +1530,8 @@ async function useClaimed(message, state, actor, monster, slug) {
             // (Batch 300: one creature, and the offer's is it — Consume Soul's dying creature.)
             : state.triggerTarget && !area && target?.object ? [target.object]
             : area?.around === "target" && target ? [target.object ?? target, ...tokensAround(target, Number(area.value) || 0)].filter((token) => token.id !== monster.id)
+            // (Recheck 47, Blood Storm: "adjacent creatures" — every one, hidden ones too, as the card's Refresh finds them; a hidden one makes the card the GMs'.)
+            : plan.targeting?.around ? areaRecipients(plan, monster.object ?? monster) ?? []
             : area?.type === "emanation" ? tokensAround(monster, Number(area.value) || 0, { foes: !!area.foes }) : [];
         // (Recheck 43: on the one creature that set it off — the token document where it isn't drawn (a GM on another scene); gone, nothing is
         // posted or spent; the card's creature fixed.)

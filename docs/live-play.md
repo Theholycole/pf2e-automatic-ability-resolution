@@ -3505,5 +3505,9 @@ Wheels Up".
 
 - **Focused Breath Weapon**: one roll, its damage type the GM's pick of five on the card (an area save and area damage, as printed); 2 rounds before it's used again; the next type must differ (a note).
 - **Palm Flurry**: its damage by the actions spent (1d8 per action), on every adjacent creature as the card finds them (allies too; Refresh area after moves).
-- **Vomit Flotsam**: its basic Reflex save against its own Fortitude DC (any save written "against" one of its own saves). Any save whose printed tags carry area-effect and area-damage keeps them, on both rolls and the damage.
+- **Vomit Flotsam**: its basic Reflex save against its own Fortitude DC (any save written "against" one of its own saves). A save with exactly one save tag carrying area-effect, and one damage tag carrying area-damage, keeps them on both rolls and the damage; abilities with several save or damage tags (multi-stage saves) don't get them yet.
+- **Blood Offering**: its 8 slashing on itself, fixed on the card; the Cast a Spell benefit a note.
+- **Blood Storm**: offered when piercing or slashing damage hurts it; 1 electricity splash on every adjacent creature (hidden ones too, the card then the GMs'); its Concealed the GM's.
+- **Expert Overdrive**: its own Crafting check (DC 18); a success or better offers PF2e's Overdrive effect on itself (pick the degree in its prompt), a critical failure 3 fire on itself.
+- **Cackling Coven**: offered as its turn begins; 10 mental on itself, fixed; its requirement and its three choices, notes.
 - **Pick a Card, Any Card**: one adjacent living creature targeted first (refused before the draw); the d6, whispered to the GMs, picks the suit; that card's condition (with its duration; Key's Stride-or-Strike limit on the receipt and the Effect) or 20 Hit Points on that creature, fixed on the card.

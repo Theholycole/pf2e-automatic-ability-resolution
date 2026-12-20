@@ -2644,7 +2644,11 @@ export async function applyChange(change, state) {
         case "damage": {
             // (2026-10-16: a material the damage carries — "3d8[fire,silver]", the core's instance.materials — back in its flavor, which PF2e's
             // DamageRoll reads, so a weakness to silver applies.)
-            const parts = change.instances.filter((instance) => instance.amount > 0).map((instance) => `${instance.amount}[${[...(instance.category === "persistent" ? ["persistent"] : []), instance.type ?? "untyped", ...(instance.materials ?? [])].join(",")}]`);
+            const parts = change.instances.filter((instance) => instance.amount > 0).map((instance) => {
+                const flavor = [...(instance.category === "persistent" ? ["persistent"] : []), instance.type ?? "untyped", ...(instance.materials ?? [])].join(",");
+                // (Recheck 47, Blood Storm: splash kept as PF2e writes it — "(1[splash])[electricity]" — so its splash rules and IWR see it.)
+                return instance.category === "splash" ? `(${instance.amount}[splash])[${flavor}]` : `${instance.amount}[${flavor}]`;
+            });
             if (!parts.length) return null;
             const DamageRoll = damageRollClass();
             const roll = await new DamageRoll(parts.length === 1 ? parts[0] : `{${parts.join(",")}}`).evaluate();

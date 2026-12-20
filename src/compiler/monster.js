@@ -3959,15 +3959,35 @@ function positionThree(item, actor) {
 function variableCosts(item, actor) {
     const html = String(item.system?.description?.value ?? "");
     const tags = inlineTags(html, "Damage");
-    if (tags.length !== 1 || inlineTags(html, "Check").length || /healing/i.test(tags[0])) return null;
+    if (tags.length !== 1 || /healing/i.test(tags[0])) return null;
+    const checked = inlineTags(html, "Check").length > 0;
     const plain = htmlToPlainText(html.replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "@D")).replace(/\s+/g, " ").trim();
     const formula = readDamage(tags[0]);
     if (!formula || /@/.test(formula)) return null;
     const hurt = { damage: { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" }, effects: [] };
     const automatic = { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: hurt, failure: none(), criticalFailure: none() } };
-    const offering = item.system?.actionType?.value === "free" || item.system?.actionType?.value === "action" ? /^(?:Frequency (once per (?:round|turn|minute)) )?Effect (?:The )?[\w' -]+? cuts (?:themself|themselves|itself|himself|herself) and takes @D damage\. (.+)$/i.exec(plain) : null;
-    if (offering) return { ...base(item), targeting: { target: "self", range: null, area: null }, trigger: { event: "use" }, resolution: automatic, notes: [offering[2], ...(offering[1] ? [`${offering[1][0].toUpperCase()}${offering[1].slice(1)}.`] : [])] };
-    const storm = item.system?.actionType?.value === "reaction" ? /^(?:Frequency (once per (?:day|hour|minute|round)) )?Trigger (.+?) Effect [^.]+\. Adjacent creatures take @D damage, and (?:the )?[\w' -]+? is Concealed until the end of (?:its|her|his|their) next turn\.$/i.exec(plain) : null;
+    const offering = checked ? null : item.system?.actionType?.value === "free" || item.system?.actionType?.value === "action" ? /^(?:Frequency (once per (?:round|turn|minute)) )?Effect (?:The )?[\w' -]+? cuts (?:themself|themselves|itself|himself|herself) and takes @D damage\. (.+)$/i.exec(plain) : null;
+    if (offering) return { ...base(item), targeting: { target: "self", range: null, area: null }, lockTargets: true, trigger: { event: "use" }, resolution: automatic, notes: [offering[2], ...(offering[1] ? [`${offering[1][0].toUpperCase()}${offering[1].slice(1)}.`] : [])] };
+    // (Expert Overdrive: "Effect Yobnobby attempts a @Check[crafting|dc:18] check." — its own check; a success or better PF2e's linked Effect on itself
+    // (its prompt picks the degree), a critical failure the damage on itself; what else, notes.)
+    const own = /^(?:Frequency (once per (?:round|turn|minute)) )?Effect (?:The )?([\w' -]+?) attempts a @C check\. Critical Success \2's (.+?) Success As critical success, but (.+?) Failure Nothing happens\. Critical Failure (?:\2's|Her|His|Its|Their) (.+?)! (?:She|He|It|They) takes @D damage and (.+?)\.(?: Effect: [\w' -]+)?$/i.exec(htmlToPlainText(html.replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "@C").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "@D")).replace(/\s+/g, " ").trim());
+    const link = own ? [...html.matchAll(/@UUID\[(Compendium\.pf2e\.bestiary-effects\.Item\.[A-Za-z0-9]{16})\]\{([^}]*)\}/g)] : [];
+    const skill = own ? inlineTags(html, "Check").map(readCheck).filter(Boolean) : [];
+    if (own && link.length === 1 && skill.length === 1 && !skill[0].save && Number(skill[0].dc) > 0 && /^[a-z]+$/.test(String(skill[0].statistic ?? ""))) {
+        const effect = { ...none(), nativeEffects: [{ uuid: link[0][1], label: link[0][2].replace(/^Effect:\s*/i, "") }] };
+        const burn = { damage: { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" }, effects: [], manualInstructions: [`It ${own[6]}.`] };
+        return { ...base(item), targeting: { target: "self", range: null, area: null }, lockTargets: true, trigger: { event: "use" }, resolution: { kind: "check", check: { roll: "skill", statistic: skill[0].statistic, against: { dc: "fixed", value: Number(skill[0].dc) } }, sharedDamage: null, outcomes: { criticalSuccess: { ...effect, manualInstructions: ["In the Effect's prompt, pick Critical Success."] }, success: { ...effect, manualInstructions: ["In the Effect's prompt, pick Success."] }, failure: none(), criticalFailure: burn } }, notes: [`Critical success: its ${own[3]}`, ...(own[1] ? [`${own[1][0].toUpperCase()}${own[1].slice(1)}.`] : [])] };
+    }
+    // (Cackling Coven: "Trigger Kepgeda's turn begins Requirements … Effect … takes @D damage, then chooses one:" and a list — offered as its turn
+    // begins; the damage on itself; the choices, notes.)
+    const price = item.system?.actionType?.value === "free" ? /^(?:Trigger (.+?) )?Requirements (.+?) (?:Effect )?(?:[^.]*\. )*?[^.]*?\btakes @D damage, then chooses one:$/i.exec(htmlToPlainText(html.replace(/<ul>[\s\S]*<\/ul>/i, "").replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "@D")).replace(/\s+/g, " ").trim()) : null;
+    const choices = price ? [...html.matchAll(/<li>([\s\S]*?)<\/li>/gi)].map((entry) => htmlToPlainText(entry[1].replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[flat\|dc:(\d+)[^\]]*\](?:\{[^}]*\})?/gi, "DC $1 flat check")).replace(/\s+/g, " ").trim()) : [];
+    // (Its Trigger may already be set aside by the reader that watches it — then the trigger that reader reads is kept.)
+    const turn = price ? (price[1] ? readReactionTrigger(price[1].trim()) : { event: "own-turn-start", reaction: true }) : null;
+    // (The requirement as its own paragraph prints it — the plain text runs it into the effect.)
+    const need = price ? htmlToPlainText(/<strong>\s*Requirements?\s*<\/strong>([\s\S]*?)<\/p>/i.exec(html)?.[1] ?? "").replace(/\s+/g, " ").trim() : "";
+    if (price && need && turn?.event === "own-turn-start" && choices.length >= 2 && choices.every((choice) => !/@/.test(choice))) return { ...base(item), targeting: { target: "self", range: null, area: null }, lockTargets: true, trigger: { ...turn, free: true }, requires: need, resolution: automatic, notes: [`Requirement: ${need}.`, `Then it chooses one: ${choices.map((choice, index) => `(${index + 1}) ${choice}`).join(" ")}`] };
+    const storm = !checked && item.system?.actionType?.value === "reaction" ? /^(?:Frequency (once per (?:day|hour|minute|round)) )?Trigger (.+?) Effect [^.]+\. Adjacent creatures take @D damage, and (?:the )?[\w' -]+? is Concealed until the end of (?:its|her|his|their) next turn\.$/i.exec(plain) : null;
     const trigger = storm ? readReactionTrigger(storm[2].trim()) : null;
     if (storm && trigger) return { ...base(item), targeting: { target: null, range: null, area: { type: "emanation", value: 5 }, around: true }, trigger, resolution: automatic, notes: ["Every adjacent creature, allies too.", "It's Concealed until the end of its next turn (the GM's).", ...(storm[1] ? [`${storm[1][0].toUpperCase()}${storm[1].slice(1)}.`] : [])] };
     return null;
