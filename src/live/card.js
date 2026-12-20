@@ -63,7 +63,7 @@ export function cardCheck(plan) {
     // (2026-10-27, for the item module's Horn of the Aoyin: an incapacitation effect — PF2e's own save adjustment, by the item's level or the
     // source's.)
     // (2026-10-27, the item module's Essence Prism: a secret check — PF2e's blind roll, its result on the card for the GM only.)
-    if (check.roll === "save" && check.against?.dc === "fixed") return { kind: "save", statistic: check.statistic, dc: check.against.value, basic: !!check.basic, ...(Number(check.bonus?.value) ? { bonus: { value: Number(check.bonus.value), type: check.bonus.type ?? "untyped" } } : {}), ...(check.misfortune ? { misfortune: true } : {}), ...(incapacitates(plan) ? { incapacitation: true } : {}), ...(check.secret ? { secret: true } : {}) };
+    if (check.roll === "save" && check.against?.dc === "fixed") return { kind: "save", statistic: check.statistic, dc: check.against.value, basic: !!check.basic, ...(Number(check.bonus?.value) ? { bonus: { value: Number(check.bonus.value), type: check.bonus.type ?? "untyped" } } : {}), ...(check.misfortune ? { misfortune: true } : {}), ...(incapacitates(plan) ? { incapacitation: true } : {}), ...(check.secret ? { secret: true } : {}), ...(Array.isArray(check.traits) && check.traits.length ? { traits: [...check.traits] } : {}) };
     // No roll ("The target takes 3d8 fire damage"): every target is affected (2026-10-10).
     if (check.roll === "automatic") return { kind: "automatic" };
     // (A bonus of its own, "a +4 status bonus to the Athletics check", batch 36: added to the roll.)

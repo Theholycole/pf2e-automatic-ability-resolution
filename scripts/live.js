@@ -52,6 +52,9 @@ export const registerGMAction = (name, run) => GM_ACTIONS.set(name, run);
 // A plan of several ways with at least one card among them (scripts/hazards.js's too: Pungent Cloud's with or without an open flame).
 export const modesWithCards = (plan) => plan?.builtin === "modes" && plan.modes.some((mode) => mode.plan && (mode.plan.builtin === "cast-spell" || (mode.plan.builtin && !["no-effect", "modes"].includes(mode.plan.builtin)) || ((mode.plan.trigger?.event ?? "use") === "use" && cardCheck(mode.plan))));
 export async function postModeCard({ plan, item, sourceToken, tokens = [], warning = null }) {
+    // (First save review: the same audience as any card — a hidden source or creature makes the picker the GMs', unnamed.)
+    const sourceHidden = hiddenTokenOf(sourceToken);
+    const secret = sourceHidden || tokens.some(hiddenTokenOf);
     const state = createModeCard({
         modes: plan.modes.map((mode) => (mode.plan?.builtin === "cast-spell" && mode.plan.spell?.uuid && !mode.plan.spell.name ? { ...mode, name: fromUuidSync(mode.plan.spell.uuid)?.name ?? mode.name } : mode)),
         ability: { name: item.name, uuid: item.uuid },
@@ -60,7 +63,10 @@ export async function postModeCard({ plan, item, sourceToken, tokens = [], warni
         warning: [warning, ...(plan.all ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
         all: Boolean(plan.all)
     });
-    return ChatMessage.create({ content: cardHTML(state), speaker: ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flags: { [MODULE_ID]: { [FLAG]: state } } });
+    if (secret) state.gmOnly = true;
+    if (sourceHidden) state.sourceHidden = true;
+    const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+    return ChatMessage.create({ content: cardHTML(state), speaker: sourceHidden ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), ...(secret ? { whisper: gms } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } });
 }
 export function asGM(message, action, targetId, data) {
     const gm = game.users?.activeGM;
@@ -311,7 +317,7 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     }
     // (Recheck 2, standards 4: the save's traits that bonuses key on — fear, mental, poison… — carried as words only, onto the owner's
     // stand-in item; nothing naming the source.)
-    const traits = [...new Set([...(state.plan?.traits ?? []), ...(state.ability.item?.traits ?? [])])].filter((trait) => SAFE_SAVE_TRAITS.has(trait));
+    const traits = [...new Set([...(state.plan?.traits ?? []), ...(state.ability.item?.traits ?? []), ...(state.check.traits ?? [])])].filter((trait) => SAFE_SAVE_TRAITS.has(trait));
     if (traits.length) check.traits = traits;
     // (Recheck 3: a row already rolled — kept through a retarget — is made "rolled", no button: one renderer for making and refreshing.)
     const targets = playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid, done: target.degree ? "rolled" : null }));
@@ -1597,7 +1603,16 @@ async function chooseMode(message, state, index) {
         targets.push({ ...target, dc: check?.kind === "check" ? (check.levelDC ? levelDCOf(actor?.level, check.levelDC.adjustment) : !check.against && Number.isFinite(check.dc) ? check.dc : actor?.getStatistic?.(check.against)?.dc?.value ?? null) : null });
     }
     const next = createCard({ plan: mode.plan, ability: { name, uuid: state.ability.uuid }, source: state.source, targets, warning: state.warning });
-    return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    // (First save review: the picker's privacy carried to the way's card; a GMs' save card with players' visible creatures gets their companion.)
+    if (state.gmOnly) next.gmOnly = true;
+    if (state.sourceHidden) next.sourceHidden = true;
+    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    if (next.gmOnly && next.check?.kind === "save") {
+        const tokens = (await Promise.all(next.targets.map((target) => (target.tokenUuid ? fromUuid(target.tokenUuid).catch(() => null) : null)))).filter(Boolean);
+        const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+        await postSaveMirror(game.messages?.get?.(message.id) ?? message, next, tokens, gms, Boolean(next.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+    }
+    return updated;
 }
 
 // --- Apply ----------------------------------------------------------------------
@@ -1702,6 +1717,7 @@ async function applyCardNow(message) {
     // from the changes that were written: a creature that isn't there any more, or a write that failed, is said so and left out.)
     const done = [];
     const missingNamed = new Set();
+    const stages = new Map();
     for (const change of result.changes) {
         const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");
         const { actor: present } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);
@@ -1713,6 +1729,15 @@ async function applyCardNow(message) {
         try {
             // (Recheck standards 2: one card's application, its id on each Escape-ending Effect it makes — one restraint.)
             state.applicationId ??= `${message.id ?? "card"}:${Date.now().toString(36)}`;
+            // (First save review: a next stage's save gathered — one card per stage for all who must roll it, its damage rolled once.)
+            if (change.op === "followUp" && change.plan) {
+                const key = JSON.stringify(change.plan);
+                const group = stages.get(key) ?? { plan: change.plan, targets: [] };
+                group.targets.push(change.target);
+                stages.set(key, group);
+                done.push(change);
+                continue;
+            }
             const extra = await applyChange(change, state);
             if (extra) lines.push(extra);
             done.push(change);
@@ -1723,6 +1748,10 @@ async function applyCardNow(message) {
         }
     }
     result.changes = done;
+    for (const { plan, targets } of stages.values()) {
+        try { const said = await postFollowUp(state, plan, targets); if (said) lines.push(said); }
+        catch (error) { lines.push(`Couldn't post the next save's card: ${error.message}`); }
+    }
     lines.push(...(await grantImmunity(state)));
     lines.push(...(await grantPartImmunity(state, parts, result.changes, immune)));
     // Fast Swallow (batch 38): a creature it just Grabbed: its Swallow Whole's card, as its reaction.
@@ -2067,6 +2096,7 @@ export async function applyChange(change, state) {
         // "…save or instantly die": at 0 HP and marked dead (the GM pressed Apply on the results).
         // (Batch 257: a second save for the creature, "… save or be exposed to its venom" — the poison's own card on it.)
         case "followUp": {
+            if (change.plan) return postFollowUp(state, change.plan, [change.target]);
             const sourceActor = await fromUuid(state.source.actorUuid).catch(() => null);
             const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
             const item = state.ability?.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
@@ -2086,6 +2116,24 @@ export async function applyChange(change, state) {
         default:
             return null;
     }
+}
+
+// (First save review: one stage's card for every creature that must roll it — postCard's audience handling decides who sees it.)
+async function postFollowUp(state, plan, targetIds) {
+    const sourceActor = await fromUuid(state.source.actorUuid).catch(() => null);
+    const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+    const item = state.ability?.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
+    if (!sourceActor) return null;
+    const tokens = [];
+    const names = [];
+    for (const id of targetIds) {
+        const target = state.targets.find((entry) => entry.id === id);
+        const token = target?.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
+        if (token) { tokens.push(token.object ?? token); names.push(target.name); }
+    }
+    if (!tokens.length) return null;
+    await postCard({ plan, item: item ?? { name: state.ability?.name ?? plan.source?.name ?? "Follow-up", uuid: null }, sourceActor, sourceToken, tokens });
+    return `${names.join(", ")}: the next save's card follows`;
 }
 
 // A condition that lasts "until the end of the monster's next turn" and the

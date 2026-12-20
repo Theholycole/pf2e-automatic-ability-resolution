@@ -21,6 +21,10 @@ const none = () => ({ damage: noDamage(), effects: [] });
 const saveCheck = (statistic, dc, basic = false) => ({ roll: "save", statistic: statistic.toLowerCase(), basic, against: { dc: "fixed", value: Number(dc) } });
 const BASIC = { criticalSuccess: 0, success: 0.5, failure: 1, criticalFailure: 2 };
 const basicRows = (ids) => Object.fromEntries(DEGREES.map((degree) => [degree, { damage: BASIC[degree] ? { mode: "shared", multiplier: BASIC[degree], sourceComponentIds: ids } : { mode: "shared", multiplier: 0, sourceComponentIds: [] }, effects: [] }]));
+// (Astra's first review: each stage rolls only its own dice — a pool of just these components.)
+const pool = (plan, ids) => { const all = plan.resolution.sharedDamage; const components = (all?.components ?? []).filter((component) => ids.includes(component.id)); return components.length ? { ...clone(all), components: clone(components) } : null; };
+// The traits a @Check names ("traits:poison"), the ones bonuses key on.
+const checkTraits = (tail) => (/traits:([^|\]]+)/.exec(tail ?? "")?.[1] ?? "").split(",").map((trait) => trait.trim()).filter((trait) => ["poison", "disease", "fear", "mental", "emotion", "curse", "death", "magical", "auditory", "visual"].includes(trait));
 const CHECK = (statistic) => new RegExp(`@Check\\[${statistic}\\|dc:(\\d+)([^\\]]*)\\]`, "i");
 
 // Conditions in a degree's words: "Frightened 2", "Deafened for 1d6 rounds", "Deafened for 1 round".
@@ -69,9 +73,10 @@ function fallIntoDamage(html, plan, own) {
         const row = next.resolution.outcomes[degree];
         row.damage = noDamage();
         row.manualInstructions = [`${what}.`, ...(degree === "criticalFailure" && worse ? [worse.replace(/^the creature /i, "{target} ")] : []), ...(row.manualInstructions ?? [])];
-        row.followUps = [...(row.followUps ?? []), { kind: "save", check: saveCheck(match[2], match[3], true), outcomes: basicRows([components[0].id]) }];
+        row.followUps = [...(row.followUps ?? []), { kind: "save", check: saveCheck(match[2], match[3], true), sharedDamage: pool(plan, [components[0].id]), outcomes: basicRows([components[0].id]) }];
     }
     for (const degree of ["criticalSuccess", "success"]) next.resolution.outcomes[degree].damage = noDamage();
+    next.resolution.sharedDamage = null;
     return next;
 }
 
@@ -91,6 +96,8 @@ function conditionThenSave(html, plan, own) {
         failure: Number(/DC to Escape increases to (\d+)/i.exec(plain(failure))?.[1]) || null,
         criticalFailure: Number(/DC to Escape increases to (\d+)/i.exec(plain(paragraphs.criticalFailure ?? ""))?.[1]) || null
     };
+    // (The failure's "If the target cannot breathe in water, they begin to suffocate": the GM's to judge — kept, whatever the prone save.)
+    const suffocate = /If the target cannot breathe [^.]*?, they begin to suffocate\./i.test(plain(failure)) ? "If {target} can't breathe in water, it begins to suffocate." : null;
     const constrict = /constricts, dealing @Damage\[([^\]]+\][^\]]*)\]/i.exec(paragraphs.success ?? "")?.[1] ?? null;
     for (const degree of ["success", ...FAILED]) {
         const row = next.resolution.outcomes[degree];
@@ -99,7 +106,10 @@ function conditionThenSave(html, plan, own) {
             row.damage = noDamage();
             row.manualInstructions = [...(row.manualInstructions ?? []), `The first time {target} fails to Escape each round, it's constricted: ${constrict.replace(/\[(\w+)\]$/, " $1")} damage.`];
         }
-        if (FAILED.includes(degree)) row.followUps = [...(row.followUps ?? []), clone(follow)];
+        if (FAILED.includes(degree)) {
+            row.followUps = [...(row.followUps ?? []), clone(follow)];
+            if (suffocate) row.manualInstructions = [...(row.manualInstructions ?? []), suffocate];
+        }
     }
     return next;
 }
@@ -114,7 +124,8 @@ function delayedSave(html, plan, own) {
     const next = clone(plan);
     const mismatch = named.toLowerCase() !== own;
     const label = `${plan.source?.name ?? "It"}: ${statistic} save at the start of its source's next turn`;
-    const delayed = { save: statistic.toLowerCase(), dc: Number(dc), conditions: { failure: { slug, value: Number(value) }, criticalFailure: { slug, value: Number(worse ?? value) } }, ...(mismatch ? { gate: `the GM confirms it qualifies: the text names a failed ${named} save, but this save was ${own}` } : {}) };
+    const traits = ["poison", "disease", "curse", "death"].filter((trait) => (plan.traits ?? []).includes(trait) && new RegExp(trait === "poison" ? "poison" : trait, "i").test(plain(html.slice(html.indexOf(match[0]), html.indexOf(match[0]) + match[0].length + 120))));
+    const delayed = { save: statistic.toLowerCase(), dc: Number(dc), ...(traits.length ? { traits } : {}), conditions: { failure: { slug, value: Number(value) }, criticalFailure: { slug, value: Number(worse ?? value) } }, ...(mismatch ? { gate: `the GM confirms it qualifies: the text names a failed ${named} save, but this save was ${own}` } : {}) };
     for (const degree of DEGREES) {
         const row = next.resolution.outcomes[degree];
         row.effects = row.effects.filter((effect) => effect.slug !== slug);
@@ -136,11 +147,12 @@ function besideSave(html, plan, own) {
         const outcomes = Object.fromEntries(DEGREES.map((degree) => [degree, { ...none(), effects: conditionsIn(paragraphs[degree]) }]));
         const next = clone(plan);
         next.resolution.check = saveCheck(roar[1], roar[2], true);
+        const basic = basicRows(components.map((component) => component.id));
         for (const degree of DEGREES) {
             const row = next.resolution.outcomes[degree];
             row.effects = [];
-            row.damage = BASIC[degree] ? { mode: "shared", multiplier: BASIC[degree], sourceComponentIds: components.map((component) => component.id) } : { mode: "shared", multiplier: 0, sourceComponentIds: [] };
-            row.followUps = [{ kind: "save", check: saveCheck(roar[3], roar[4]), outcomes: clone(outcomes) }];
+            row.damage = basic[degree].damage;
+            row.followUps = [{ kind: "save", check: saveCheck(roar[3], roar[4]), sharedDamage: null, outcomes: clone(outcomes) }];
         }
         return next;
     }
@@ -149,12 +161,15 @@ function besideSave(html, plan, own) {
         const next = clone(plan);
         const [fixed, second] = components.map((component) => component.id);
         const deaf = { kind: "condition", slug: jar[3].toLowerCase(), value: null, duration: jar[4] ? { mode: "fixed", value: Number(jar[4]), unit: "rounds", expiry: "turn-start" } : null };
+        next.resolution.sharedDamage = pool(plan, [fixed]);
+        const fortTraits = checkTraits(/@Check\[\w+\|dc:\d+([^\]]*)\]/.exec(jar[0])?.[1]);
+        if (fortTraits.length) next.resolution.check = { ...next.resolution.check, traits: fortTraits };
         const after = plain(html.slice(html.indexOf(jar[0]) + jar[0].length)).replace(/^\.\s*/, "").split(/(?<=\.)\s/)[0];
         for (const degree of DEGREES) {
             const row = next.resolution.outcomes[degree];
             row.damage = { mode: "shared", multiplier: 1, sourceComponentIds: [fixed] };
             row.effects = FAILED.includes(degree) ? [clone(deaf)] : [];
-            row.followUps = [{ kind: "save", check: saveCheck(jar[5], jar[6], true), outcomes: basicRows([second]) }];
+            row.followUps = [{ kind: "save", check: saveCheck(jar[5], jar[6], true), sharedDamage: pool(plan, [second]), outcomes: basicRows([second]) }];
             if (after) row.manualInstructions = [...(row.manualInstructions ?? []).filter((line) => line !== after), after];
         }
         return next;
@@ -171,10 +186,12 @@ function byOpenFlame(html, plan, own) {
     if (!match || !components.length || match[1].toLowerCase() === own) return null;
     const without = clone(plan);
     without.resolution.sharedDamage = null;
+    const ownTraits = checkTraits(new RegExp(`@Check\\[${own}\\|dc:\\d+([^\\]]*)\\]`, "i").exec(html)?.[1]);
+    if (ownTraits.length) without.resolution.check = { ...without.resolution.check, traits: ownTraits };
     for (const degree of DEGREES) without.resolution.outcomes[degree].damage = noDamage();
     const flame = clone(without);
-    flame.resolution.sharedDamage = clone(plan.resolution.sharedDamage);
-    for (const degree of DEGREES) flame.resolution.outcomes[degree].followUps = [...(flame.resolution.outcomes[degree].followUps ?? []), { kind: "save", check: saveCheck(match[1], match[2], true), outcomes: basicRows(components.map((component) => component.id)) }];
+    const explosion = pool(plan, components.map((component) => component.id));
+    for (const degree of DEGREES) flame.resolution.outcomes[degree].followUps = [...(flame.resolution.outcomes[degree].followUps ?? []), { kind: "save", check: saveCheck(match[1], match[2], true), sharedDamage: explosion, outcomes: basicRows(components.map((component) => component.id)) }];
     if (match[3]) flame.resolution.reminders = [...(flame.resolution.reminders ?? []), plain(match[3]).replace(/^, after which /i, "Then ").replace(/$/, ".")];
     return { builtin: "modes", actions: 1, trigger: plan.trigger, modes: [{ name: "Not by an open flame", plan: without }, { name: "By an open flame (it ignites)", plan: flame }] };
 }

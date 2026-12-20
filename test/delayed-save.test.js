@@ -60,3 +60,25 @@ test("a gated one (the text named another save): the GM's no ends it with no sav
     assert.equal(actor.items.has("note"), false);
     assert.match(posts[0].flags[ID].recurring.result, /doesn't qualify/);
 });
+
+// (First save review: a card not made lets its claim go — the next turn start makes it; a lost id write finds the card made, not a second.)
+test("a card not made, then made; a lost id write: one card, its roll still drains", async () => {
+    for (const fault of ["post", "id"]) {
+        posts.length = 0; game.messages.clear();
+        const { actor, conditions, effect } = victim();
+        globalThis.fromUuid = async (uuid) => (uuid === "Actor.hero" ? actor : null);
+        const write = effect.update.bind(effect);
+        effect.update = async (changes) => (fault === "id" && Object.values(changes)[0] === "m1" ? null : write(changes));
+        const create = ChatMessage.create;
+        if (fault === "post") ChatMessage.create = async () => null;
+        const start = () => hooks["pf2e.startTurn"]({ actor: { uuid: "Actor.linnorm", itemTypes: { effect: [] } }, parent: { combatants: [{ actor, token: null }] } });
+        start(); await settle();
+        ChatMessage.create = create;
+        start(); await settle();
+        assert.equal(posts.length, 1, fault);
+        hooks.createChatMessage({ flags: { pf2e: { context: { identifier: "aar-recurring:m1", outcome: "failure" } } } });
+        await settle();
+        assert.deepEqual(conditions, [{ slug: "drained", value: 1 }], fault);
+        assert.equal(actor.items.has("note"), false, fault);
+    }
+});

@@ -72,19 +72,29 @@ async function delayedAt(combatant) {
         if (!actor) continue;
         for (const effect of [...(actor.itemTypes?.effect ?? [])]) {
             const flag = effect.flags?.[MODULE_ID]?.delayedSave;
-            if (!flag || flag.source !== source.uuid || flag.lastCard) continue;
+            if (!flag || flag.source !== source.uuid) continue;
+            // (First review: a claim of its own, read back; a card already made for that claim — its id write lost — found, not made again.)
+            if (flag.lastCard && !String(flag.lastCard).startsWith("claim:")) continue;
+            const existing = flag.lastCard ? [...(game.messages?.contents ?? game.messages?.values?.() ?? [])].find((message) => message.flags?.[MODULE_ID]?.[FLAG]?.claim === flag.lastCard) : null;
+            if (existing) { await effect.update({ [`flags.${MODULE_ID}.delayedSave.lastCard`]: existing.id }).catch(() => null); continue; }
+            const claim = `claim:${globalThis.foundry?.utils?.randomID?.() ?? Math.random().toString(36).slice(2)}`;
+            await Promise.resolve(effect.update({ [`flags.${MODULE_ID}.delayedSave.lastCard`]: claim })).catch(() => null);
+            if (actor.items?.get?.(effect.id)?.flags?.[MODULE_ID]?.delayedSave?.lastCard !== claim) continue;
             const token = other.token ?? null;
             const secret = hiddenToken(token);
-            const state = { kind: "recurring", delayed: true, actorUuid: actor.uuid, tokenUuid: token?.uuid ?? null, effectId: effect.id, name: token?.name ?? actor.name, ability: effect.flags?.[MODULE_ID]?.ability ?? effect.name, what: flag.what ?? effect.name, save: flag.save, dc: flag.dc, gate: flag.gate ?? null, status: flag.gate ? "gate" : "open", ...(secret ? { secret: true } : {}) };
-            await effect.update({ [`flags.${MODULE_ID}.delayedSave.lastCard`]: "posting" });
-            const card = await ChatMessage.create({ content: recurringCardHTML(state), speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: token ?? undefined }), ...(secret ? { whisper: audienceOf(actor) } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } });
-            if (card?.id) await effect.update({ [`flags.${MODULE_ID}.delayedSave.lastCard`]: card.id }).catch(() => null);
+            const state = { kind: "recurring", delayed: true, claim, actorUuid: actor.uuid, tokenUuid: token?.uuid ?? null, effectId: effect.id, name: token?.name ?? actor.name, ability: effect.flags?.[MODULE_ID]?.ability ?? effect.name, what: flag.what ?? effect.name, save: flag.save, dc: flag.dc, gate: flag.gate ?? null, status: flag.gate ? "gate" : "open", ...(flag.traits?.length ? { traits: flag.traits } : {}), ...(secret ? { secret: true } : {}) };
+            let card = null;
+            try { card = await ChatMessage.create({ content: recurringCardHTML(state), speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: token ?? undefined }), ...(secret ? { whisper: audienceOf(actor) } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } }); }
+            catch (error) { console.warn(`${MODULE_ID} | a delayed save's card`, error); }
+            // (Not made: the claim let go, so its next turn start tries again.)
+            if (!card?.id) { await Promise.resolve(effect.update({ [`flags.${MODULE_ID}.delayedSave.-=lastCard`]: null })).catch(() => null); continue; }
+            await Promise.resolve(effect.update({ [`flags.${MODULE_ID}.delayedSave.lastCard`]: card.id })).catch(() => null);
         }
     }
 }
 async function delayedRolled(card, state, actor, effect, degree, done, said) {
     const flag = effect.flags[MODULE_ID].delayedSave;
-    if (flag.lastCard && flag.lastCard !== card.id) return done(`${said}; another card for it was posted.`);
+    if (flag.lastCard && flag.lastCard !== card.id && flag.lastCard !== state.claim) return done(`${said}; another card for it was posted.`);
     const condition = flag.conditions?.[degree] ?? null;
     let line = `${said}: no effect.`;
     if (condition) {
@@ -214,5 +224,6 @@ async function press(message, action) {
     if (!game.user.isGM && !actor.isOwner) return ui.notifications.warn(`Only ${state.name}'s owner or the GM rolls this.`);
     const statistic = actor.saves?.[state.save] ?? actor.getStatistic?.(state.save);
     if (!statistic) return ui.notifications.warn(`${state.name} has no ${state.save} save.`);
-    await statistic.roll({ dc: { value: state.dc, label: `${state.ability} DC` }, identifier: `${PREFIX}${message.id}`, skipDialog: true });
+    // (A delayed save's traits — the fumes' poison —, as the roll options PF2e's bonuses key on.)
+    await statistic.roll({ dc: { value: state.dc, label: `${state.ability} DC` }, identifier: `${PREFIX}${message.id}`, skipDialog: true, ...(state.traits?.length ? { extraRollOptions: state.traits.map((trait) => `item:trait:${trait}`) } : {}) });
 }

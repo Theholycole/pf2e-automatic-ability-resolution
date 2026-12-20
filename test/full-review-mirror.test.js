@@ -80,3 +80,14 @@ test("a public save retargeted onto a hidden creature: whispered to the GMs in t
         assert.deepEqual(first.whisper, ["gm"]);
     } finally { ChatMessage.create = create; globalThis.fromUuid = async () => null; }
 });
+
+// (First save review: the way-picker's audience as any card's — a hidden source or creature makes it the GMs', unnamed.)
+test("a way-picker with a hidden source and a hidden creature: whispered to the GMs, the speaker unnamed", async () => {
+    posted.length = 0;
+    const hero = { uuid: "Token.hero", name: "Hero", actor: heroActor };
+    const secret = { uuid: "Token.secret", name: "SecretEnemy", hidden: true, actor: { uuid: "Actor.secret" } };
+    const modes = { builtin: "modes", modes: [{ name: "One", plan }, { name: "Two", plan }] };
+    await live.postModeCard({ plan: modes, item: { name: "Cloud", uuid: "Item.c", actor: { name: "SecretTrap" } }, sourceToken: { name: "SecretTrap", hidden: true }, tokens: [hero, secret] });
+    const [card] = posted;
+    assert.deepEqual({ whisper: card.whisper, alias: card.speaker.alias }, { whisper: ["gm"], alias: "GM" });
+});
