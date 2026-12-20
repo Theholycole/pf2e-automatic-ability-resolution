@@ -3495,15 +3495,15 @@ Wheels Up".
 
 ## Position family, part 3
 
-- **Transpose**: one or two creatures within 50 feet on its Level (a pair the same size), all checked first; itself only as one of a pair, with no save for it; the GM is asked whether each other target is willing (no save, off the card). After Apply, one line for the group: any success, neither moves; otherwise the GM moves the tokens.
+- **Transpose**: one or two creatures within 50 feet on its Level (a pair the same size), all checked first; itself only as one of a pair, with no save for it; the GM is asked whether each other target is willing (no save, off the card; who, in a note to the GMs only — the card names no one). After Apply, one line for the group: any success, neither moves; otherwise the GM moves the tokens.
 - **Ravenous Winds**: the Fortitude save on one creature per troop segment; the GM confirms each segment's choice and range first, then the card's creatures are fixed. The pull (and any fall) the GM's.
 - **Infernal Detonations**: its fire damage, rolled once, on the creatures on the patch the GM targets.
-- **Ripping Grab**: one creature — the one its barbed tongue Strike just hit, or one it holds with Ripping Grab itself (a hold of unknown source the GM confirms; its hold checked again at Apply); Grabbed until the end of its next turn. On an Immobilized creature the GM is asked whether that's Pin to the Sky: yes adds the 4d12 piercing. Its own Ripping Grab on every creature it holds is renewed in place, not doubled.
+- **Ripping Grab**: one creature — the one its barbed tongue Strike just hit, or one it holds with Ripping Grab itself (a hold of unknown source the GM confirms; its hold checked again at Apply); Grabbed until the end of its next turn. On an Immobilized creature the GM is asked whether that's Pin to the Sky: yes adds the 4d12 piercing. Its own Ripping Grab on every creature it holds is renewed in place, not doubled (an Effect keyed to this ability, or an older unkeyed one of its name, which gets the key; one of its name keyed to another ability is refused until the GM sorts it out).
 - **Trampling Charge** (Molog) stays the GM's: the damage is Bloodwing's claw, another creature's Strike.
 
 ## Variable family
 
 - **Focused Breath Weapon**: one roll, its damage type the GM's pick of five on the card (an area save and area damage, as printed); 2 rounds before it's used again; the next type must differ (a note).
 - **Palm Flurry**: its damage by the actions spent (1d8 per action), on every adjacent creature as the card finds them (allies too; Refresh area after moves).
-- **Vomit Flotsam**: its basic Reflex save against its own Fortitude DC (any save written "against" one of its own saves).
-- **Pick a Card, Any Card**: the d6 picks the suit; that card's condition (with its duration) or 20 HP on the creature.
+- **Vomit Flotsam**: its basic Reflex save against its own Fortitude DC (any save written "against" one of its own saves). Any save whose printed tags carry area-effect and area-damage keeps them, on both rolls and the damage.
+- **Pick a Card, Any Card**: one adjacent living creature targeted first (refused before the draw); the d6, whispered to the GMs, picks the suit; that card's condition (with its duration; Key's Stride-or-Strike limit on the receipt and the Effect) or 20 Hit Points on that creature, fixed on the card.

@@ -4933,15 +4933,21 @@ function randomTable(item, actor, options = {}) {
             let plan = null;
             if (tags.length === 1 && /\bhealing\b/i.test(tags[0]) && /^The target regains @D (?:HP|Hit Points)\.$/i.test(said)) {
                 const formula = readDamage(tags[0]).replace(/\[[^\]]*healing[^\]]*\]$/i, "").replace(/^\((.*)\)$/, "$1");
-                plan = { ...base(item), targeting, trigger, resolution: { kind: "healing", native: { healing: { components: [{ id: "0", formula, kinds: ["healing"] }], recipients: "any" } } } };
+                // (Recheck 46: Hit Points on the drawing creature, automatically — a heal on the card, to its maximum.)
+                const amount = Number(formula);
+                const heal = Number.isFinite(amount) ? { kind: "heal", amount } : { kind: "heal", formula };
+                plan = { ...base(item), targeting, trigger, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: none().damage, effects: [heal] }, failure: none(), criticalFailure: none() } } };
             } else {
                 const row = tableRow(text);
                 if (!row.read || tags.some((tag) => /healing/i.test(tag))) return null;
-                plan = { ...base(item), targeting, trigger, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: row.failure, failure: none(), criticalFailure: none() } } };
+                // (Recheck 46, Key: "can use the extra action each round to Stride or Strike" — on the receipt and the Effect.)
+                const limit = /\bQuickened\b[^.]*? and can use the extra action each round to ([^.]+)\./i.exec(said)?.[1];
+                plan = { ...base(item), targeting, trigger, ...(limit ? { conditionNotes: { quickened: `The extra action can be used only to ${limit}.` } } : {}), resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: row.failure, failure: none(), criticalFailure: none() } } };
             }
             modes.push({ name: `${card[1]}: ${card[2].trim()}`, faces: [Number(card[1])], plan: card[3] ? { ...plan, traits: [...new Set([...(plan.traits ?? []), ...card[3].split(/,\s*/).map((trait) => trait.trim().toLowerCase())])] } : plan });
         }
-        return { builtin: "modes", actions, random: { formula: `1d${suit[1]}`, times: 1 }, modes, notes: ["Its hands full or unable to act, it still draws."] };
+        // (Recheck 46: its one adjacent living creature checked before the draw; a /gmr draw the GMs'.)
+        return { builtin: "modes", actions, random: { formula: `1d${suit[1]}`, times: 1, ...(/\/gmr\b/i.test(suit[0]) ? { gm: true } : {}) }, recipient: { count: 1, living: true, within: 5 }, modes, notes: ["Its hands full or unable to act, it still draws."] };
     }
     // Inflict Warpwave: PF2e's warpwave table on a failed save.
     const warp = /\binflicts a warpwave on a creature within (\d+) feet \(@Check\[(?:type:)?(fortitude|reflex|will)\|dc:(\d+)[^\]]*\](?:\{[^}]*\})? save to resist\)\.$/i.exec(htmlToPlainText(html).replace(/\s+/g, " ").trim());
@@ -10888,7 +10894,22 @@ function compileMonsterAbilityAt(source, options = {}) {
     // Attach, Berserk, the elemental dragons' Countered by and Fed by — src/compiler/creature-rules.js.)
     const passive = !read && !free ? passiveRules(modernItem(source), options.actor ?? source.actor ?? source.parent ?? null) ?? creatureRules(modernItem(source)) : null;
     const plan = withWatchedTrigger(modernItem(source), read ?? free ?? passive ?? (options.trailing ? null : hazardEffect(modernItem(source), options) ?? reactionByEffect(modernItem(source), options) ?? trailingNotes(modernItem(source), options)) ?? (options.trailing ? null : ownToggle(modernItem(source))) ?? assistOrGM(modernItem(source), options));
-    return withDyingTarget(modernItem(source), withSpellCriticalFailure(modernItem(source), withSaveEnds(modernItem(source), withSharedRecharge(modernItem(source), onceAFight(modernItem(source), byActionCount(modernItem(source), withNeeds(modernItem(source), withExtraReactions(modernItem(source), plan, options.actor ?? source.actor ?? source.parent ?? null)))), options.actor ?? source.actor ?? source.parent ?? null))));
+    return withAreaOptions(modernItem(source), withDyingTarget(modernItem(source), withSpellCriticalFailure(modernItem(source), withSaveEnds(modernItem(source), withSharedRecharge(modernItem(source), onceAFight(modernItem(source), byActionCount(modernItem(source), withNeeds(modernItem(source), withExtraReactions(modernItem(source), plan, options.actor ?? source.actor ?? source.parent ?? null)))), options.actor ?? source.actor ?? source.parent ?? null)))));
+}
+
+// (Recheck 46, Vomit Flotsam and every save like it: the printed "options:area-effect" on its one save tag and "options:area-damage" on its one
+// damage tag kept — saveOptions to PF2e's save roll, damageOptions to its IWR — where the reading didn't already carry them.)
+function withAreaOptions(item, plan) {
+    if (!plan?.resolution?.check || plan.resolution.check.roll !== "save") return plan;
+    const html = String(item.system?.description?.value ?? "");
+    const TAG = /@(Damage|Check)\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]/g;
+    const tags = [...html.matchAll(TAG)];
+    const checks = tags.filter((tag) => tag[1] === "Check");
+    const damages = tags.filter((tag) => tag[1] === "Damage");
+    const optionsOf = (body) => (/(?:^|\|)options:([^|\]]+)/.exec(body)?.[1] ?? "").split(",").map((option) => option.trim()).filter(Boolean);
+    const save = checks.length === 1 && !plan.saveOptions && optionsOf(checks[0][2]).includes("area-effect");
+    const area = damages.length === 1 && !plan.damageOptions && optionsOf(damages[0][2].replace(/\[(?:[^\[\]]|\[[^\[\]]*\])*\]/g, "")).includes("area-damage");
+    return save || area ? { ...plan, ...(save ? { saveOptions: ["area-effect"] } : {}), ...(area ? { damageOptions: ["area-damage"] } : {}) } : plan;
 }
 
 // (Batch 308: "If the guardian uses 1 action …, 3d6 force; 2 actions …, 5d6; 3 actions …, 6d6" — a damage for each count of actions, read

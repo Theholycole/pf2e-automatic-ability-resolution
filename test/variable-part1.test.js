@@ -21,12 +21,14 @@ test("Vomit Flotsam: its Fortitude DC; Pick a Card: the die picks the suit's res
     const actor = { name: "Floodslain", items: [], system: { saves: { fortitude: { value: 12 } } } };
     const v = compileAbility({ type: "action", name: "Vomit Flotsam", system: { slug: null, actionType: { value: "action" }, actions: { value: 2 }, traits: { value: [] }, rules: [], description: { value: "<p>A floodslain creature's body is filled with debris from their horrific death, which they can spew at their enemies. The floodslain vomits flotsam in a @Template[type:cone|distance:15]. Any creature in the area takes @Damage[3d8[bludgeoning]|options:area-damage] damage with a @Check[type:reflex|against:fortitude|basic|options:area-effect] save against the floodslain's Fortitude DC.</p>" } }, actor }, { actor, pack: "triumph-of-the-tusk-bestiary" });
     assert.deepEqual([v.resolution.check.against.value, v.resolution.check.basic], [22, true]);
+    assert.deepEqual([v.saveOptions, v.damageOptions], [["area-effect"], ["area-damage"]]);
     const moxie = { name: "Moxie", items: [] };
     const rows = ["<p><strong>1—Hammer:</strong> (void) The target becomes @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 1} for 24 hours.</p>", "<p><strong>2—Star:</strong> (healing, vitality) The target regains @Damage[20[healing,vitality]|shortLabel] HP.</p>"];
     const card = compileAbility({ type: "action", name: "Pick a Card, Any Card", system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["occult"] }, rules: [], description: { value: `<p>Mister Moxie designates an adjacent living creature who must pick a card from his deck of harrow cards. The creature rolls [[/gmr 1d2#suit]] to determine the suit of the card drawn to determine the effect.</p>${rows.join("")}` } }, actor: moxie }, { actor: moxie, pack: "bastion-of-blasphemies-bestiary" });
     assert.deepEqual([card.random.formula, card.modes.map((mode) => mode.name)], ["1d2", ["1: Hammer", "2: Star"]]);
     assert.deepEqual(card.modes[0].plan.resolution.outcomes.success.effects.map((e) => [e.slug, e.value, e.duration.value, e.duration.unit]), [["enfeebled", 1, 24, "hours"]]);
-    assert.equal(card.modes[1].plan.resolution.native.healing.components[0].formula, "20");
+    assert.deepEqual(card.modes[1].plan.resolution.outcomes.success.effects, [{ kind: "heal", amount: 20 }]);
+    assert.deepEqual([card.recipient, card.random.gm], [{ count: 1, living: true, within: 5 }, true]);
 });
 
 test("Blood Offering: its own Hit Points; Blood Storm: splash on every adjacent creature when cut", () => {

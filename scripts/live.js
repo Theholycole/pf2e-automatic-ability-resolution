@@ -519,15 +519,22 @@ async function cardForAbility(message) {
     // A random effect table (batch 255): its die rolled in chat, the way it picks played as the ability; a bomb's table, its row
     // the Strike's results on a hit; random Strikes, the ones the dice give, for the GM to roll from the sheet.
     if (plan?.builtin === "modes" && plan.random) {
+        // (Recheck 46, Pick a Card: its one adjacent living creature first, before anything's drawn; each card then on it alone.)
+        const drawn = plan.recipient ? [...(game.user.targets ?? [])] : null;
+        if (drawn) {
+            const refusal = recipientRefusal(plan, item.name, sourceToken, drawn);
+            if (refusal) { ui.notifications?.warn?.(refusal); return; }
+        }
         const rolls = [];
         const picks = await pickWays(plan, async (formula) => {
             const roll = await new Roll(formula).evaluate();
             rolls.push(roll);
             return roll.total;
         });
-        await rollsToChat(item, sourceToken, rolls, [...picks.map(({ face, way }) => `${face}: ${way?.name?.replace(/^[\d–-]+:\s*/, "") ?? "nothing happens"}`), ...(plan.notes ?? [])]);
+        await rollsToChat(item, sourceToken, rolls, [...picks.map(({ face, way }) => `${face}: ${way?.name?.replace(/^[\d–-]+:\s*/, "") ?? "nothing happens"}`), ...(plan.notes ?? [])], { secret: Boolean(plan.random.gm) });
         for (const { way } of picks) {
-            if (way?.plan) await playAbility(item, way.plan, sourceToken);
+            if (way?.plan && drawn) await playAbility(item, { ...way.plan, lockTargets: true }, sourceToken, drawn);
+            else if (way?.plan) await playAbility(item, way.plan, sourceToken);
             else if (way?.notes?.length && !way.again) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${way.notes.join(" ")}`]);
         }
         return;
@@ -551,10 +558,13 @@ async function cardForAbility(message) {
 }
 
 // The dice a random table rolled, in chat: each roll and what it picked.
-async function rollsToChat(item, sourceToken, rolls, lines) {
+// (Recheck 46: a roll printed for the GM (/gmr), or by a hidden creature — whispered to the GMs; a hidden one's name off the speaker.)
+async function rollsToChat(item, sourceToken, rolls, lines, { secret = false } = {}) {
     const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
     if (!rolls.length) return;
-    await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${lines.map(escape).join("; ")}`, rolls });
+    const hidden = hiddenTokenOf(sourceToken);
+    const gms = (game.users ?? []).filter((user) => user.isGM).map((user) => user.id);
+    await ChatMessage.create({ speaker: hidden ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flavor: `<strong>${escape(item.name)}</strong>: ${lines.map(escape).join("; ")}`, rolls, ...(secret || hidden ? { whisper: gms, blind: true } : {}) });
 }
 
 // A monster's or a hazard's ability as compiled (or the way a random table picked): its card, its effect, its note.
@@ -692,8 +702,10 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             if (rule.askWilling) for (const token of chosenTargets.filter((entry) => !isSource(entry))) if (await confirmWords(item, sourceToken, `${token.name} is a target.`, "Is it willing (no save)?").catch(() => false)) willing.push(token);
             const named = [self, ...willing].filter(Boolean);
             chosenTargets = chosenTargets.filter((token) => !isSource(token) && !willing.includes(token));
-            if (!chosenTargets.length) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: no save — ${htmlEscape(plan.groupResult?.allFail ?? "it takes effect.")}`]); return; }
-            plan = { ...plan, lockTargets: true, ...(named.length ? { notes: [...(plan.notes ?? []), `${named.map((token) => token.name).join(" and ")}: no save (${self && named.length === 1 ? "itself" : "itself or willing"}).`] } : {}) };
+            if (!chosenTargets.length) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: ${htmlEscape(named.map((token) => token.name).join(" and "))} — no save; ${htmlEscape(plan.groupResult?.allFail ?? "it takes effect.")}`]); return; }
+            // (Recheck 46: who doesn't save — the GMs', in their own note; the card names no one, a hidden willing creature least of all.)
+            if (willing.length) await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: willing, no save — ${htmlEscape(willing.map((token) => token.name).join(" and "))}; the pair is ${htmlEscape([...named, ...chosenTargets].map((token) => token.name).join(" and "))}.`]);
+            plan = { ...plan, lockTargets: true, ...(named.length ? { notes: [...(plan.notes ?? []), self && !willing.length ? "It is the other of the pair (no save for it)." : "One of the pair doesn't save (the GM's note)."] } : {}) };
         }
         // (Recheck 44, Ravenous Winds: which creature each segment chose, and its range from that segment, the GM confirms; then fixed.)
         if (plan.confirmTargets) {
@@ -712,6 +724,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
             const hit = Boolean(fresh && sameToken(fresh.targetToken ?? fresh.target, target) && followUpFits({ strike: plan.hitOrHeld.strike, melee: false, on: ["success", "criticalSuccess"] }, { outcome: fresh.context.outcome, strikeName: fresh.strike.name, ranged: !!fresh.strike.isRanged, attackEffects: fresh.strike.system?.attackEffects?.value ?? [] }));
             // (Recheck 45: held, by this ability's own grab — another of its grabs isn't it; bound before any question and checked after, and at Apply.)
             const ability = { uuid: item.uuid ?? null, name: item.name };
+            const conflict = (target.actor?.itemTypes?.effect ?? []).some((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug) && effect.flags[MODULE_ID].timedCondition.sourceActorUuid === holder.actor?.uuid && grabConflict(effect, ability));
+            if (conflict) { ui.notifications?.warn?.(`${item.name}: ${target.name} has a "${item.name}" grab Effect from another ability's key — the GM sorts it out first.`); return; }
             const hold = hit ? null : holdState(holder, target);
             const binding = hold === "known" || hold === "unknown" ? holdBinding(target, hold, holder.actor?.uuid, ability) : null;
             const own = hold === "unknown" || (hold === "known" && binding.effects.length > 0);
@@ -1011,7 +1025,15 @@ export function holdState(holder, other) {
 
 // (Recheck 38) What a held card's creature is held by when it's posted: its Grabbed/Restrained condition ids, and the holder its grab Effect names.
 // (Recheck 45: with ability, that ability's own grab Effects only — Ripping Grab's "it has a creature Grabbed using this action".)
-const ownGrab = (effect, ability) => !ability || effect.flags?.[MODULE_ID]?.timedCondition?.ability === (ability.uuid ?? ability.name) || String(effect.name ?? "").startsWith(`${ability.name}: `);
+// (Recheck 46: one rule, here and in the renewal — a key says whose it is; only an Effect without a key (made before keys) goes by its name.)
+const grabKey = (effect) => effect.flags?.[MODULE_ID]?.timedCondition?.ability ?? null;
+export function ownGrab(effect, ability) {
+    if (!ability) return true;
+    const key = grabKey(effect);
+    return key ? key === (ability.uuid ?? ability.name) : String(effect.name ?? "").startsWith(`${ability.name}: `);
+}
+// (Recheck 46: an Effect named for this ability but keyed to another — not this hold, and not one to add a second beside.)
+const grabConflict = (effect, ability) => Boolean(grabKey(effect)) && grabKey(effect) !== (ability.uuid ?? ability.name) && String(effect.name ?? "").startsWith(`${ability.name}: `);
 function holdBinding(target, hold, holderUuid = null, ability = null) {
     const actor = (target?.document ?? target)?.actor ?? target?.actor;
     // (Recheck 39: this holder's grab Effects only — another's surviving one isn't this hold.)
@@ -2713,7 +2735,8 @@ export async function applyChange(change, state) {
                 // "for 1d4 rounds": rolled for each creature.
                 const duration = change.duration.valueRoll ? { ...change.duration, value: (await new Roll(change.duration.valueRoll).evaluate()).total } : change.duration;
                 await timedCondition(actor, change.slug, change.value, duration, state);
-                return `${target.name}'s ${change.slug} lasts ${durationText(duration, state.source.name, target.name)}${change.duration.valueRoll ? ` (rolled ${change.duration.valueRoll})` : ""}${saveEndsText(change)}`;
+                const limit = state.plan?.conditionNotes?.[change.slug];
+                return `${target.name}'s ${change.slug} lasts ${durationText(duration, state.source.name, target.name)}${change.duration.valueRoll ? ` (rolled ${change.duration.valueRoll})` : ""}${saveEndsText(change)}${limit ? ` — ${limit}` : ""}`;
             }
             // A condition that grows with each later failure (batch 74): what it already has plus the stack, to its maximum.
             const now = Number(actor.itemTypes.condition.find((condition) => condition.slug === change.slug && condition.active)?.value) || 0;
@@ -2900,8 +2923,9 @@ async function timedCondition(actor, slug, value, duration, state, { recurring =
     // ability's own Grabbed from this creature, on every creature on the scene, renewed in place (its grant kept; nothing deleted); a new one only
     // where it had none. Other effects of the same name or another source untouched.)
     const abilityKey = state.ability.uuid ?? state.ability.name;
-    const ownOf = (other) => (other?.itemTypes?.effect ?? []).filter((effect) => effect.flags?.[MODULE_ID]?.timedCondition?.slug === slug && effect.flags[MODULE_ID].timedCondition.sourceActorUuid === state.source.actorUuid && effect.flags[MODULE_ID].timedCondition.ability === abilityKey);
-    const renewed = timed ? { "system.duration.value": rounds, "system.start.value": game.time.worldTime, "system.start.initiative": combat?.started ? combat.combatant?.initiative ?? null : null } : null;
+    // (Recheck 46: the same rule as the hold's — keyed to this ability, or an unkeyed one of its name, which gets the key as it's renewed.)
+    const ownOf = (other) => (other?.itemTypes?.effect ?? []).filter((effect) => effect.flags?.[MODULE_ID]?.timedCondition?.slug === slug && effect.flags[MODULE_ID].timedCondition.sourceActorUuid === state.source.actorUuid && ownGrab(effect, { uuid: abilityKey, name: state.ability.name }));
+    const renewed = timed ? { "system.duration.value": rounds, "system.start.value": game.time.worldTime, "system.start.initiative": combat?.started ? combat.combatant?.initiative ?? null : null, [`flags.${MODULE_ID}.timedCondition.ability`]: abilityKey } : null;
     if (state.plan?.renewOwn && renewed) {
         const scene = state.source.tokenUuid ? (await fromUuid(state.source.tokenUuid).catch(() => null))?.parent : null;
         for (const other of new Set([...(scene?.tokens ?? [])].map((token) => token.actor).filter((entry) => entry && entry !== actor))) {
@@ -2917,7 +2941,7 @@ async function timedCondition(actor, slug, value, duration, state, { recurring =
         img: template.img,
         flags: { [MODULE_ID]: { timedCondition: { slug, sourceActorUuid: state.source.actorUuid, ability: abilityKey }, ...(duration.escape ? { escape: { dc: Number(duration.escape.dc), ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(recurring ? { saveEnds: { ...recurring, slug, what: label }, ability: state.ability.name } : {}) } },
         system: {
-            description: { value: `<p>${label} from <strong>${state.ability.name}</strong> (${state.source.name}).${escapeWords(duration.escape)}${recurringNote(recurring)}</p>` },
+            description: { value: `<p>${label} from <strong>${state.ability.name}</strong> (${state.source.name}).${escapeWords(duration.escape)}${recurringNote(recurring)}</p>${state.plan?.conditionNotes?.[slug] ? `<p>${htmlEscape(state.plan.conditionNotes[slug])}</p>` : ""}` },
             duration: timed ? { value: rounds, unit: duration.unit, expiry: duration.expiry ?? "turn-start", sustained: false } : { value: -1, unit: "unlimited", expiry: null, sustained: false },
             start: { value: game.time.worldTime, initiative: combat?.started ? combat.combatant?.initiative ?? null : null },
             context: { origin: { actor: origin, item: state.ability.uuid }, target: { actor: actor.uuid }, roll: null },
