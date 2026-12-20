@@ -2456,7 +2456,10 @@ async function applyCardNow(message) {
         const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");
         const { actor: present, swapped } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);
         if (!present) {
-            if (!missingNamed.has(change.target)) lines.push(swapped ? `${name}'s token is now another creature: nothing was applied to it.` : `${name} isn't there any more: nothing was applied to it.`);
+            // (Recheck 83: after some of its changes were written — what was skipped named, the rest kept.)
+            const some = done.some((written) => written.target === change.target);
+            const what = `${change.op}${change.slug ? ` (${change.slug})` : ""}`;
+            if (!missingNamed.has(change.target)) lines.push(swapped ? (some ? `${name}'s token is now another creature: its ${what} and anything after it weren't applied (what came before was).` : `${name}'s token is now another creature: nothing was applied to it.`) : `${name} isn't there any more: nothing was applied to it.`);
             missingNamed.add(change.target);
             continue;
         }
@@ -2483,7 +2486,10 @@ async function applyCardNow(message) {
             // (No Hit Points lost to damage that was rolled — resisted, or a write another module refused: said, as the HP show it.)
             if (change.op === "damage" && change.instances?.some((instance) => instance.amount > 0) && Number.isFinite(Number(present?.system?.attributes?.hp?.value)) && TAKEN.get(state)?.get(change.target) === 0) lines.push(`${name} lost no Hit Points.`);
         } catch (error) {
-            lines.push(`Couldn't apply ${change.op} to ${name}: ${error.message}`);
+            if (error?.swapped) {
+                if (!missingNamed.has(change.target)) lines.push(`${name}'s token is now another creature: its ${change.op}${change.slug ? ` (${change.slug})` : ""} and anything after it weren't applied${done.some((written) => written.target === change.target) ? " (what came before was)" : ""}.`);
+                missingNamed.add(change.target);
+            } else lines.push(`Couldn't apply ${change.op} to ${name}: ${error.message}`);
         }
     }
     result.changes = done;
@@ -2685,7 +2691,9 @@ const TIMED_UNITS = ["rounds", "minutes", "hours", "days"];
 // { plan, ability: { name, uuid }, source: { actorUuid, tokenUuid, name }, targets: [{ id, actorUuid, tokenUuid, name }] }. Keep its
 // signature stable.)
 export async function applyChange(change, state) {
-    const { target, token, actor } = await targetOf(state, change.target);
+    const { target, token, actor, swapped } = await targetOf(state, change.target);
+    // (Recheck 83: a locked row's token turned into another creature between the check and this write — an explicit skip, never counted as done.)
+    if (swapped) throw Object.assign(new Error(`its token is now another creature; this wasn't applied`), { swapped: true });
     if (!actor && change.target !== undefined) return null;
     // (2026-10-27, for the item module's cards: a value the text rolls, "Drained 1d4" — the core's valueRoll, rolled here when the caller
     // hasn't.)
