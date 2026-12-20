@@ -30,7 +30,7 @@ function assistOrGM(item, options) {
     if (!fallback || !["adventure", "state"].includes(fallback.gm) || compileDepth > 1) return fallback;
     if (item?.type === "action" && gmDecided((options.actor ?? item.actor ?? item.parent)?.name, item.name)) return fallback;
     // (State family: a requirement the module can't see — "state" — is the GM's confirmation at use; only the native switch takes it.)
-    if (fallback.gm === "state") return nativeToggle(item) ?? heldAssist(item) ?? fallback;
+    if (fallback.gm === "state") return nativeToggle(item) ?? heldAssist(item) ?? rolloutTrample(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
     return nativeToggle(item) ?? selfPetrify(item) ?? heldAssist(item) ?? saveAssist(item) ?? selfRecovery(item) ?? strikeAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
 }
 
@@ -412,6 +412,20 @@ function blownAloft(item) {
         resolution: { kind: "save", check: { roll: "save", statistic: "fortitude", basic: false, against: { dc: "fixed", value: dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: thrown, criticalFailure: structuredClone(thrown) } },
         notes: [`Creatures within ${match[1]} feet of its path; it Flies up to half its fly Speed.`, `A creature that fails falls ${match[2]} feet (plus any height it was already at: more damage, the GM's).`]
     };
+}
+
+// (2026-12-20, Position family part 2, Rollout Trample: "Requirements The hooplamander is Wheels Up Effect As Trample (Large or smaller, ridged
+// tail, DC 22 basic Reflex), except targets that critically fail their Reflex save are Stunned 1, and the hooplamander Unfurls at the end of its
+// movement." — that Trample, Stunned 1 on a critical failure; the state the GM confirms on the printed words; the Unfurl, a note.)
+function rolloutTrample(item, actor) {
+    const html = String(item?.system?.description?.value ?? "");
+    const plain = htmlToPlainText(html.replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1")).replace(/\s+/g, " ").trim();
+    const match = /^Requirements (?:The )?([\w' -]+?) is (Wheels Up) Effect As Trample \([^)]*\), except targets that critically fail their Reflex save are Stunned (\d), and the [\w' -]+? (Unfurls) at the end of its movement\.$/i.exec(plain);
+    if (!match) return null;
+    const plan = trample(item, actor);
+    if (!plan?.resolution?.outcomes?.criticalFailure) return null;
+    plan.resolution.outcomes.criticalFailure.effects = [...(plan.resolution.outcomes.criticalFailure.effects ?? []), condition("stunned", Number(match[3]))];
+    return { ...plan, requires: `It is ${match[2]}`, confirmRequires: true, notes: [...(plan.notes ?? []), `It ${match[4]} at the end of its movement.`] };
 }
 
 function trample(item, actor) {
@@ -3074,6 +3088,22 @@ function followUp(item, actor, basicActions = {}) {
             notes: [`It swallows that many gold pieces the creature carries: no more than it has, and its temporary Hit Points no more than that.`]
         };
     }
+    // (Position family part 2, Drill Deeper: "Nils grabs the drill and twists, drilling deeper into the victim. He automatically deals 1d8 piercing
+    // damage, and the creature being drilled into must succeed at a DC 22 Fortitude save to avoid taking an additional 1d6 bleed (2d6 bleed on a
+    // critical failure)." — the piercing whatever the save, the bleed on a failure, more on a critical failure.)
+    const drilled = /^(?:[^.@]+\. )?(?:He|She|It|They|The [\w' -]+?) automatically deals? (@Damage\[(?:[^[\]]|\[[^\]]*\])*\]) damage, and the creature(?: being drilled into)? must succeed at an? (@Check\[[^\]]*\]) save to avoid taking an additional (@Damage\[(?:[^[\]]|\[[^\]]*\])*\]) \((@Damage\[(?:[^[\]]|\[[^\]]*\])*\]) on a critical failure\)\.$/i.exec(htmlToPlainText(effect).replace(/\s+/g, " ").trim());
+    const drillCheck = drilled ? readCheck(inlineTags(drilled[2], "Check")[0]) : null;
+    if (drilled && drillCheck?.save && drillCheck.dc && !drillCheck.basic) {
+        const [auto, more, worst] = [drilled[1], drilled[3], drilled[4]].map((tag) => readDamage(inlineTags(tag, "Damage")[0]));
+        const hurt = (...formulas) => ({ damage: { mode: "formulas", formulas: formulas.map((formula) => ({ formula })), rollScope: "outcome" }, effects: [] });
+        return {
+            ...base(item),
+            targeting: { target: "the creature the Strike hits", range: "touch", area: null },
+            trigger: { event: "use", followUp: { strike: name, melee, on, ...(last.listing ? { listing: last.listing } : {}) } },
+            resolution: { kind: "save", check: { roll: "save", statistic: drillCheck.statistic, basic: false, against: { dc: "fixed", value: drillCheck.dc } }, sharedDamage: null, outcomes: { criticalSuccess: hurt(auto), success: hurt(auto), failure: hurt(auto, more), criticalFailure: hurt(auto, worst) } },
+            notes: [`${auto.replace(/\[(\w+)\]/g, " $1")} damage whatever the save.`]
+        };
+    }
     // (One of several ways, "choosing one of the three following options": the GM's.)
     if (/\bchoos(?:es|ing) one of\b|\bone of the (?:\w+ )?following (?:options|effects)\b/i.test(htmlToPlainText(effect))) return null;
     // A Strike it makes (batch 36): "the zombie horse makes a second jaws Strike as it … On a success, the target takes an
@@ -3694,7 +3724,7 @@ function escapeBite(item, actor) {
     const split = /^Trigger (.+?)[;.]? Effect (.+)$/.exec(plain);
     const trigger = split ? readReactionTrigger(split[1].trim()) : null;
     if (!["escape-failed", "escaped"].includes(trigger?.event) || tags.length !== 1 || /\bhealing\b/i.test(tags[0])) return null;
-    const bite = /^(?:As the (?:enemy|creature|foe) (?:wriggles|squirms|pulls) (?:away|free), )?(?:The )?[^.]+? (?:deals?|dealing) @D damage(?: to (?:the triggering creature|it|them))?(?: and the triggering creature is exposed to ([^.]+?))?\.$/i.exec(split[2].trim());
+    const bite = /^(?:As the (?:enemy|creature|foe) (?:wriggles|squirms|pulls) (?:away|free), )?(?:The )?[^.]+? (?:deals?|dealing) @D damage(?: to (?:the triggering creature|it|them))?(?: and the triggering creature is (?:exposed to|injected with) ([^.]+?))?\.$/i.exec(split[2].trim());
     if (!bite) return null;
     const rewritten = withDescription(item, `<p><strong>Trigger</strong> ${split[1].trim()}</p><hr /><p><strong>Effect</strong> It deals @Damage[${tags[0]}] damage to the triggering creature.</p>`);
     if (!bite[1]) {
@@ -3743,6 +3773,68 @@ function clingBite(item, actor) {
     const plan = automaticEffect(rewritten, actor);
     const triggered = plan ? reactionTrigger(rewritten, plan, actor) : null;
     return triggered ? { ...triggered, notes: [...(triggered.notes ?? []), ...notes] } : null;
+}
+
+// (2026-12-20, saves audit "Position" family part 2) A reaction's save on the creature that set it off, its movement the GM's:
+// - Snatch Up: "Trigger A creature leaves the swarm's space Effect The creature must attempt a DC 18 Fortitude save to escape the swarm's space or
+//   they are picked up and thrown 5 feet, taking 1d6 bludgeoning damage." → the damage on a failure; the throw, the GM's.
+// - Cloying Pull: "Trigger A creature within the alapolo's reach attempts to move away … Effect The triggering creature must succeed at a DC 36 Reflex
+//   save or its movement ends before it leaves the alopolo's reach." → the stop on a failure, the GM's.
+// - Tangling Kelp: "Trigger A creature attempts a melee attack against a zombie grindylow with a bludgeoning or slashing weapon Effect The creature
+//   must succeed at a DC 15 saving throw or become tangled …, giving the creature a -10 circumstance penalty to its Speeds until it spends a
+//   manipulate action to remove the kelp." → that penalty on a failure, until removed.
+function positionReaction(item, actor) {
+    if (item.system?.actionType?.value !== "reaction") return null;
+    const html = String(item.system?.description?.value ?? "");
+    const checks = inlineTags(html, "Check").map(readCheck).filter((check) => check?.save && check.dc);
+    const tags = inlineTags(html, "Damage");
+    if (checks.length !== 1 || checks[0].basic) return null;
+    const plain = htmlToPlainText(html.replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "@C").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "@D")).replace(/\s+/g, " ").trim();
+    const split = /^Trigger (.+?)[;.]? Effect (.+)$/.exec(plain);
+    if (!split) return null;
+    const trigger = readReactionTrigger(split[1].trim());
+    const effect = split[2].trim();
+    const rows = (failure) => ({ criticalSuccess: none(), success: none(), failure, criticalFailure: structuredClone(failure) });
+    let outcomes = null;
+    const thrown = tags.length === 1 && trigger?.event === "provoke" && trigger.within === 0 && /^The creature must attempt an? @C save to escape (?:the [\w' -]+?['’]s|its) space or (?:they are|it is) picked up and thrown (\d+) feet, taking @D damage\.$/i.exec(effect);
+    if (thrown) outcomes = rows({ damage: { mode: "formulas", formulas: [{ formula: readDamage(tags[0]) }], rollScope: "outcome" }, effects: [], manualInstructions: [`{target} is picked up and thrown ${thrown[1]} feet (move its token).`] });
+    const stopped = !tags.length && trigger?.event === "provoke" && trigger.triggers?.includes("leave") && /^The triggering creature must succeed at an? @C save or its movement ends before it leaves (?:the [\w' -]+?['’]s|its) reach\.$/i.test(effect);
+    if (stopped) outcomes = rows({ ...none(), manualInstructions: ["{target}'s movement ends before it leaves the reach (stop its token there)."] });
+    const tangled = !tags.length && trigger?.event === "attacked" && trigger.weapon && /^The creature must succeed at an? @C (?:save|saving throw) or become tangled in [^,]+, giving the creature a [-–−](\d+) circumstance penalty to its Speeds until it spends a manipulate action to remove (?:the )?([\w' -]+?)\.$/i.exec(effect);
+    if (tangled) outcomes = rows({ ...none(), modifiers: [{ selector: "all-speeds", value: -Number(tangled[1]), type: "circumstance", duration: null }], manualInstructions: [`{target} has −${tangled[1]} feet to its Speeds until it spends a manipulate action to remove the ${tangled[2]} (remove the effect then).`] });
+    if (!outcomes) return null;
+    return {
+        ...base(item),
+        targeting: { target: "the triggering creature", range: null, area: null },
+        trigger: { ...trigger, reaction: true },
+        resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes }
+    };
+}
+
+// (Position family part 2) Solidify Mist: "The mist stalker makes its mist cloud congeal, causing the aura to be difficult terrain until the start
+// of the mist stalker's next turn. In addition, … a single Medium or smaller creature within the cloud. The creature must succeed at a DC 21 Reflex
+// save or become Immobilized until it Escapes or it is no longer in the mist cloud's emanation." → one creature in its aura (its Aura rule's
+// radius), that size or smaller: Immobilized on a failure, until the GM ends it; the terrain, the GM's.
+function solidifyAura(item, actor) {
+    if (item.system?.actionType?.value !== "action") return null;
+    const html = String(item.system?.description?.value ?? "");
+    const checks = inlineTags(html, "Check").map(readCheck).filter((check) => check?.save && check.dc);
+    if (checks.length !== 1 || checks[0].basic || inlineTags(html, "Damage").length) return null;
+    const plain = htmlToPlainText(html.replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "@C")).replace(/\s+/g, " ").trim();
+    const match = /^(?:The )?[\w' -]+? makes its ([\w' -]+?) congeal, causing the aura to be difficult terrain until the start of the [\w' -]+?['’]s next turn\. In addition, (?:the )?[\w' -]+? can make the mist even thicker around a single (Tiny|Small|Medium|Large|Huge) or smaller creature within the cloud\. The creature must succeed at an? @C save or become Immobilized until it Escapes or it is no longer in the [\w' -]+?['’]s emanation\.$/i.exec(plain);
+    if (!match) return null;
+    const aura = [...(actor?.items ?? [])].find((entry) => String(entry.name ?? "").toLowerCase() === match[1].toLowerCase());
+    const radius = Number((aura?.system?.rules ?? []).find((rule) => rule.key === "Aura")?.radius) || 0;
+    if (!radius) return null;
+    const stuck = { ...none(), effects: [condition("immobilized")], manualInstructions: ["{target} is Immobilized until it Escapes or is no longer in the cloud (remove it then)."] };
+    return {
+        ...base(item),
+        targeting: { target: "1 creature", range: `${radius} feet`, area: null },
+        recipient: { count: 1, living: false, within: radius, maxSize: match[2].toLowerCase() },
+        trigger: { event: "use" },
+        resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: stuck, criticalFailure: structuredClone(stuck) } },
+        notes: [`Its ${match[1]} is difficult terrain until the start of its next turn (the GM's).`, `Only a ${match[2]} or smaller creature in the cloud.`]
+    };
 }
 
 // A grab on the creature that missed it (2026-10-12, batch 246, Robe Tangle): "Trigger An adjacent creature misses the Iroran mummy with a melee Strike
@@ -10996,7 +11088,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     // Results it can't apply ("The target can't use reactions for 1 round"): their text on the card, for the GM.
     if (plan?.resolution?.outcomes) noteUnread(plan.resolution.outcomes, item.system?.description?.value ?? "");
     // Nothing else read, and it casts a spell or has its effects: the spell, cast through PF2e.
-    if (!plan?.builtin && !plan?.resolution) return castAndGrab(item, actor) ?? castSpell(item, actor) ?? riderReading(item, actor) ?? deathReading(item, actor) ?? hitByReading(item, actor) ?? grabTurnReading(item, actor) ?? selfHeal(item) ?? downsHeal(item) ?? selfCondition(item) ?? readRage(item, actor) ?? readStrikeBuff(item) ?? readSelfGuard(item) ?? readShell(item, actor) ?? readRegrowth(item) ?? focusGaze(item, actor, basicActions) ?? poisonWeapon(item, actor) ?? areaExposure(item, actor) ?? escapeBite(item, actor) ?? clingBite(item, actor) ?? grabOnMiss(item, actor) ?? linkedEffectSave(item, actor) ?? concealOther(item) ?? breathPauseSave(item, actor) ?? reactionUsesAbility(item, actor, { basicActions }) ?? actionUsesTwice(item, actor, { basicActions }) ?? areaUsesAbility(item, actor, { basicActions }) ?? moveUsesAbility(item, actor, { basicActions }) ?? betrayingTouch(item, actor, { basicActions }) ?? fling(item) ?? heldDamage(item) ?? healTouch(item) ?? areaHealing(item) ?? pullThenStrike(item, actor) ?? flightFrenzy(item, actor, { basicActions }) ?? disruptingSave(item) ?? retributiveRune(item, actor) ?? phrasedSave(item, actor) ?? passThrough(item, actor) ?? moveAndDrop(item) ?? exposedOnFail(item, actor) ?? alliesQuickened(item) ?? heldCreature(item, actor, { basicActions }) ?? reshapedBreath(item, actor, { basicActions }) ?? hurtRetreat(item) ?? downedDamage(item) ?? eyesCondition(item) ?? troopAbility(item, actor, { basicActions, actor }) ?? heldMore(item) ?? saveThenEffect(item) ?? oneOffStrikes(item, actor) ?? cursedSave(item) ?? oneOffGround(item) ?? moreOneOffs(item, actor) ?? fourthOneOffs(item, actor) ?? fifthOneOffs(item, actor) ?? sixthOneOffs(item, actor) ?? seventhOneOffs(item, actor) ?? eighthOneOffs(item, actor) ?? ownAbilitySave(item, actor, basicActions) ?? bzOneOffs(item, actor) ?? bzReactions(item, actor) ?? chunk273(item, actor, basicActions) ?? chunk274(item, actor, basicActions) ?? chunk275(item, actor, basicActions) ?? chunk276(item, actor, basicActions) ?? chunk277(item, actor, basicActions) ?? chunk278(item, actor, basicActions) ?? chunk279(item, actor, basicActions) ?? chunk280(item, actor, basicActions) ?? chunk281(item, actor, basicActions) ?? chunk282(item, actor, basicActions) ?? chunk283(item, actor, basicActions) ?? chunk284(item, actor, basicActions) ?? chunk285(item, actor, basicActions) ?? chunk286(item, actor, basicActions) ?? chunk287(item, actor, basicActions) ?? chunk288(item, actor, basicActions) ?? chunk289(item, actor, basicActions) ?? chunk290(item, actor, basicActions) ?? chunk291(item, actor, basicActions) ?? chunk292(item, actor, basicActions) ?? chunk293(item, actor, basicActions) ?? chunk294(item, actor, basicActions) ?? chunk295(item, actor) ?? trapStrike(item, actor) ?? zoneOnTrigger(item, actor, { basicActions }) ?? readZone(item, actor) ?? pilotReading(item) ?? plan;
+    if (!plan?.builtin && !plan?.resolution) return castAndGrab(item, actor) ?? castSpell(item, actor) ?? riderReading(item, actor) ?? deathReading(item, actor) ?? hitByReading(item, actor) ?? grabTurnReading(item, actor) ?? selfHeal(item) ?? downsHeal(item) ?? selfCondition(item) ?? readRage(item, actor) ?? readStrikeBuff(item) ?? readSelfGuard(item) ?? readShell(item, actor) ?? readRegrowth(item) ?? focusGaze(item, actor, basicActions) ?? poisonWeapon(item, actor) ?? areaExposure(item, actor) ?? escapeBite(item, actor) ?? clingBite(item, actor) ?? positionReaction(item, actor) ?? solidifyAura(item, actor) ?? grabOnMiss(item, actor) ?? linkedEffectSave(item, actor) ?? concealOther(item) ?? breathPauseSave(item, actor) ?? reactionUsesAbility(item, actor, { basicActions }) ?? actionUsesTwice(item, actor, { basicActions }) ?? areaUsesAbility(item, actor, { basicActions }) ?? moveUsesAbility(item, actor, { basicActions }) ?? betrayingTouch(item, actor, { basicActions }) ?? fling(item) ?? heldDamage(item) ?? healTouch(item) ?? areaHealing(item) ?? pullThenStrike(item, actor) ?? flightFrenzy(item, actor, { basicActions }) ?? disruptingSave(item) ?? retributiveRune(item, actor) ?? phrasedSave(item, actor) ?? passThrough(item, actor) ?? moveAndDrop(item) ?? exposedOnFail(item, actor) ?? alliesQuickened(item) ?? heldCreature(item, actor, { basicActions }) ?? reshapedBreath(item, actor, { basicActions }) ?? hurtRetreat(item) ?? downedDamage(item) ?? eyesCondition(item) ?? troopAbility(item, actor, { basicActions, actor }) ?? heldMore(item) ?? saveThenEffect(item) ?? oneOffStrikes(item, actor) ?? cursedSave(item) ?? oneOffGround(item) ?? moreOneOffs(item, actor) ?? fourthOneOffs(item, actor) ?? fifthOneOffs(item, actor) ?? sixthOneOffs(item, actor) ?? seventhOneOffs(item, actor) ?? eighthOneOffs(item, actor) ?? ownAbilitySave(item, actor, basicActions) ?? bzOneOffs(item, actor) ?? bzReactions(item, actor) ?? chunk273(item, actor, basicActions) ?? chunk274(item, actor, basicActions) ?? chunk275(item, actor, basicActions) ?? chunk276(item, actor, basicActions) ?? chunk277(item, actor, basicActions) ?? chunk278(item, actor, basicActions) ?? chunk279(item, actor, basicActions) ?? chunk280(item, actor, basicActions) ?? chunk281(item, actor, basicActions) ?? chunk282(item, actor, basicActions) ?? chunk283(item, actor, basicActions) ?? chunk284(item, actor, basicActions) ?? chunk285(item, actor, basicActions) ?? chunk286(item, actor, basicActions) ?? chunk287(item, actor, basicActions) ?? chunk288(item, actor, basicActions) ?? chunk289(item, actor, basicActions) ?? chunk290(item, actor, basicActions) ?? chunk291(item, actor, basicActions) ?? chunk292(item, actor, basicActions) ?? chunk293(item, actor, basicActions) ?? chunk294(item, actor, basicActions) ?? chunk295(item, actor) ?? trapStrike(item, actor) ?? zoneOnTrigger(item, actor, { basicActions }) ?? readZone(item, actor) ?? pilotReading(item) ?? plan;
     // (Batch 256: an area save that lasts — saves again each round, or on entering it, or at a turn there: its zone, the first save in it.)
     if (plan?.resolution?.kind === "save" && plan.targeting?.area && (plan.trigger?.event ?? "use") === "use" && ZONE_LASTING.test(htmlToPlainText(item.system?.description?.value ?? ""))) {
         const zone = readZone(item, actor);
@@ -11032,6 +11124,8 @@ const ATTACKER = /\b(?:attacker|assailant|tormentor|triggering|creature (?:who|t
 const OWN_HIT_CONDITIONS = "Slowed|[Oo]ff-[Gg]uard|Prone|Frightened|Grabbed|Restrained|Immobilized|Paralyzed|Stunned|Blinded|Dazzled|Sickened|Fatigued|Enfeebled|Clumsy|Drained|Stupefied|Fascinated|Confused";
 
 export function readReactionTrigger(text) {
+    // (Position family, Hundred Deadly Feet: "A creature Grabbed by the ōmukade …" — a name's accents don't stop its reading.)
+    text = String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     // Batch 22: Reactive Strike's triggers, with results of its own (on the whole text: its ", or …" are its triggers).
     const provoked = provokeTrigger(String(text ?? "").trim().replace(/[.;]\s*$/, ""));
     if (provoked) return provoked;
@@ -11062,6 +11156,10 @@ export function readReactionTrigger(text) {
     if (new RegExp(String.raw`^${SELF} (?:is reduced to 0 (?:Hit Points|HP)|dies|is (?:killed|destroyed|slain))$`).test(trigger)) return { event: "death", reaction: true };
     // Downing a creature itself (batch 52, You're Next): "The prisoner reduces a creature to 0 hit points".
     if (new RegExp(String.raw`^${SELF} reduces (?:a creature|an enemy|a foe) to 0 (?:HP|[Hh]it [Pp]oints)$`).test(trigger)) return { event: "downs", reaction: true };
+    // (Position family, Tangling Kelp: "A creature attempts a melee attack against a zombie grindylow with a bludgeoning or slashing weapon" — an
+    // attack on it with a weapon of those types.)
+    const weaponAttack = new RegExp(String.raw`^An? (?:creature|foe|enemy) attempts a melee attack against (?:${SELF}|an? [\w' -]+?) with an? ((?:bludgeoning|piercing|slashing)(?: or (?:bludgeoning|piercing|slashing))?) weapon$`).exec(trigger);
+    if (weaponAttack) return { event: "attacked", reaction: true, melee: true, weapon: true, damageTypes: types(weaponAttack[1]) };
     // A creature it holds failing to Escape (batch 65): "A creature Grabbed by the corrosive lizard's jaws fails a check to Escape", "A
     // creature Grabbed or Restrained by the wyvern critically fails a skill check to Escape".
     const escaping = new RegExp(String.raw`^An? creature (?:Grabbed|grabbed)(?: or Restrained)? by ${SELF}(?:['’]s [\w' -]+?)? (critically fails|fails) an? (?:skill )?check to Escape$`).exec(trigger);
@@ -11498,6 +11596,11 @@ function provokeTrigger(text) {
     let within = subject[1] || subject[5] || subject[4] ? 5 : Number(subject[2] ?? subject[3]) || (/ within [^ ]+? reach| within reach/.test(trigger.slice(0, trigger.length - rest.length)) ? "reach" : null);
     for (const part of rest.split(/,? or |, /).map((piece) => piece.trim()).filter(Boolean)) {
         if (/^uses? (?:a |an )?manipulate-or-move action$/i.test(part)) triggers.add("manipulate").add("move");
+        // (Position family, Cloying Pull: "A creature within the alapolo's reach attempts to move away from the alapolo" — leaving its reach.)
+        else if (/\b(?:within|in) (?:[\w' -]+?'s? )?reach\b/.test(trigger.slice(0, trigger.length - rest.length)) && new RegExp(String.raw`^attempts to move away from ${SELF}$`).test(part)) {
+            triggers.add("leave");
+            within ??= "reach";
+        }
         else if (new RegExp(String.raw`^leaves? a (?:square|space) within ${SELF}'s? reach$`).test(part)) {
             triggers.add("leave");
             within ??= "reach";

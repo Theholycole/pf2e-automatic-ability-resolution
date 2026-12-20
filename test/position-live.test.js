@@ -197,3 +197,33 @@ test("held, unknown: a suppressed duplicate taking the shown one's place is refu
     await live.playAbility(gnaw, plan, worm, [stable.t]);
     await assert.rejects(live.asGM(posted.find((m) => m.flags?.[ID]?.card), "apply", null, {}), /resolution core/);
 });
+
+// (Position family part 2) Solidify Mist: one creature in its cloud, Medium or smaller — a Large one refused. Rollout Trample: "Wheels Up", the GM
+// confirms on the printed words first.
+test("Solidify Mist refuses a Large creature; Rollout Trample asks the GM about Wheels Up", async () => {
+    const stalker = token("Stalker");
+    stalker.actor.items = [{ name: "Mist Cloud", system: { rules: [{ key: "Aura", radius: 15 }] } }];
+    tokens.set(stalker.uuid, stalker);
+    const mist = { type: "action", name: "Solidify Mist", uuid: null, actor: stalker.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, rules: [], description: { value: "<p>The mist stalker makes its mist cloud congeal, causing the aura to be difficult terrain until the start of the mist stalker's next turn. In addition, the mist stalker can make the mist even thicker around a single Medium or smaller creature within the cloud. The creature must succeed at a @Check[reflex|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized} until it Escapes or it is no longer in the mist cloud's emanation.</p>" } } };
+    const mistPlan = compileAbility(mist, { actor: stalker.actor, pack: "pfs-season-2-bestiary" });
+    assert.deepEqual(mistPlan.recipient, { count: 1, living: false, within: 15, maxSize: "medium" });
+    posted.length = 0;
+    await live.playAbility(mist, mistPlan, stalker, [token("Ogre", { size: "lg" })]);
+    assert.equal(posted.length, 0);
+    assert.match(warns.at(-1), /bigger than medium/);
+    const hoop = token("Hooplamander");
+    hoop.actor.items = [{ type: "melee", name: "Ridged Tail", system: { damageRolls: { a: { damage: "2d6+5", damageType: "bludgeoning" } } } }];
+    tokens.set(hoop.uuid, hoop);
+    const roll = { type: "action", name: "Rollout Trample", uuid: null, actor: hoop.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 3 }, traits: { value: [] }, rules: [], description: { value: "<p><strong>Requirements</strong> The hooplamander is Wheels Up</p>\n<hr />\n<p><strong>Effect</strong> As @UUID[Compendium.pf2e.bestiary-ability-glossary-srd.Item.UNah0bxXxkcZjxO3]{Trample} (Large or smaller, ridged tail, @Check[reflex|dc:22|basic]), except targets that critically fail their Reflex save are @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1}, and the hooplamander Unfurls at the end of its movement.</p>" } } };
+    const rollPlan = compileAbility(roll, { actor: hoop.actor, pack: "howl-of-the-wild-bestiary" });
+    assert.deepEqual([rollPlan.requires, rollPlan.confirmRequires, rollPlan.resolution.outcomes.criticalFailure.effects.map((e) => e.slug + e.value)], ["It is Wheels Up", true, ["stunned1"]]);
+    const small = token("Kobold", { size: "sm" });
+    tokens.set(small.uuid, small);
+    answer = false;
+    posted.length = 0;
+    await live.playAbility(roll, rollPlan, hoop, [small]);
+    assert.equal(posted.filter((m) => m.flags?.[ID]?.card).length, 0, "the GM said it isn't Wheels Up");
+    answer = true;
+    await live.playAbility(roll, rollPlan, hoop, [small]);
+    assert.equal(posted.filter((m) => m.flags?.[ID]?.card).length, 1);
+});

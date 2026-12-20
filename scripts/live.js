@@ -655,6 +655,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         }
         // (Recheck 37: a move through creatures up to a size — a known bigger one refused; its Strike against each first where it says so.)
         if (plan.targeting?.trample?.size) {
+            // (Position family part 2, Rollout Trample: a state it must be in, the GM confirms on the printed words.)
+            if (plan.confirmRequires && !(await confirmPrinted(item, sourceToken, plan))) return;
             const big = chosenTargets.filter((token) => !fitsSize(token.actor?.system?.traits?.size?.value, plan.targeting.trample.size));
             if (big.length) { ui.notifications?.warn?.(`${item.name}: only ${plan.targeting.trample.size} or smaller creatures — not ${big.map((token) => token.name).join(", ")}.`); return; }
         }
@@ -961,8 +963,9 @@ function holdBinding(target, hold, holderUuid = null) {
     const all = (actor?.itemTypes?.condition ?? []).filter((entry) => ["grabbed", "restrained"].includes(entry.slug) && entry.id);
     const granted = all.filter((entry) => effects.includes(entry.flags?.pf2e?.grantedBy?.id));
     // (Recheck 41: a hold of unknown source — the Grabbed shown now, not a suppressed duplicate that could take its place.)
-    const conditions = (granted.length ? granted : hold === "unknown" ? all.filter((entry) => entry.active !== false) : all).map((entry) => entry.id);
-    return { hold, conditions, all: all.map((entry) => entry.id), active: all.filter((entry) => entry.active !== false).map((entry) => entry.id), effects, holder: holderUuid };
+    const shown = all.filter((entry) => entry.active !== false);
+    const conditions = (granted.length ? granted : hold === "unknown" ? shown : all).map((entry) => entry.id);
+    return { hold, conditions, all: all.map((entry) => entry.id), active: shown.map((entry) => entry.id), effects, holder: holderUuid };
 }
 function heldStill(holder, target, binding) {
     const now = holdState(holder, target);
@@ -1206,6 +1209,8 @@ function recipientRefusal(plan, name, source, tokens) {
         const mode = actor?.modeOfBeing;
         const traits = actor?.system?.traits?.value ?? [];
         if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
+        // (Position family, Solidify Mist: "a single Medium or smaller creature" — a known bigger one refused.)
+        if (rule.maxSize && !fitsSize(actor.system?.traits?.size?.value, rule.maxSize)) return `${name}: ${token.name ?? to.name} is bigger than ${rule.maxSize}.`;
         if (!grid || (to.parent !== from.parent && to.parent?.id !== from.parent?.id) || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > rule.within) return `${name}: ${token.name ?? to.name} isn't ${what.replace(/^an? (living )?creature /, "")} of ${source?.name ?? "it"}, on its Level.`;
     }
     return null;

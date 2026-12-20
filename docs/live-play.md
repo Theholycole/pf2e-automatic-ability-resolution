@@ -3474,3 +3474,15 @@ A condition's `duration.saveEnds` (batch 311's monster reading, "It can attempt 
 
 - `api.live.postCard({ …, moveFrom })`: a token uuid the card's pushes and pulls are measured from (its centre, and a pull's `stopAt`), instead of the source's — Dispersing Bullet pushes away from the creature the Strike hit, Singularity Ammunition pulls toward it. Kept on the card's state as `moveFrom`. (One for the whole card: the core passes no per-row origin with a move.)
 - `Hooks.callAll("pf2e-automatic-ability-resolution.applied", { message, state, targets, changes })` once a card is applied, on the client that applied it (the active GM): `targets` is `[{ id, tokenUuid, actorUuid, name, degree }]`, `changes` the core's. For follow-ups the card doesn't play itself — the item module's space-picking card after Roc-Shaft Arrow's or Whip-Tongue Sling's failed save.
+
+## Position family, part 2
+
+- **Reaction saves on the triggering creature.** Snatch Up (leaving the swarm's space: 1d6 bludgeoning on a failure; the 5-foot throw is a note),
+  Cloying Pull (moving away inside its reach: on a failure the movement ends, a note to stop the token), Tangling Kelp (a melee attack on it with a
+  bludgeoning or slashing weapon: −10 feet to all Speeds until a manipulate action removes it). Kelp isn't offered for an unarmed or ranged attack or a
+  weapon known to deal neither type; for a weapon of unknown type the GM is asked first.
+- **Hundred Deadly Feet** (a creature it holds fails to Escape): 1d6 piercing whatever the save, and its venom's save.
+- **Solidify Mist**: one creature within its Mist Cloud aura's radius, Medium or smaller (a known bigger one is refused): Immobilized on a failure until
+  it Escapes or leaves the cloud (the GM removes it). The difficult terrain is a note.
+- **Rollout Trample**: its Trample with Stunned 1 on a critical failure; the GM confirms Wheels Up on the printed words before the card. Unfurl, a note.
+- **Drill Deeper** (straight after a hand drill hit): 1d8 piercing whatever the save; 1d6 bleed on a failure, 2d6 on a critical failure.

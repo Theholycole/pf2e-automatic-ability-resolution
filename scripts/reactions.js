@@ -682,7 +682,16 @@ async function defend(message, context, scene, combat, attacker) {
         // the reaction's result stops it.
         const trigger = plan.trigger;
         if (trigger?.reaction && trigger.event === "attacked" && (!trigger.melee || !ranged) && !(trigger.within && distance > trigger.within)) {
-            return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: "attacked it", free: !!trigger.free, note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
+            // (Position family, Tangling Kelp: "with a bludgeoning or slashing weapon" — not an unarmed attack; a weapon known to deal neither type
+            // doesn't set it off; one of unknown type, the GM confirms.)
+            let confirm = null;
+            if (trigger.weapon && unarmed) continue;
+            if (trigger.damageTypes?.length) {
+                const dealt = options.map((option) => /^item:damage:type:(\w+)$/.exec(option)?.[1]).filter(Boolean);
+                if (dealt.length && !dealt.some((type) => trigger.damageTypes.includes(type))) continue;
+                if (!dealt.length) confirm = `Is ${attacker.name}'s weapon a ${trigger.damageTypes.join(" or ")} one?`;
+            }
+            return offer({ ...(confirm ? { confirm } : {}), kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: "attacked it", free: !!trigger.free, note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
         }
         // Shrapnel Splash, Reactive Thrash: its card on Use.
         if (hitSetsOff(plan.trigger, { outcome: context.outcome, ranged, unarmed, distance })) {
