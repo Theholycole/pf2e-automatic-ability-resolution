@@ -1410,10 +1410,14 @@ async function onDamaged(actor, amount, { tempHit = false } = {}) {
             // (Recheck 98, Putrid Evanescence: "damaged by another creature" — the source of the roll matched to this damage, of any side; its own
             // damage, no offer; not known, the GM confirms another creature dealt it, nobody named.)
             const matched = off.plan.byCreature && aimed.sure ? tokenOf(aimed.source) : null;
-            const ownDamage = off.plan.byCreature && matched?.id === token.id;
+            // (Recheck 99: a matched source that isn't a creature — a hazard, a vehicle — doesn't set it off.)
+            const notCreature = (entry) => typeof entry?.actor?.isOfType === "function" && !entry.actor.isOfType("creature");
+            const ownDamage = off.plan.byCreature && (matched?.id === token.id || notCreature(matched));
             const foe = off.plan.byCreature ? matched : attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) ? attacker : null;
             const move = withdrawMove(off.plan);
-            if (!ownDamage) await offer({ kind: "move", item: off.item, monster: token, actor, target: foe, trigger: foe ? `damaged it (${amount})` : `It took ${amount} damage`, note: [off.plan.byCreature ? (foe ? null : "Only if another creature dealt the damage.") : off.plan.hostile ? `Only damage from a hostile source${off.plan.while ? `, while ${off.plan.while}` : ""}.` : `Only if the damage came from a${off.plan.melee ? " melee" : ""} Strike.`, move.note, ...(off.plan.byCreature ? off.plan.notes ?? [] : [])].filter(Boolean).join(" "), move: { label: move.label } });
+            // (Recheck 99: not known who dealt it — the GM's Yes before anything is spent.)
+            const askAnother = off.plan.byCreature && !foe ? { confirm: `Did another creature deal this ${amount} damage to ${token.name}?` } : {};
+            if (!ownDamage) await offer({ ...askAnother, kind: "move", item: off.item, monster: token, actor, target: foe, trigger: foe ? `damaged it (${amount})` : `It took ${amount} damage`, note: [off.plan.byCreature ? (foe ? null : "Only if another creature dealt the damage.") : off.plan.hostile ? `Only damage from a hostile source${off.plan.while ? `, while ${off.plan.while}` : ""}.` : `Only if the damage came from a${off.plan.melee ? " melee" : ""} Strike.`, move.note, ...(off.plan.byCreature ? off.plan.notes ?? [] : [])].filter(Boolean).join(" "), move: { label: move.label } });
         }
         // Liquefy, Chipping Scales (batch 71): its resistance against that damage, given back as Hit Points (the GM checks the type);
         // an enemy's damage only when it says so; while it has a use left.

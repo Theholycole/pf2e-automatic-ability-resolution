@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 const warned = [];
+const asked = [];
 const ID = "pf2e-automatic-ability-resolution";
 const posted = [];
 const users = [{ id: "gm", isGM: true }, { id: "player", isGM: false }];
@@ -29,7 +30,7 @@ ChatMessage.create=async data=>{const m={id:"m"+posted.length,...data,getFlag(id
 let ok,rolls=0
 globalThis.Roll=class {constructor(f){this.f=f} async evaluate(){rolls++;const m=/(\d+)d\d+(?:\s*\+\s*(\d+))?/.exec(this.f);return {total:this.f==="2"?2:m?Number(m[1])*3+Number(m[2]??0):3}}}
 globalThis.CONFIG={Dice:{rolls:[class DamageRoll{constructor(f){this.formula=f}async evaluate(){rolls++;return this}async toMessage(d,o){console.log('heal roll',this.formula,d,o)}}]}}
-globalThis.foundry={utils:{deepClone:structuredClone},applications:{api:{DialogV2:{confirm:async d=>{console.log(d.content);return ok}}}}}
+globalThis.foundry={utils:{deepClone:structuredClone},applications:{api:{DialogV2:{confirm:async d=>{asked.push(d.content);return ok}}}}}
 const scene={uuid:'Scene.test',grid:{size:100,distance:5}}
 function token(name,x){
  const hp={value:1,max:50};const effect=[]
@@ -102,7 +103,8 @@ async function run(t, mode, { per = null } = {}) {
    if(p.builtin==='save-reroll')await api.saveAnswers(save,{statistic:'reflex',outcome:'failure'},scene,combat,src)
    if(p.builtin==='crit-downgrade')await api.defend({},{outcome:'criticalSuccess',target:{token:src.uuid},type:'attack-roll',options:[]},scene,combat,ally)
    if(p.builtin==='withdraw'){
-    const from={fromFar:far,fromSelf:src}[mode]
+    const from={fromFar:far,fromSelf:src,fromHazard:far}[mode]
+    far.actor.isOfType=k=>mode==='fromHazard'?k==='hazard':k==='creature'
     game.messages.contents=from?[{id:'dmg'+(++runs),timestamp:Date.now(),speaker:{token:from.id},flags:{pf2e:{context:{type:'damage-roll',target:{token:src.uuid}}}},rolls:[{instances:[{type:'slashing',total:5}]}]}]:[]
     await api.onDamaged(src.actor,5)
    }
@@ -113,9 +115,12 @@ async function run(t, mode, { per = null } = {}) {
   const off=await trigger(1000); if(!off){out.none=true;return}
   out.text=clean(off)
   if(mode==='missing')removed=true
+  out.confirm=off.flags[ID].reaction.confirm??null
+  ok=mode==='unsureNo'?false:mode==='unsureClose'?null:true; asked.length=0
   if(mode==='character'){item.actor={uuid:'Actor.pc',type:'character',name:'PC'}}
   if(mode==='stale')freq.value=0
   await api.press(off).catch(e=>{out.error=e.message})
+  out.asked=asked.length; ok=true
   Object.assign(out,{status:off.flags[ID].reaction.status,count:freq.value,timer:flags.timedUse,marks:src.actor.itemTypes.effect.length,removed:!src.actor.items.has('cond'),rerolls:rerolled})
   if(!['base','gmVeto','gmVetoNoPre','cancelled','respend'].includes(mode))return
   if(mode==='cancelled'){
@@ -169,6 +174,13 @@ for (const t of fixtures) test(`${t.actor}'s ${t.name} (${t.frequency.per}): spe
   assert.match(far.text,/Far damaged it \(5\)/)
   assert.doesNotMatch(far.text,/Only if another creature/)
   assert.equal((await run(t,'fromSelf')).none,true)
+  // (Recheck 99) A hazard's matched damage: no offer. Not known: the GM's Yes spends once, No declines unspent, closing leaves it open unspent.
+  assert.equal((await run(t,'fromHazard')).none,true)
+  assert.match(base.confirm,/Did another creature deal this 5 damage to Guardian\?/)
+  assert.deepEqual([base.asked,base.status,base.count],[1,'used',0])
+  assert.equal(far.confirm,null)
+  const no=await run(t,'unsureNo'); assert.deepEqual([no.status,no.count,no.marks],['declined',1,0])
+  const close=await run(t,'unsureClose'); assert.deepEqual([close.status,close.count,close.marks],['open',1,0])
   assert.doesNotMatch(base.text,/Strike|beside another creature/)
   assert.match(base.text,new RegExp(`up to ${t.frequency.per==='PT1H'?30:100} feet to an unoccupied space it can see`))
   assert.match(base.text,/Invisible until the end of its next turn or until it uses a hostile action/)
