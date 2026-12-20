@@ -38,6 +38,8 @@ const CASTS = [
     new RegExp(String.raw`^This is\s+${LEAD}\u0001 spell\b`, "i"),
     new RegExp(String.raw`\bas\s+(?:the|an?)\s+(?:${ORDINAL}\s+)?\u0001 spell\b`, "i"),
     new RegExp(String.raw`\bas per\s+\u0001`, "i"),
+    // (Saves audit, Delegate: Foul Concoction's "The cloud functions as Stinking Cloud (DC 25) except …".)
+    new RegExp(String.raw`\bfunctions? as\s+${LEAD}\u0001`, "i"),
     // (2026-10-10, batch 23) "is subjected to a 5th-rank Phantasmal Killer spell", "is subjected to the effects of Divine Decree",
     // "takes the effects of the Charm spell", "suffers the result of a 4th-rank Charm spell", "affects all enemies it can see within
     // 60 feet with Calm", "affecting them with Wave of Despair (7th level, …)", "targeting the creature with Phantasmal Killer",
@@ -103,7 +105,9 @@ export function castSpell(item, actor = null) {
     const label = ONE_LINK.exec(sentence)?.[2] ?? null;
     // The sentence as words, the link a mark (its other inline parts as words).
     const marked = readableText(rolls(sentence).replace(SPELL_LINK, "\u0001"));
-    if (RULE_ON_CASTING.test(marked)) return null;
+    // (Saves audit, Delegate: an action's own frequency in front, Mask's Glare's "Once per day, Verthok can use her demon mask to cast 3rd-rank
+    // Fear" — a casting, not a rule on one.)
+    if (RULE_ON_CASTING.test(item.system?.actionType?.value === "action" ? marked.replace(/^Once per (?:day|hour|minute|round|turn|\d+ (?:hours|minutes|rounds)),\s*/i, "") : marked)) return null;
     const cast = CASTS.map((pattern) => pattern.exec(marked)).find(Boolean);
     if (!cast || CONDITIONAL.test(marked.slice(0, cast.index))) return null;
     // "can cast" is a casting only at will ("The vampire can cast Dominate at will"), not a permission ("can cast Dominate through
@@ -158,6 +162,7 @@ export function castSpell(item, actor = null) {
         attack,
         tradition,
         self,
-        notes
+        // (Mask's Glare: "with a DC of @Check[will|dc:29]" read as "a DC of DC 29 Will" — said once.)
+        notes: notes.map((note) => note.replace(/\bDC of DC (\d+)/g, "DC of $1"))
     };
 }

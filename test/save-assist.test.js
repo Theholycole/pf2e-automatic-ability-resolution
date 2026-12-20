@@ -99,3 +99,16 @@ test("strikeMatches keeps a Strike assist's mode: the ranged Jax, not the melee 
     assert.equal(strikeMatches({ strike: null, strikeRanged: false }, { name: "Shortbow", isRanged: true }), false);
     assert.equal(strikeMatches({ anyStrike: true }, { name: "Harrow Card", isRanged: true }), true);
 });
+
+// (Saves audit, "Delegate") A linked spell the ability casts: through PF2e's own spell, at its rank and DC.
+test("delegate: Mask's Glare casts 3rd-rank Fear at DC 29; Foul Concoction functions as Stinking Cloud at DC 25, its change a note", () => {
+    const glare = plan(587);
+    assert.deepEqual([glare.builtin, glare.spell.name, glare.rank, glare.dc], ["cast-spell", "Fear", 3, 29]);
+    const cloud = plan(495);
+    assert.deepEqual([cloud.builtin, cloud.spell.name, cloud.dc], ["cast-spell", "Stinking Cloud", 25]);
+    assert.ok(cloud.notes.some((note) => /immune to the putrid stench/.test(note)));
+});
+
+test("delegate left manual: a save that decides whether the spell happens (Quieting Rune), a 'When' rule (Ghaele's Gaze)", () => {
+    for (const id of [480, 108]) assert.notEqual(plan(id)?.builtin, "cast-spell", texts[id].name);
+});

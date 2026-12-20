@@ -207,6 +207,17 @@
    }
   ]
  },
+ "108": {
+  "name": "Ghaele's Gaze",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "divine",
+   "visual"
+  ],
+  "html": "<p>When a ghaele fixes their gaze upon a non-good creature, the creature is subjected to the effects of @UUID[Compendium.pf2e.spells-srd.Item.sX2o0HH4RjJDAZ8C]{Divine Decree} (@Check[will|dc:20|name:Divine Decree|traits:damaging-effect] save).</p>\n<p>If it survives, the creature is temporarily immune to for 1 minute.</p>",
+  "actor": "Ghaele Of Kharnas"
+ },
  "110": {
   "name": "Bloody Rebel",
   "type": "action",
@@ -529,6 +540,19 @@
   "html": "<p>The frost giant gatebreaker breathes on the blade of their battleaxe, coating it in a layer of magical ice. For 1 minute, the frost giant's battleaxe Strikes gain the cold trait, and creatures struck by the battleaxe are @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1}; at the end of each of their turns, the slowed creature can attempt a @Check[fortitude|dc:23] save to end the condition.</p>",
   "actor": "Graylok Gatebreaker"
  },
+ "480": {
+  "name": "Quieting Rune",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "arcane",
+   "concentrate",
+   "illusion",
+   "manipulate"
+  ],
+  "html": "<p>The silent devotee marks a creature within 60 feet they can see with a rune of magical silence. The creature must succeed at a @Check[will|dc:34] saving throw or be affected as if by a 7th-rank @UUID[Compendium.pf2e.spells-srd.Item.gIdDLrbswTV3OBJy]{Silence} spell. The rune lasts for 1 minute or until the devotee dies. A creature can be marked with only one Quieting Rune at a time. If the devotee uses this ability again, any previous Quieting Rune they've created ends.</p>",
+  "actor": "Silent Devotee"
+ },
  "487": {
   "name": "Remove Face",
   "type": "action",
@@ -542,6 +566,17 @@
   ],
   "html": "<p><strong>Requirements</strong> The noppera-bo trickster is Impersonating a creature with a face</p>\n<hr />\n<p><strong>Effect</strong> The noppera-bo trickster's facial features melt into nothingness, and they menace a creature within 30 feet. The creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} on a failed @Check[will|dc:17|options:inflicts:frightened] save (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure).</p>",
   "actor": "Noppera-bo Trickster"
+ },
+ "495": {
+  "name": "Foul Concoction",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "manipulate",
+   "poison"
+  ],
+  "html": "<p><strong>Frequency</strong> once per day</p>\n<hr />\n<p><strong>Effect</strong> Aliver quickly mixes alchemical catalysts and materials together, creating a burst of foul-smelling smoke that fills a @Template[emanation|distance:10]. The cloud functions as @UUID[Compendium.pf2e.spells-srd.Item.GKpEcy9WId6NJvtx]{Stinking Cloud} (@Check[fortitude|dc:25]) except that Aliver is immune to the putrid stench created by the concoction.</p>",
+  "actor": "Aliver \"Pillbug\" Podiker"
  },
  "513": {
   "name": "Flick Oil",
@@ -665,6 +700,16 @@
   ],
   "html": "<p><strong>Trigger</strong> Lord Pandelay is hit by a weapon Strike</p><hr /><p><strong>Effect</strong> The runes on Lord Pandelay's ebon regalia flash in an unpleasant shimmering blast of light, increasing Pandelay's AC against the strike by 2 to AC 26, potentially causing the strike to miss or not be a critical hit. Pandelay reflexively directs this light to focus on any adjacent creature; that creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} from the blast of color (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure). If there are no viable targets to direct this flash of light onto in an adjacent space (such as if Pandelay uses this reaction against a creature who uses a weapon with reach or a ranged weapon), then the nauseating glyphs affect Pandelay himself, and he must attempt the @Check[will|dc:21] save.</p>",
   "actor": "Lord Pandelay"
+ },
+ "587": {
+  "name": "Mask's Glare",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "manipulate"
+  ],
+  "html": "<p>Once per day, Verthok can use her demon mask to cast 3rd-rank @UUID[Compendium.pf2e.spells-srd.Item.4koZzrnMXhhosn0D]{Fear} with a DC of @Check[will|dc:29].</p>",
+  "actor": "Verthok the Reaper"
  },
  "s-shimmer": {
   "name": "Shimmer Step",
