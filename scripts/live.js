@@ -283,8 +283,10 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (Its notes once — the use path may have put them in already.)
     if (plan.showNotes && plan.notes?.length) warning = [warning, ...plan.notes.filter((note) => !String(warning ?? "").includes(note))].filter(Boolean).join(" ");
     const record = Number.isFinite(Number(item?.level)) ? itemRecord({ type: "consumable", ...item, level: Number(item.level) }) : await itemRecordOf(item?.uuid);
+    // (Recheck 17: the printed words kept off the card's flags too — they go to the GMs in their own whisper below.)
+    const { gmText, ...cardPlan } = plan;
     const state = createCard({
-        plan,
+        plan: cardPlan,
         ability: { name: item.name, uuid: item.uuid, ...(record ? { item: record } : {}) },
         source: { actorUuid: sourceActor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? sourceActor.name },
         targets: tokens.map((token) => targetEntry(token, check)),
@@ -313,8 +315,8 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     });
     if (secret && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, Boolean(state.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
     // (Recheck 16, save assist: the printed words, whole, to the GMs alone — beside the card, never on it.)
-    if (card?.id && plan.gmText) {
-        const words = String(plan.gmText).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+    if (card?.id && gmText) {
+        const words = String(gmText).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
         const gmIds = gms?.length ? gms : (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
         await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item?.name ?? plan.source?.name ?? "")}</strong>, as printed — for the GM:</p><p>${words}</p>`, speaker: { alias: "GM" }, whisper: gmIds })).catch(() => null);
     }

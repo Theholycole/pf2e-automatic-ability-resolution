@@ -44,7 +44,6 @@ export function saveAssist(item) {
     // (Recheck 16: a save rolled another way — a bonus only sometimes, whichever creature is better, automatic for some — the GM's.)
     if (/\b(?:bonus|penalty|whichever|automatically|otherwise)\b/i.test(about)) return null;
     if (/\b(?:Strikes?|hits?|flurry)\b|\b(?:Strides?|Steps?|Fly|Flies|Swims?|Burrows?|moved?|moves|pushed|pulled|Shoved?|Trample[ds]?|teleport(?:s|ed)?|knocked|Grab(?:bed)?|Restrained|swallowed|Engulf(?:ed)?|struck|damage|Immobilized|suffocat\w*|Speed|Escapes?|adjacent|wraps?|swap\w*|unwilling)\b|\bHit Points\b|\bHP\b|\btemporary\b/i.test(about)) return null;
-    const said = [asked, ...sentences.filter((sentence) => sentence !== asked).filter((sentence) => /\b(?:critical(?:ly)? (?:success|failure|succeeds?|fails?)|succe(?:ss|eds?|ssful)|fail(?:s|ed|ure)?|negates?|resists?|unaffected|Otherwise)\b/i.test(sentence))].slice(0, 4);
     // (Explicit degrees in one plain sentence, nothing else in its words that changes a creature: applied by the card.)
     const outcomes = Object.fromEntries(DEGREES.map((degree) => [degree, none()]));
     // (Its recharge — "can't Flick Oil for 1d4 rounds" — is the card's own, not another effect.)
