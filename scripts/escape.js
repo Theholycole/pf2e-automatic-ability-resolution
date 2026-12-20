@@ -28,5 +28,8 @@ async function endEscaped(message) {
     if (!ids.length) return;
     const names = escaped.map((id) => actor.items.get(id)?.name).filter(Boolean);
     await actor.deleteEmbeddedDocuments("Item", ids);
-    if (names.length) await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor, token: message.token ?? undefined }), content: `<p><strong>${escapeHTML(actor.name)}</strong> escapes: ${names.map(escapeHTML).join(", ")} ${names.length === 1 ? "ends" : "end"}.</p>` });
+    // (As private as the Escape roll was: a GM-only or blind roll's ending to the same people — Astra, 2026-12-20.)
+    const whisper = Array.isArray(message.whisper) ? message.whisper : [...(message.whisper ?? [])];
+    const audience = whisper.length ? { whisper, ...(message.blind ? { blind: true } : {}) } : {};
+    if (names.length) await ChatMessage.create({ ...audience, speaker: ChatMessage.getSpeaker({ actor, token: message.token ?? undefined }), content: `<p><strong>${escapeHTML(actor.name)}</strong> escapes: ${names.map(escapeHTML).join(", ")} ${names.length === 1 ? "ends" : "end"}.</p>` });
 }

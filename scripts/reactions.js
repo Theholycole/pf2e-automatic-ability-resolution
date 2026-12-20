@@ -34,7 +34,7 @@ import { zoneDamagePlan } from "../src/live/zones.js";
 import { endRecharge, noteToGM } from "./recharge.js";
 import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
-import { isActiveGM, postCard, postEffectCard, postSkillCard, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { isActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -162,7 +162,8 @@ async function onMove(token, movement) {
     const path = pathPositions([movement.origin, ...waypoints], { size: grid.size });
     const squares = path.length - 1;
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
-        if (!isFoe(monster, token)) continue;
+        // (Not across the scene's levels — Astra, 2026-12-20.)
+        if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         // Scurry, Flit Back (batch 98): a foe ending its move beside it, or coming beside it; Opportune Step's only if dazzled or blinded.
         const off = reactions.find(({ plan }) => plan.builtin === "withdraw" && plan.on === "approach" && (!plan.foe || plan.foe.some((slug) => token.actor?.hasCondition?.(slug))));
         if (off) {

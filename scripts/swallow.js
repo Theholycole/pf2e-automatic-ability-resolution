@@ -13,6 +13,10 @@
 
 import { cuttingDamage, damageRollFormula, ruptures, swallowedEffect } from "../src/live/swallow.js";
 import { isActiveGM } from "./live.js";
+import { serially } from "./serial.js";
+
+// (2026-12-20, Astra's review: a hidden creature's name stays with the GMs.)
+const gmIds = () => (game.users?.filter?.((user) => user.isGM) ?? [game.user]).map((user) => user.id);
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const CORE_ID = "pf2e-resolution-core";
@@ -90,11 +94,13 @@ async function turnDamage(combatant) {
         const DamageRoll = damageRollClass();
         const roll = await new DamageRoll(damageRollFormula(swallowed.damage)).evaluate();
         const name = token?.name ?? actor.name;
+        const hidden = Boolean(token?.hidden || holder?.hidden);
         await roll.toMessage({
+            ...(hidden ? { whisper: gmIds(), blind: true } : {}),
             speaker: ChatMessage.getSpeaker({ actor: monster, token: holder ?? undefined }),
             flavor: `<strong>${escapeHTML(swallowed.ability)}</strong>: ${escapeHTML(name)} is swallowed, at the end of its turn`,
             flags: { [MODULE_ID]: { [FLAG]: { kind: "damage", tokenUuid: token?.uuid ?? null, actorUuid: actor.uuid, name, status: "open" } } }
-        });
+        }, hidden ? { messageMode: "gm", rollMode: "gmroll" } : {});
     }
 }
 
@@ -114,8 +120,14 @@ function ruptureCheck(monster, params) {
 
 async function postRupture(monster, freed, amount) {
     const holder = monster.getActiveTokens(false, true)[0] ?? null;
-    const state = { kind: "rupture", by: holder?.name ?? monster.name, amount, rupture: freed[0].flag.rupture, creatures: freed.map((entry) => ({ tokenUuid: entry.token.uuid, actorUuid: entry.actor.uuid, effectId: entry.effect.id, name: entry.token.name, freed: false })) };
-    await ChatMessage.create({ content: ruptureHTML(state), speaker: ChatMessage.getSpeaker({ actor: monster, token: holder ?? undefined }), flags: { [MODULE_ID]: { [FLAG]: state } } });
+    // (Hidden creatures — or a hidden monster — on a card of their own, the GMs' alone; the visible ones on the card everyone sees.)
+    const secret = (entry) => Boolean(holder?.hidden || entry.token?.hidden);
+    for (const group of [freed.filter((entry) => !secret(entry)), freed.filter(secret)]) {
+        if (!group.length) continue;
+        const hidden = secret(group[0]);
+        const state = { kind: "rupture", by: holder?.name ?? monster.name, amount, rupture: group[0].flag.rupture, creatures: group.map((entry) => ({ tokenUuid: entry.token.uuid, actorUuid: entry.actor.uuid, effectId: entry.effect.id, name: entry.token.name, freed: false })) };
+        await ChatMessage.create({ content: ruptureHTML(state), speaker: ChatMessage.getSpeaker({ actor: monster, token: holder ?? undefined }), ...(hidden ? { whisper: gmIds(), blind: true } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } });
+    }
 }
 
 function ruptureHTML(state) {
@@ -166,12 +178,18 @@ async function press(button, task) {
     }
 }
 
-async function applyTurnDamage(message) {
+// (One at a time per card, its status taken before the damage: a second view's press applies nothing — Astra, 2026-12-20.)
+function applyTurnDamage(message) {
+    return serially(message, () => applyTurnDamageNow(message));
+}
+async function applyTurnDamageNow(message) {
     const state = message.flags[MODULE_ID][FLAG];
+    if (state.status === "applying") throw new Error("this damage was being applied and was interrupted. Check the creature's Hit Points; it won't apply again.");
     if (state.status !== "open") return;
     const token = state.tokenUuid ? await fromUuid(state.tokenUuid) : null;
     const actor = token?.actor ?? (await fromUuid(state.actorUuid));
     if (!actor) throw new Error(`${state.name} isn't there any more.`);
+    await message.update({ [`flags.${MODULE_ID}.${FLAG}.status`]: "applying" });
     await actor.applyDamage({ damage: message.rolls[0], token: token ?? undefined });
     await message.update({ [`flags.${MODULE_ID}.${FLAG}.status`]: "applied" });
 }

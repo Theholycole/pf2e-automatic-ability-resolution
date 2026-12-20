@@ -9,6 +9,7 @@
   "readme": "https://github.com/Theholycole/pf2e-automatic-ability-resolution#readme",
   "bugs": "https://github.com/Theholycole/pf2e-automatic-ability-resolution/issues",
   "license": "LICENSE",
+  "socket": true,
   "compatibility": {
     "minimum": "14",
     "verified": "14"

@@ -17,7 +17,7 @@
 import { distanceFeet, pathPositions } from "../../pf2e-resolution-core/src/model/grid.js";
 import { cardCheck, immunityKey } from "../src/live/card.js";
 import { AURA_CAUSES, activeAfterUse, auraConditionEffect, auraConditionStep, auraWhen, entered, isImmune } from "../src/live/auras.js";
-import { immunityFlags, isActiveGM, postCard, stateOf } from "./live.js";
+import { immunityFlags, isActiveGM, postCard, sameLevel, stateOf } from "./live.js";
 import { noticeImmunity, TEMPORARY } from "./immunity-notice.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -154,6 +154,7 @@ async function onMove(token, movement) {
         } else if (taking.has(token.id) && isFoe(source, token) && entered(path.map((at) => inside(box(source.token, grid.size), box(token, grid.size, at))))) {
             targets = [token];
         }
+        targets = targets.filter((other) => sameLevel(source.token, other));
         if (targets.length) await trigger(source, targets, "enter", combat);
     }
 }
@@ -167,7 +168,7 @@ async function onCombatStart(combat) {
     const taking = inEncounter(combat);
     for (const source of auraSources(scene, combat)) {
         if (!source.when.includes("enter") || !active(source, combat)) continue;
-        const targets = scene.tokens.filter((other) => taking.has(other.id) && isFoe(source, other) && distanceFeet(box(source.token, grid.size), box(other, grid.size), grid) <= source.radius);
+        const targets = scene.tokens.filter((other) => taking.has(other.id) && isFoe(source, other) && sameLevel(source.token, other) && distanceFeet(box(source.token, grid.size), box(other, grid.size), grid) <= source.radius);
         if (targets.length) await trigger(source, targets, "combat-start", combat);
     }
 }
@@ -184,7 +185,7 @@ async function onTurn(combatant, combat, when) {
     const position = when === "end-turn" && turn >= 0 ? { round: turn > combat.turn ? combat.round - 1 : combat.round, turn } : undefined;
     for (const source of auraSources(scene, combat)) {
         if (!source.when.includes(when) || !active(source, combat, position) || !isFoe(source, token)) continue;
-        if (distanceFeet(box(source.token, grid.size), box(token, grid.size), grid) <= source.radius) await trigger(source, [token], when, combat);
+        if (sameLevel(source.token, token) && distanceFeet(box(source.token, grid.size), box(token, grid.size), grid) <= source.radius) await trigger(source, [token], when, combat);
     }
 }
 
@@ -258,7 +259,7 @@ async function checkAuraConditions(scene) {
             if (!flag) continue;
             const source = flag.sourceToken ? fromUuidSync(flag.sourceToken) : null;
             const sourceGone = !source || source.parent?.id !== scene.id || source.hidden || !source.actor || source.actor.isDead;
-            const inside = !sourceGone && distanceFeet(box(source, grid.size), box(token, grid.size), grid) <= Number(flag.radius);
+            const inside = !sourceGone && sameLevel(source, token) && distanceFeet(box(source, grid.size), box(token, grid.size), grid) <= Number(flag.radius);
             const step = auraConditionStep({ inside, sourceGone, after: flag.after, lingering: flag.lingering });
             if (step === "end") await effect.delete();
             else if (step === "linger") {

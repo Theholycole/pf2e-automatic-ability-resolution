@@ -24,6 +24,7 @@ import { trapStrikes } from "./reactions.js";
 import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
+import { serially } from "./serial.js";
 import { box, gridOf } from "./auras.js";
 import { latestReflectable, reflectedState, remainingRange } from "../src/live/reflect.js";
 import { applySwallow } from "./swallow.js";
@@ -39,6 +40,43 @@ const FLAG = "card";
 
 export const isActiveGM = () => game.users.activeGM?.isSelf ?? game.user.isGM;
 export const stateOf = (message) => message?.getFlag?.(MODULE_ID, FLAG) ?? null;
+
+// (2026-12-20, Astra's ability gameplay review.) A GM's press on a card, done by the active GM, one at a time per card (scripts/serial.js):
+// another GM's client asks over the module's socket and waits for the answer. With no active GM, or on the active GM, here.
+const CHANNEL = `module.${MODULE_ID}`;
+const ANSWER_MS = 20000;
+const waiting = new Map();
+function asGM(message, action, targetId, data) {
+    const gm = game.users?.activeGM;
+    if (!gm || gm.isSelf || !game.socket) return serially(message, () => press(message, action, targetId, data));
+    const id = foundry.utils.randomID();
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            waiting.delete(id);
+            reject(new Error(`no answer from ${gm.name}; check the card before pressing again`));
+        }, ANSWER_MS);
+        waiting.set(id, (answer) => {
+            clearTimeout(timer);
+            waiting.delete(id);
+            if (answer.error) reject(new Error(answer.error));
+            else resolve(null);
+        });
+        game.socket.emit(CHANNEL, { type: "press", id, messageId: message.id, action, targetId, data });
+    });
+}
+function listenForPresses() {
+    game.socket?.on(CHANNEL, async (request, senderId) => {
+        if (request?.type === "answer") return request.to === game.user.id && waiting.get(request.id)?.(request);
+        if (request?.type !== "press" || game.users?.activeGM?.id !== game.user.id) return;
+        const sender = game.users.get(senderId ?? request.userId);
+        const message = game.messages.get(request.messageId);
+        let error = null;
+        if (!sender?.isGM) error = "only a GM can use this control";
+        else if (!message) error = "that card isn't there any more";
+        else await serially(message, () => press(message, request.action, request.targetId, request.data ?? {})).catch((caught) => (error = caught.message ?? String(caught)));
+        game.socket.emit(CHANNEL, { type: "answer", id: request.id, to: sender?.id ?? senderId, error });
+    });
+}
 const owns = (uuid) => {
     try {
         return !!fromUuidSync(uuid)?.testUserPermission?.(game.user, "OWNER");
@@ -57,6 +95,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     basics = basicActions;
     ready = loaded;
     injectStyles();
+    listenForPresses();
     // (2026-10-29) The physical items PF2e deletes (the last dose of a consumable), for a card posted after: its level for an incapacitation save.
     Hooks.on("deleteItem", (item) => remember(item));
     Hooks.on("createChatMessage", (message) => {
@@ -1031,11 +1070,16 @@ async function deathHealing(item, plan, actor, token, tokens) {
 
 // The creatures (on either side) within radius feet of the token's space, measured as auras are.
 // (Batch 229, foes: only the creatures of another disposition — "each foe within 5 feet".)
+// (2026-12-20, Astra's review: a creature on another of the scene's levels, at the same elevation, isn't beside it — Foundry 14's Levels.)
+export const sameLevel = (a, b) => {
+    const level = (token) => token?.level?.id ?? token?.level ?? token?._source?.level ?? null;
+    return !level(a) || !level(b) || level(a) === level(b);
+};
 export function tokensAround(token, radius, { foes = false } = {}) {
     const scene = token?.parent;
     const grid = scene ? gridOf(scene) : null;
     if (!grid || !radius) return [];
-    return scene.tokens.filter((other) => other.id !== token.id && other.actor?.isOfType?.("creature") && !other.hidden && !(other.actor.isDead ?? false) && (!foes || other.disposition !== token.disposition) && distanceFeet(box(token, grid.size), box(other, grid.size), grid) <= radius).map((other) => other.object ?? other);
+    return scene.tokens.filter((other) => other.id !== token.id && sameLevel(token, other) && other.actor?.isOfType?.("creature") && !other.hidden && !(other.actor.isDead ?? false) && (!foes || other.disposition !== token.disposition) && distanceFeet(box(token, grid.size), box(other, grid.size), grid) <= radius).map((other) => other.object ?? other);
 }
 
 // A Strike activity's results on the creature its Strike hit: the activity's save to roll, or its results by the Strike's own
@@ -1189,11 +1233,15 @@ async function recordResult(message) {
     const id = parseIdentifier(context?.identifier ?? message.rolls?.[0]?.options?.identifier);
     if (!id) return;
     const card = game.messages.get(id.cardId);
-    const state = stateOf(card);
-    if (!state || state.status !== "open" || !context?.outcome) return;
+    if (!card || !context?.outcome) return;
     const roll = message.rolls?.[0];
-    const next = recordRoll(state, id.targetId, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree: context.outcome });
-    if (next !== state) await card.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    // (One at a time with the card's other writes, read fresh: two saves rolled at once both stay — Astra's 2026-12-20 review.)
+    return serially(card, async () => {
+        const state = stateOf(card);
+        if (!state || state.status !== "open") return;
+        const next = recordRoll(state, id.targetId, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree: context.outcome });
+        if (next !== state) await card.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    });
 }
 
 // --- Buttons ------------------------------------------------------------------
@@ -1223,7 +1271,13 @@ function wireCard(message, html) {
             try {
                 // (The card's fields: a cast's rank and DC.)
                 const fields = Object.fromEntries([...(button.closest(".pf2e-aar-card")?.querySelectorAll("input[data-aar-field]") ?? [])].map((input) => [input.dataset.aarField, input.value]));
-                await press(message, button.dataset.aarAction, button.dataset.targetId, { ...button.dataset, ...fields });
+                const action = button.dataset.aarAction;
+                const result = action === "roll" ? await press(message, action, button.dataset.targetId, { ...button.dataset, ...fields }) : await asGM(message, action, button.dataset.targetId, { ...button.dataset, ...fields });
+                // (A roll that made no result — a closed dialog, a save that returned nothing: the button back, to roll again. Astra, 2026-12-20.)
+                if (action === "roll" && !result) {
+                    button.disabled = false;
+                    ui.notifications?.warn?.(`${state.ability.name}: no roll was made for ${target?.name ?? "that creature"}; roll again.`);
+                }
             } catch (error) {
                 ui.notifications.error(`${state.ability.name}: ${error.message}`);
                 console.error(`${MODULE_ID} |`, error);
@@ -1265,11 +1319,14 @@ async function press(message, action, targetId, data = {}) {
         }
         const kept = new Map(state.targets.map((target) => [target.tokenUuid ?? target.actorUuid, target]));
         const fresh = createCard({ plan: state.plan, ability: state.ability, source: state.source, targets: tokens.map((token) => targetEntry(token, state.check)) });
+        // (New rows get new ids, so a roll still on its way for the targets before lands nowhere — Astra, 2026-12-20.)
+        const generation = (Number(state.generation) || 0) + 1;
         const targets = fresh.targets.map((target) => {
             const before = kept.get(target.tokenUuid ?? target.actorUuid);
-            return before?.degree ? { ...target, total: before.total, natural: before.natural, degree: before.degree } : target;
+            const row = { ...target, id: `${target.id}g${generation}` };
+            return before?.degree ? { ...row, total: before.total, natural: before.natural, degree: before.degree } : row;
         });
-        const next = { ...state, targets };
+        const next = { ...state, generation, targets };
         return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     }
     if (action === "apply") return applyCard(message);
@@ -1333,7 +1390,19 @@ async function chooseMode(message, state, index) {
 
 const instanceFormula = (instance) => [...(instance.dice ?? []).map((term) => `${term.factor && term.factor !== 1 ? `${term.factor}*` : ""}${term.count}d${term.die}`), instance.constant ? String(instance.constant) : null].filter(Boolean).join(" + ") || "0";
 
+// (2026-12-20, Astra's review: a card applied but not recorded — its final write failed — is kept here, so pressing Apply again writes
+// the record and never applies it a second time.)
+const UNRECORDED = new Map();
 async function applyCard(message) {
+    const key = message.id ?? message;
+    if (stateOf(message)?.status === "applying") {
+        const pending = UNRECORDED.get(key);
+        if (!pending) throw new Error("this card was being applied and was interrupted. Check its targets by hand; it won't apply again.");
+        await message.update({ content: cardHTML(pending.next), [`flags.${MODULE_ID}.${FLAG}`]: pending.next });
+        UNRECORDED.delete(key);
+        Hooks.callAll(`${MODULE_ID}.applied`, pending.hook);
+        return null;
+    }
     const state = stateOf(message);
     if (!state || state.status !== "open") return null;
     if (state.kind !== "effect" && !allRolled(state)) throw new Error("Not every target has rolled yet.");
@@ -1361,6 +1430,8 @@ async function applyCard(message) {
         // (Batch 142: the GM's damage type on the card.)
         choose: (decision) => (decision?.id === "caster-choice:damage-type" ? state.damageType ?? undefined : undefined)
     };
+    // (Taken before anything is written: a second press, from another view or after an error, finds it taken and applies nothing.)
+    await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "applying" } });
     const resolved = await core.registry.resolve(state.plan, context, io);
     // (2026-10-27: a part immunity — the conditions its targets are already immune to left out, the rest as rolled.)
     const parts = partImmunities(state.plan, state.ability.name);
@@ -1392,14 +1463,29 @@ async function applyCard(message) {
         const { target: entry, actor } = await targetOf(state, target);
         noticeImmunity({ actor, target: entry?.name ?? null, blocked: slug, why: TEMPORARY, source: state.ability.name });
     }
+    // (2026-12-20, Astra's review: the card's lines and what follows from them — Fast Swallow, a Grab's Strike, other modules' hooks — come
+    // from the changes that were written: a creature that isn't there any more, or a write that failed, is said so and left out.)
+    const done = [];
+    const missingNamed = new Set();
     for (const change of result.changes) {
+        const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");
+        const { actor: present } = change.target === undefined ? { actor: true } : await targetOf(state, change.target);
+        if (!present) {
+            if (!missingNamed.has(change.target)) lines.push(`${name} isn't there any more: nothing was applied to it.`);
+            missingNamed.add(change.target);
+            continue;
+        }
         try {
             const extra = await applyChange(change, state);
             if (extra) lines.push(extra);
+            done.push(change);
+            // (No Hit Points lost to damage that was rolled — resisted, or a write another module refused: said, as the HP show it.)
+            if (change.op === "damage" && change.instances?.some((instance) => instance.amount > 0) && Number.isFinite(Number(present?.system?.attributes?.hp?.value)) && TAKEN.get(state)?.get(change.target) === 0) lines.push(`${name} lost no Hit Points.`);
         } catch (error) {
-            lines.push(`Couldn't apply ${change.op} to ${state.targets.find((target) => target.id === change.target)?.name ?? "a creature"}: ${error.message}`);
+            lines.push(`Couldn't apply ${change.op} to ${name}: ${error.message}`);
         }
     }
+    result.changes = done;
     lines.push(...(await grantImmunity(state)));
     lines.push(...(await grantPartImmunity(state, parts, result.changes, immune)));
     // Fast Swallow (batch 38): a creature it just Grabbed: its Swallow Whole's card, as its reaction.
@@ -1414,12 +1500,19 @@ async function applyCard(message) {
     }
     const names = { source: state.source.name, ...Object.fromEntries(state.targets.map((target) => [target.id, target.name])) };
     // What happened first, then the rolls and reminders.
-    const next = { ...stateOf(message), status: "applied", results: [...changeLines(result.changes, names), ...lines] };
+    const next = { ...state, status: "applied", results: [...changeLines(result.changes, names), ...lines] };
     if (!next.results.length) next.results = ["Nothing to apply."];
-    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     // (2026-10-25, for other modules' follow-ups — the item module's space-picking card after Roc-Shaft Arrow's failed save: each target's
     // token and degree, on the client that applied the card.)
-    Hooks.callAll(`${MODULE_ID}.applied`, { message, state: next, targets: next.targets.map((target) => ({ id: target.id, tokenUuid: target.tokenUuid ?? null, actorUuid: target.actorUuid, name: target.name, degree: target.degree ?? null })), changes: result.changes });
+    const hook = { message, state: next, targets: next.targets.map((target) => ({ id: target.id, tokenUuid: target.tokenUuid ?? null, actorUuid: target.actorUuid, name: target.name, degree: target.degree ?? null })), changes: result.changes };
+    let updated;
+    try {
+        updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+    } catch (error) {
+        UNRECORDED.set(key, { next, hook });
+        throw new Error(`applied, but the card couldn't be updated (${error.message}). Press Apply again to record it; nothing is applied twice.`);
+    }
+    Hooks.callAll(`${MODULE_ID}.applied`, hook);
     return updated;
 }
 
