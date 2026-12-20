@@ -1104,10 +1104,21 @@ async function onDown(actor) {
 // Damage on a monster's ally: Retributive Strike, against the creature whose turn it is when that's a foe.
 // The damage just applied, by type (batch 71): the latest damage roll's instances (within 15 seconds), [{ type, total }]; null when
 // there's no damage roll to go by.
-function lastDamageTypes() {
-    const message = game.messages.contents.slice(-10).reverse().find((entry) => entry.flags?.pf2e?.context?.type === "damage-roll" && Date.now() - (entry.timestamp ?? 0) < 15000);
-    const instances = message?.rolls?.[0]?.instances ?? [];
-    return instances.length ? instances.map((instance) => ({ type: instance.type, total: Number(instance.total) || 0 })) : null;
+// (Recheck 50: with a token, the latest roll aimed at it — one aimed at another creature is passed over, not read as this damage; a roll that
+// names no target isn't known to be this damage: null. Its source token, from the roll's speaker.)
+// (Recheck 50: several rolls at it lately — the one whose total is the damage it took; otherwise unknown, not the latest guessed.)
+function lastDamageTypes(token = null, taken = null) {
+    const recent = game.messages.contents.slice(-10).reverse().filter((entry) => entry.flags?.pf2e?.context?.type === "damage-roll" && Date.now() - (entry.timestamp ?? 0) < 15000);
+    const uuid = token?.document?.uuid ?? token?.uuid ?? null;
+    const total = (entry) => (entry.rolls?.[0]?.instances ?? []).reduce((sum, instance) => sum + (Number(instance.total) || 0), 0);
+    const aimed = uuid ? recent.filter((entry) => entry.flags.pf2e.context.target?.token === uuid) : [];
+    const message = uuid ? (aimed.length === 1 ? aimed[0] : aimed.find((entry) => Number.isFinite(taken) && total(entry) === taken) ?? null) : recent[0];
+    if (!message) return null;
+    const instances = message.rolls?.[0]?.instances ?? [];
+    if (!instances.length) return null;
+    const list = instances.map((instance) => ({ type: instance.type, total: Number(instance.total) || 0 }));
+    if (uuid) Object.defineProperty(list, "source", { value: message.speaker?.token ?? null, enumerable: false });
+    return list;
 }
 
 async function onDamaged(actor, amount) {
@@ -1119,20 +1130,28 @@ async function onDamaged(actor, amount) {
         // Its own reaction to damage on it (Solar Flare, Caustic Blood): the creature whose turn it is taken as the attacker.
         const mine = reactors(scene, combat).find((entry) => entry.token.id === token.id);
         // (Batch 132: not when the damage roll's types are known and none is one it names — Electric Reflexes on slashing damage.)
-        const rolledTypes = lastDamageTypes();
-        const typeFits = (wanted) => !wanted?.length || !rolledTypes || rolledTypes.some(({ type }) => wanted.includes(type) || (wanted.includes("physical") && ["bludgeoning", "piercing", "slashing"].includes(type)));
+        // (Recheck 50: the roll aimed at this creature, for an answer that sends the damage back — its source and its part of a type.)
+        const aimed = lastDamageTypes(token, amount);
+        const typeFits = (wanted) => !wanted?.length || !aimed || aimed.some(({ type }) => wanted.includes(type) || (wanted.includes("physical") && ["bludgeoning", "piercing", "slashing"].includes(type)));
         // (Batch 297: "takes 25 or more … damage" — that much at once; the amount kept, for a summon it heightens.)
         const own = mine?.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "damaged" && typeFits(plan.trigger.damageTypes) && !(Number(plan.trigger.min) > amount));
+        // (Recheck 50: who it answers — the source of the roll aimed at it, for one that sends the damage back; otherwise the creature whose turn it is.)
+        const answerer = own?.plan.fromTrigger && aimed?.source ? (scene.tokens.get?.(aimed.source) ?? [...scene.tokens].find((entry) => entry.id === aimed.source)) ?? attacker : attacker;
         if (own?.plan.builtin === "conjure") {
             await offer({ kind: "card", item: own.item, monster: token, actor, target: null, trigger: `It took ${amount} damage`, note: [damageNote(own.plan.trigger), ...(own.plan.notes ?? [])].filter(Boolean).join(" ") || null, context: { damage: amount } });
-        } else if (own && !(Number(own.plan.trigger.within) > 0 && !(attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) && feetBetween(token, attacker, gridOf(scene)) <= Number(own.plan.trigger.within)))) {
+        } else if (own && !(Number(own.plan.trigger.within) > 0 && !(answerer && answerer.id !== token.id && isFoe(token, answerer) && feetBetween(token, answerer, gridOf(scene)) <= Number(own.plan.trigger.within)))) {
             // (Trigger family: "a creature within 30 feet … deals damage to it", "from a creature it can sense within 10 feet" — the creature whose turn it
             // is, that near; otherwise nothing offered.)
             const foe = attacker && attacker.id !== token.id && attacker.parent?.id === scene.id && isFoe(token, attacker) ? attacker : null;
             // (Batch 132, Electric Reflexes: at a creature beside it — the attacker only when it's adjacent.)
             const beside = own.plan.targeting?.target === "an adjacent creature";
-            const near = foe && (!beside || feetBetween(token, foe, gridOf(scene)) <= 5) ? foe : null;
-            await offer({ kind: "card", item: own.item, monster: token, actor, target: near, trigger: foe ? `hurt it (${amount} damage, on ${foe.name}'s turn)` : `It took ${amount} damage`, note: [damageNote(own.plan.trigger), beside && !near ? "At a creature beside it: target it first." : null].filter(Boolean).join(" ") || null, free: !!own.plan.trigger.free, ...(own.plan.trigger.confirm ? { confirm: own.plan.trigger.confirm } : {}), ...(own.plan.fromTrigger ? { context: { damage: amount, rolled: rolledTypes ?? null }, triggerTarget: Boolean(near) } : {}) });
+            // (Recheck 50, Share Pain and Splatter: the one whose roll it was, where the roll aimed at it says; otherwise the creature whose turn it is,
+            // the GM confirming it dealt the damage.)
+            const echo = own.plan.fromTrigger;
+            const rolledBy = echo && aimed?.source ? (scene.tokens.get?.(aimed.source) ?? [...scene.tokens].find((entry) => entry.id === aimed.source)) ?? null : null;
+            const near = echo ? (rolledBy && isFoe(token, rolledBy) ? rolledBy : foe) : foe && (!beside || feetBetween(token, foe, gridOf(scene)) <= 5) ? foe : null;
+            const askWho = echo && near && !rolledBy ? `Did ${near.name} deal this damage to ${token.name}?` : null;
+            await offer({ kind: "card", item: own.item, monster: token, actor, target: near, trigger: foe ? `hurt it (${amount} damage, on ${foe.name}'s turn)` : `It took ${amount} damage`, note: [damageNote(own.plan.trigger), beside && !near ? "At a creature beside it: target it first." : null].filter(Boolean).join(" ") || null, free: !!own.plan.trigger.free, ...(own.plan.trigger.confirm || askWho ? { confirm: [askWho, own.plan.trigger.confirm].filter(Boolean).join(" ") } : {}), ...(echo ? { context: { damage: amount, rolled: aimed ? [...aimed] : null }, triggerTarget: Boolean(near) } : {}) });
         }
         // (Batch 143: its own champion reaction to a foe within 15 feet hurting it — Selfish Shield's resistance as HP back; Iron Command's choice
         // and Destructive Vengeance's damage both ways for the GM.)
@@ -1506,14 +1525,29 @@ async function useClaimed(message, state, actor, monster, slug) {
         let plan = item ? compile(item) : null;
         // (Recheck 49: still recharging as it's used — an offer left open from before — isn't spent.)
         if (plan?.trigger?.recharge && rechargeWarning(actor, item.name)) throw new Error(`${state.ability.name} is still recharging; the reaction isn't spent.`);
-        // (Trigger family, Share Pain and Splatter: as much as it took — half of it, or its part of one type — filled in now; none, nothing spent.)
+        // (Trigger family, Share Pain and Splatter: as much as it took — half of it, or its part of one type — filled in now.)
+        // (Recheck 50: its part of a type only from a roll aimed at it that's all that type (then what it took, weakness and resistance counted);
+        // otherwise the GM says how much; none — the save still made, for its rider (Share Pain's Sickened), with no damage.)
         if (plan?.fromTrigger && plan.resolution?.sharedDamage?.components?.length) {
             const took = Number(state.context?.damage) || 0;
             const rolled = state.context?.rolled;
-            const part = plan.fromTrigger.of && rolled?.length ? Math.min(took, rolled.filter((entry) => entry.type === plan.fromTrigger.of).reduce((sum, entry) => sum + (Number(entry.total) || 0), 0)) : took;
+            let part = took;
+            if (plan.fromTrigger.of && !(rolled?.length && rolled.every((entry) => entry.type === plan.fromTrigger.of))) {
+                const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+                const guess = rolled?.length ? Math.min(took, rolled.filter((entry) => entry.type === plan.fromTrigger.of).reduce((sum, entry) => sum + (Number(entry.total) || 0), 0)) : took;
+                const said = DialogV2?.prompt ? await DialogV2.prompt({ window: { title: state.ability.name }, content: `<p>How much ${plan.fromTrigger.of} damage did ${state.monster.name} take from it (after resistance and weakness)?</p><input type="number" name="amount" min="0" value="${guess}">`, ok: { label: "Use it", callback: (event, button) => Number(button.form.elements.amount.value) }, rejectClose: false }).catch(() => null) : null;
+                if (!Number.isFinite(said) || said < 0) throw new Error(`${state.ability.name}: how much ${plan.fromTrigger.of} damage it took wasn't given; the reaction isn't spent.`);
+                part = said;
+            }
             const amount = Math.floor(part * (Number(plan.fromTrigger.fraction) || 1));
-            if (!(amount > 0)) throw new Error(`${state.ability.name}: none of that damage to send back; the reaction isn't spent.`);
-            plan = { ...plan, resolution: { ...plan.resolution, sharedDamage: { ...plan.resolution.sharedDamage, components: [{ ...plan.resolution.sharedDamage.components[0], formula: `${amount}[${plan.fromTrigger.type}${plan.fromTrigger.nonlethal ? ",nonlethal" : ""}]` }] } } };
+            const options = plan.fromTrigger.nonlethal ? { damageOptions: [...new Set([...(plan.damageOptions ?? []), "nonlethal", "item:trait:nonlethal", "damage:trait:nonlethal"])] } : {};
+            if (amount > 0) plan = { ...plan, ...options, resolution: { ...plan.resolution, sharedDamage: { ...plan.resolution.sharedDamage, components: [{ ...plan.resolution.sharedDamage.components[0], formula: `${amount}[${plan.fromTrigger.type}]` }] } } };
+            else if (!Object.values(plan.resolution.outcomes).some((row) => row?.effects?.length)) throw new Error(`${state.ability.name}: none of that damage to send back; the reaction isn't spent.`);
+            else {
+                const none = { mode: "none", multiplier: 0, sourceComponentIds: [] };
+                const outcomes = Object.fromEntries(Object.entries(plan.resolution.outcomes).map(([degree, row]) => [degree, { ...row, damage: { ...none } }]));
+                plan = { ...plan, notes: [...(plan.notes ?? []), "No damage to send back; the save is for its other result."], resolution: { ...plan.resolution, sharedDamage: null, outcomes } };
+            }
         }
         if (!plan?.resolution) throw new Error("Its results aren't readable any more.");
         // (Recheck 9, Bolster the Wounded: its healing of itself — still hurt as it's used, the roll posted (and, capped, written) before it counts.)
