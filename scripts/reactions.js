@@ -693,7 +693,12 @@ async function defend(message, context, scene, combat, attacker) {
     if (!attackOptions.includes("item:category:unarmed") && !attackOptions.includes("item:trait:unarmed") && context.type !== "spell-attack-roll" && !attackOptions.includes("item:type:spell")) {
         for (const guard of reactors(scene, combat)) {
             // (Recheck 53: an ally of the target by its disposition — not merely not a foe; a secret or hidden target isn't one.)
-            const allied = guard.token.disposition === targetToken.disposition && targetToken.disposition !== (globalThis.CONST?.TOKEN_DISPOSITIONS?.SECRET ?? -2) && !targetToken.hidden;
+            // (Recheck 54: PF2e's alliance first — an actor with no alliance (neutral) is never an ally; without it, a matching friendly or hostile
+            // disposition; whether the target is seen is no part of it.)
+            const guardActor = guard.actor, targetActor = targetToken.actor;
+            const allied = typeof guardActor?.isAllyOf === "function" && targetActor && "alliance" in targetActor
+                ? targetActor.alliance != null && guardActor.isAllyOf(targetActor)
+                : guard.token.disposition === targetToken.disposition && ![0, globalThis.CONST?.TOKEN_DISPOSITIONS?.SECRET ?? -2].includes(targetToken.disposition);
             if (guard.token.id === targetToken.id || !isFoe(guard.token, attacker) || !allied) continue;
             const entry = guard.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "attacked" && plan.trigger.allies && !(plan.trigger.within && feetBetween(guard.token, attacker, gridOf(scene)) > plan.trigger.within));
             if (entry) await offer({ kind: "card", item: entry.item, monster: guard.token, actor: guard.actor, target: attacker, trigger: `attacked ${targetToken.name}`, ...(entry.plan.trigger.confirm ? { confirm: entry.plan.trigger.confirm } : {}), ...(entry.plan.trigger.release ? { release: true } : {}), note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
@@ -726,8 +731,7 @@ async function defend(message, context, scene, combat, attacker) {
                 if (!dealt.length) confirm = `Is ${attacker.name}'s weapon a ${trigger.damageTypes.join(" or ")} one?`;
             }
             if (trigger.confirm) confirm = [confirm, trigger.confirm].filter(Boolean).join(" ");
-            if (trigger.release) { await offer({ ...(confirm ? { confirm } : {}), release: true, kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: "attacked it", free: !!trigger.free, note: "It comes before the attack roll: if its result stops the attack, set the roll aside." }); return; }
-            return offer({ ...(confirm ? { confirm } : {}), kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: "attacked it", free: !!trigger.free, note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
+            return offer({ ...(confirm ? { confirm } : {}), ...(trigger.release ? { release: true } : {}), kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: "attacked it", free: !!trigger.free, note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
         }
         // Shrapnel Splash, Reactive Thrash: its card on Use.
         if (hitSetsOff(plan.trigger, { outcome: context.outcome, ranged, unarmed, distance })) {
@@ -1139,7 +1143,9 @@ function lastDamageTypes(token = null, taken = null) {
     const list = pick ? listOf(pick) : null;
     const candidates = [...new Set((pick ? [pick] : exact.length ? exact : aimed).map((entry) => entry.speaker?.token).filter(Boolean))];
     // (Recheck 53: each candidate's damage types, for a reaction that needs one once the GM picks the roller.)
-    const typesBy = Object.fromEntries((exact.length ? exact : aimed).filter((entry) => entry.speaker?.token).map((entry) => [entry.speaker.token, (listOf(entry) ?? []).map(({ type }) => type)]));
+    // (Recheck 54: every candidate roll of that roller, not one of them.)
+    const typesBy = {};
+    for (const entry of (exact.length ? exact : aimed).filter((entry) => entry.speaker?.token)) (typesBy[entry.speaker.token] ??= []).push((listOf(entry) ?? []).map(({ type }) => type));
     return { list, sure: sure && !!list, source: pick?.speaker?.token ?? null, candidates, typesBy };
 }
 
@@ -1155,7 +1161,10 @@ async function onDamaged(actor, amount, { tempHit = false } = {}) {
         const bleedRoll = game.messages.contents.slice(-10).reverse().find((entry) => Date.now() - (entry.timestamp ?? 0) < 15000 && (entry.speaker?.token === token.id || (!entry.speaker?.token && entry.speaker?.actor === actor.id)) && (entry.rolls?.[0]?.instances ?? []).some((instance) => instance.persistent && instance.type === "bleed"));
         const bleedTotal = (bleedRoll?.rolls?.[0]?.instances ?? []).filter((instance) => instance.persistent && instance.type === "bleed").reduce((sum, instance) => sum + (Number(instance.total) || 0), 0);
         const bled = !!bleedRoll;
-        const bleedAsk = bled && bleedTotal !== amount ? `Was this ${amount} damage ${token.name}'s persistent bleed (its bleed roll was ${bleedTotal})?` : null;
+        // (Recheck 54: another damage roll aimed at it in that time makes it unsure even at an equal total.)
+        const uuidHere = token.document?.uuid ?? token.uuid;
+        const otherHit = bled && game.messages.contents.slice(-10).some((entry) => entry !== bleedRoll && Date.now() - (entry.timestamp ?? 0) < 15000 && entry.flags?.pf2e?.context?.type === "damage-roll" && entry.flags.pf2e.context.target?.token === uuidHere);
+        const bleedAsk = bled && (bleedTotal !== amount || otherHit) ? `Was this ${amount} damage ${token.name}'s persistent bleed (its bleed roll was ${bleedTotal})?` : null;
         if (bled) for (const near of reactors(scene, combat)) {
             if (near.token.id === token.id || !isFoe(near.token, token)) continue;
             const accuse = near.reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.skill && plan.triggers?.includes("bleeding") && feetBetween(near.token, token, gridOf(scene)) <= (Number(plan.within) || 30));
@@ -1447,7 +1456,14 @@ async function useNow(message, action, slug, targetUuids = null, fromUser = null
         // (Recheck 53: the picked roll must be damage of a type the reaction needs, where it names some.)
         const wanted = (await fromUuid(state.ability.uuid).then((item) => (item ? compile(item) : null)).catch(() => null))?.trigger?.damageTypes ?? [];
         const physical = ["bludgeoning", "piercing", "slashing"];
-        if (wanted.length && chosen.types?.length && !chosen.types.some((type) => wanted.includes(type) || (wanted.includes("physical") && physical.includes(type)))) return settle(message, state, "declined", `${chosen.name}'s roll wasn't ${wanted.join(" or ")} damage; nothing is spent.`);
+        // (Recheck 54: each of that roller's rolls — none of the type, declined; all of it, on; some, the GM says which it was.)
+        const fits = (types) => types.some((type) => wanted.includes(type) || (wanted.includes("physical") && physical.includes(type)));
+        const rolls = (chosen.types ?? []).filter((types) => types.length);
+        if (wanted.length && rolls.length && !rolls.some(fits)) return settle(message, state, "declined", `${chosen.name}'s roll wasn't ${wanted.join(" or ")} damage; nothing is spent.`);
+        if (wanted.length && rolls.length && !rolls.every(fits)) {
+            const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: state.ability.name }, content: `<p>Was the damage ${escape(chosen.name)} dealt ${escape(wanted.join(" or "))} damage?</p>`, rejectClose: false }).catch(() => false) : false;
+            if (!yes) return settle(message, state, "declined", `Not ${wanted.join(" or ")} damage (or it couldn't be asked); nothing is spent.`);
+        }
         state.target = { tokenUuid: chosen.tokenUuid, name: chosen.name };
         state.triggerTarget = true;
         delete state.chooseFrom;
