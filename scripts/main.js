@@ -73,6 +73,9 @@ Hooks.once("pf2eResolutionCoreReady", (core) => {
             return item?.actor?.type === "character" && ["action", "feat"].includes(item.type) && item.system?.actionType?.value === "action"
                 && !(item.system?.traits?.value ?? []).includes("impulse") && /@Check\[|check against/i.test(item.system?.description?.value ?? "");
         },
+        // (Core review 12-20, spec 8: the creature's numbers the text names are part of the core's cache key, so an aspect's new DC
+        // isn't answered from a plan compiled with the old one.)
+        cacheKey: (item) => withActorNumbers(item)?.system?.description?.value ?? "",
         // Waits for the basic actions, which the riders (Grab, Knockdown, Push) are built on.
         compile: async (item) => {
             await loaded;
