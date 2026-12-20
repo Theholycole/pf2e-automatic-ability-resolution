@@ -268,6 +268,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (2026-10-20: a temporary immunity — trigger.immunity —: the creatures already immune left out, and the card says so; none left, a
     // note for the GM. Zones, auras and other modules' cards alike.)
     const immunity = plan?.trigger?.immunity;
+    // (Recheck 113: one key everywhere — card.js immunityKey: the immunity's slug, the ability's, or its name's.)
     const key = immunity ? immunityKey(plan, item?.name) : null;
     const immune = key ? tokens.filter((token) => token?.actor && isImmune(immunityFlags(token.actor), { slug: key, source: immunity.against === "all" ? null : sourceActor.uuid })) : [];
     if (immune.length) {
@@ -2537,7 +2538,9 @@ async function untrainedLore(actor, state, identifier, item, dc, secret) {
 // A roll tagged with a card's identifier: its result, onto the card (active GM only).
 export async function recordResult(message) {
     const context = message.flags?.pf2e?.context;
-    const id = parseIdentifier(context?.identifier ?? message.rolls?.[0]?.options?.identifier);
+    // (Recheck 113: the identifier read once — the context's, or the roll's own — and that one value kept and compared.)
+    const identifier = context?.identifier ?? message.rolls?.[0]?.options?.identifier ?? null;
+    const id = parseIdentifier(identifier);
     if (!id) return;
     const card = game.messages.get(id.cardId);
     if (!card || !context?.outcome) return;
@@ -2553,7 +2556,7 @@ export async function recordResult(message) {
         // current creatures); any other roll for it, a row gone since included, is a second check, told to the GM.)
         if (state.check?.once) {
             const shared = state.onceRoll;
-            const ours = shared && shared.identifier === (context?.identifier ?? null);
+            const ours = shared && shared.identifier != null && shared.identifier === identifier;
             const fresh = !shared && row;
             if (!(fresh || (ours && context.isReroll))) {
                 const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
@@ -2562,7 +2565,7 @@ export async function recordResult(message) {
             }
             const next = recordRoll(state, row?.id ?? state.targets.find((target) => target.degree)?.id, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree: context.outcome });
             if (next === state) return;
-            next.onceRoll = { ...next.onceRoll, identifier: shared?.identifier ?? context.identifier };
+            next.onceRoll = { ...next.onceRoll, identifier: shared?.identifier ?? identifier };
             // (A reroll recomputes every current row from its own DC, the row it was pressed on included.)
             if (shared) next.targets = next.targets.map((target) => (Number.isFinite(target.dc) && Number.isFinite(next.onceRoll.total) ? { ...target, total: next.onceRoll.total, natural: next.onceRoll.natural, degree: degreeFrom(next.onceRoll.total, next.onceRoll.natural, target.dc) } : target));
             await card.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
@@ -2694,7 +2697,7 @@ async function press(message, action, targetId, data = {}) {
         if (state.plan?.immuneSense) tokens = tokens.filter((token) => !sensesOf(token?.actor).includes(state.plan.immuneSense));
         // (Recheck 112: a creature already immune stays off on a retarget too — the GM told.)
         const immunity = state.plan?.trigger?.immunity;
-        const immunityKeyNow = immunity && !immunity.afterHeal ? immunity.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name) : null;
+        const immunityKeyNow = immunity && !immunity.afterHeal ? immunityKey(state.plan, state.ability.name) : null;
         if (immunityKeyNow) {
             const immuneNow = tokens.filter((token) => token?.actor && isImmune(immunityFlags(token.actor), { slug: immunityKeyNow, source: immunity.against === "all" ? null : state.source.actorUuid }));
             for (const token of immuneNow) noticeImmunity({ actor: token.actor, token, blocked: state.ability.name, why: TEMPORARY });
@@ -2719,9 +2722,10 @@ async function press(message, action, targetId, data = {}) {
         const targets = fresh.targets.map((target) => {
             const before = kept.get(target.tokenUuid ?? target.actorUuid);
             const row = { ...target, id: `${target.id}g${generation}` };
-            if (before?.degree) return { ...row, total: before.total, natural: before.natural, degree: before.degree };
-            // (Recheck 112: one check for them all, already rolled — a creature added is compared with that same roll, never rolled again.)
+            // (Recheck 112: one check for them all, already rolled — every row, kept or added, compared with that same roll at its DC now.
+            // Recheck 113: otherwise a row's result kept only for the same creature at the same DC; a new creature on the token rolls anew.)
             if (state.onceRoll && Number.isFinite(row.dc)) return { ...row, total: state.onceRoll.total, natural: state.onceRoll.natural, degree: degreeFrom(state.onceRoll.total, state.onceRoll.natural, row.dc), shared: state.onceRoll.from };
+            if (before?.degree && before.actorUuid === row.actorUuid && (before.dc ?? null) === (row.dc ?? null)) return { ...row, total: before.total, natural: before.natural, degree: before.degree };
             return row;
         });
         const next = { ...state, generation, targets };
@@ -2898,10 +2902,11 @@ async function applyCardNow(message) {
         }
     }
     // (Recheck 82: every locked row still its creature before the card is claimed — otherwise refused, the card left open to apply once it is.)
-    if (state.plan?.lockTargets) {
-        for (const target of state.targets) {
+    // (Recheck 113: every rolled row too, on any card — a token given another creature since its roll needs that creature's own roll first.)
+    {
+        for (const target of state.targets.filter((entry) => state.plan?.lockTargets || entry.degree)) {
             const token = target.tokenUuid ? await Promise.resolve(fromUuid(target.tokenUuid)).catch(() => null) : null;
-            if (token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) throw new Error(`${target.name}'s token is now another creature; nothing was applied.`);
+            if (token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) throw new Error(`${target.name}'s token is now another creature${state.plan?.lockTargets ? "" : ` — ${ownArea(state.plan) ? "Refresh area" : "Use my targets"} to roll for it`}; nothing was applied.`);
         }
     }
     const core = game.modules.get(CORE_ID)?.api;
@@ -2956,7 +2961,7 @@ async function applyCardNow(message) {
     const { kept: keptParts, dropped } = dropImmuneParts(resolved.changes, immune);
     // (Recheck 112: a card older than an immunity — the creature made immune since it was posted or retargeted — gets nothing from it.)
     const whole = state.plan?.trigger?.immunity;
-    const wholeKey = whole && !whole.afterHeal ? whole.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name) : null;
+    const wholeKey = whole && !whole.afterHeal ? immunityKey(state.plan, state.ability.name) : null;
     const immuneRows = new Set();
     for (const target of wholeKey ? state.targets : []) {
         const { actor } = await targetOf(state, target.id).catch(() => ({}));
@@ -3068,7 +3073,8 @@ async function applyCardNow(message) {
                 swappedTargets.add(change.target);
                 if (!missingNamed.has(change.target)) lines.push(`${name}'s token is now another creature: its ${change.op}${change.slug ? ` (${change.slug})` : ""} and anything after it weren't applied${done.some((written) => written.target === change.target) ? " (what came before was)" : ""}.`);
                 missingNamed.add(change.target);
-            } else lines.push(`Couldn't apply ${change.op} to ${name}: ${error.message}`);
+            } else if (error?.blocked) lines.push(error.message);
+            else lines.push(`Couldn't apply ${change.op} to ${name}: ${error.message}`);
         }
     }
     result.changes = done;
@@ -3198,7 +3204,7 @@ async function healRefused(state, id) {
         if (!from || !token || !adjacentTo(from, token)) return `${target?.name ?? "A target"} isn't adjacent to ${state.source.name} any more: not healed.`;
     }
     const immunity = state.plan.trigger?.immunity;
-    const key = immunity ? immunity.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name) : null;
+    const key = immunity ? immunityKey(state.plan, state.ability.name) : null;
     if (key && actor && isImmune(immunityFlags(actor), { slug: key, source: immunity.against === "all" ? null : state.source.actorUuid })) return `${target.name} is already immune to ${state.ability.name}: not healed.`;
     return null;
 }
@@ -3206,7 +3212,7 @@ async function healRefused(state, id) {
 async function grantImmunity(state, applied = null) {
     const immunity = state.plan?.trigger?.immunity;
     // (2026-10-20: its own key first — an item's grades share one — trigger.immunity.slug.)
-    const slug = immunity?.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name);
+    const slug = immunityKey(state.plan, state.ability.name);
     if (!immunity?.duration || !slug) return [];
     const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
     const lines = [];
@@ -3240,7 +3246,8 @@ async function targetOf(state, id) {
     const token = target.tokenUuid ? await fromUuid(target.tokenUuid) : null;
     // (Recheck 81/82: a locked card's creature is the one it was posted for — its token now someone else's actor is no target (said so as it's
     // applied, the others still written).)
-    if (state.plan?.lockTargets && token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) return { target, token, actor: null, swapped: true };
+    // (Recheck 113: and a rolled row on any card — its result is that creature's, never the next one's on the token.)
+    if ((state.plan?.lockTargets || target.degree) && token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) return { target, token, actor: null, swapped: true };
     return { target, token, actor: token?.actor ?? (await fromUuid(target.actorUuid)) };
 }
 
@@ -3433,6 +3440,9 @@ export async function applyChange(change, state) {
             const kept = found.filter((condition) => left.has(condition.id));
             const words = (condition) => (condition.slug === "persistent-damage" ? `taking persistent ${condition.system?.persistent?.damageType ?? ""} damage`.replace(/ {2,}/g, " ") : condition.slug);
             const said = [gone.length ? `${target.name} is no longer ${[...new Set(gone.map(words))].join(" or ")}` : null, kept.length ? `${target.name} is still ${[...new Set(kept.map(words))].join(" or ")} — its removal was blocked` : null].filter(Boolean);
+            // (Recheck 113: nothing ended — not counted as done, so the applied hook doesn't report it; some ended — the change says which.)
+            if (kept.length && !gone.length) throw Object.assign(new Error(said.join("; ")), { blocked: true });
+            if (kept.length) change.ended = { removed: gone.map((condition) => condition.id), blocked: kept.map((condition) => condition.id) };
             return said.length ? said.join("; ") : null;
         }
         // Healing on the creature (batch 31: Drink Blood's "regains 10 Hit Points, gaining any excess as temporary Hit Points").

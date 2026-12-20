@@ -120,6 +120,6 @@ test("Grasping Bites: the creatures in its space, refreshed from it; Snuff: its 
 });
 
 test("a removal the server blocked is said as blocked, not as gone", async () => {
-    const line = await live.applyChange({ op: "end", target: "t", what: { conditions: ["persistent-damage-fire"] } }, { source: { name: "Venexus" }, targets: [{ id: "t", actorUuid: stuck.actor.uuid, name: "Stuck" }] });
-    assert.equal(line, "Stuck is still taking persistent fire damage — its removal was blocked");
+    // (Recheck 113: thrown as blocked — Apply says it and leaves it out of what was done.)
+    await assert.rejects(live.applyChange({ op: "end", target: "t", what: { conditions: ["persistent-damage-fire"] } }, { source: { name: "Venexus" }, targets: [{ id: "t", actorUuid: stuck.actor.uuid, name: "Stuck" }] }), { blocked: true, message: "Stuck is still taking persistent fire damage — its removal was blocked" });
 });
