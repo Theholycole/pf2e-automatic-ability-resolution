@@ -1347,11 +1347,13 @@ const flagOf = (item) => item?.flags?.[MODULE_ID]?.armedToggle ?? null;
 const markerQueues = new Map();
 function withMarker(item, work) {
     const key = item?.uuid ?? item;
-    // (A write Foundry never settles holds the line at most 10 seconds.)
+    // (Recheck 107: an earlier write Foundry hasn't settled in 10 seconds — this one isn't made (false: failed), never raced past it; the line
+    // stays behind the unsettled one.)
     const before = markerQueues.get(key) ?? Promise.resolve();
-    const waited = Promise.race([before, new Promise((resolve) => { const timer = setTimeout(resolve, 10000); timer?.unref?.(); })]);
-    const run = waited.then(work, work);
-    const tail = run.catch(() => null);
+    const TIMED_OUT = Symbol("timed out");
+    const waited = Promise.race([before.then(() => null, () => null), new Promise((resolve) => { const timer = setTimeout(() => resolve(TIMED_OUT), 10000); timer?.unref?.(); })]);
+    const run = waited.then((result) => (result === TIMED_OUT ? false : work()));
+    const tail = Promise.all([before.catch(() => null), run.catch(() => null)]).then(() => null);
     markerQueues.set(key, tail);
     tail.then(() => { if (markerQueues.get(key) === tail) markerQueues.delete(key); });
     return run;
@@ -1361,9 +1363,6 @@ async function setFlagRead(item, value, id = undefined) {
         if (!value && id !== undefined && (flagOf(item)?.id ?? null) !== id) return true;
         if (!value && !flagOf(item)) return true;
         await Promise.resolve(value ? item.setFlag?.(MODULE_ID, "armedToggle", value) : item.unsetFlag?.(MODULE_ID, "armedToggle")).catch(() => null);
-        // (A clear that outlived the line's 10 seconds and took a newer marker with it: that use's marker written again.)
-        const live = !value && !flagOf(item) ? [...armedToggles.values()].find((record) => record.item === item && record.flagId && record.flagId !== id) : null;
-        if (live) await Promise.resolve(item.setFlag?.(MODULE_ID, "armedToggle", { domain: live.domain, option: live.option, id: live.flagId })).catch(() => null);
         return value ? flagOf(item)?.id === value.id && flagOf(item)?.option === value.option : !flagOf(item) || (id !== undefined && (flagOf(item)?.id ?? null) !== id);
     });
 }
@@ -1443,7 +1442,7 @@ function presetSheetPlan(plan, item) {
     const note = attack
         ? `Its sheet's ${item.name} switch is already on, so both attack rolls already take the ${String(attack).replace("-", "−")} — don't add it again. Both use its current multiple attack penalty. Switch it off after the second Strike: it applies to every attack while on.`
         : `Its sheet's ${item.name} switch is already on, so the extra damage comes from the sheet — the card adds none. Switch it off after this Strike: it applies to every Strike while on.`;
-    return { ...plan, onHit: { ...plan.onHit, damage: [] }, presetSheet: true, notes: [note, ...(plan.notes ?? []).filter((line) => !/^Both attack rolls use/.test(line))] };
+    return { ...plan, onHit: { ...plan.onHit, damage: [] }, presetSheet: true, notes: [note, ...(plan.notes ?? []).filter((line) => !/^(?:Both attack rolls use|Add \d+d\d+ to this Strike's damage roll)/.test(line))] };
 }
 // (Rechecks 104–105: one path for a toggle an earlier use left on — put back, and the GM told when that use's damage is still to come.)
 async function releaseArmed(actorUuid, keep, sourceToken) {
@@ -1481,6 +1480,12 @@ export async function togglesAtTurn(combat = null, ended = false) {
         if (!ended && sameTurn(pending.turn, pending.token)) continue;
         await retirePending(actorUuid);
     }
+    // (Recheck 107: a series' damage watch from that encounter's earlier turn, or from an encounter that ended, retired.)
+    for (const watch of [...seriesWatch.values()]) {
+        if (!watch.turn || (combat && !watch.turn.startsWith(`${combat.id}:`))) continue;
+        if (!ended && sameTurn(watch.turn, watch.pending.token)) continue;
+        retireWatch(watch);
+    }
     for (const [actorUuid, record] of [...armedToggles]) {
         if (!combat || !record.turn?.startsWith(`${combat.id}:`)) continue;
         if (!ended && record.turn === turnOfCombat(combat)) continue;
@@ -1492,6 +1497,7 @@ export async function dropCombatant(combatant) {
     const tokenId = combatant.tokenId ?? combatant.token?.id;
     for (const [actorUuid, pending] of [...pendingActivities]) if (pending.bound && pending.turn?.startsWith(`${combatant.parent.id}:`) && (pending.token?.document ?? pending.token)?.id === tokenId) await retirePending(actorUuid);
     for (const [actorUuid, record] of [...armedToggles]) if (record.turn?.startsWith(`${combatant.parent.id}:`) && record.token?.endsWith(`Token.${tokenId}`)) await restoreToggle(actorUuid, record);
+    for (const watch of [...seriesWatch.values()]) if (watch.turn?.startsWith(`${combatant.parent.id}:`) && uuidOf(watch.pending.token)?.endsWith(`Token.${tokenId}`)) retireWatch(watch);
     // (Recheck 104: its hits in that encounter too.)
     for (const [actorUuid, last] of [...lastStrikes]) if (last.turn?.startsWith(`${combatant.parent.id}:`) && last.from?.endsWith(`Token.${tokenId}`)) lastStrikes.delete(actorUuid);
 }
@@ -1562,6 +1568,13 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
         await seriesDamaged(watch);
     }
 }
+// (Recheck 107: a watch holds only within its use's encounter turn and 10 minutes, and until retired — checked before the question, after it and
+// before the card.)
+const watchValid = (watch) => !watch.retired && Date.now() - (watch.pending.at ?? watch.at) <= ACTIVITY_WAIT && (!watch.turn || sameTurn(watch.turn, watch.pending.token));
+function retireWatch(watch) {
+    watch.retired = true;
+    if (seriesWatch.get(watch.actor.uuid) === watch) seriesWatch.delete(watch.actor.uuid);
+}
 // (Its token still holds the creature it struck.)
 async function sameCreature(entry) {
     if (!entry.victim) return true;
@@ -1592,10 +1605,18 @@ export async function seriesAfterDamage(message) {
     if (applied?.isHealing) return;
     const origin = message.flags.pf2e.origin?.uuid ?? null;
     const speaker = message.speaker?.token && message.speaker?.scene ? `Scene.${message.speaker.scene}.Token.${message.speaker.token}` : uuidOf(message.token);
-    if (!origin || !speaker) return;
+    if (!origin) return;
     const lost = Boolean(applied && (applied.updates ?? []).some((entry) => /^system\.attributes\.hp\.(?:value|temp)$/.test(entry.path) && Number(entry.value) > 0));
     for (const watch of [...seriesWatch.values()]) {
-        if (Date.now() - watch.at > ACTIVITY_WAIT || (watch.turn && !sameTurn(watch.turn, watch.pending.token))) { seriesWatch.delete(watch.actor.uuid); continue; }
+        if (!watchValid(watch)) { retireWatch(watch); continue; }
+        // (Recheck 107: that Strike's weapon on that creature, but no token to tell it by — never proof; its window closed, so the GM is asked.)
+        if (!speaker) {
+            const unclear = applied ? (watch.pending.tries ?? []).find((each) => each.open && each.hit && each.dealt === null && each.strike === origin && applied.uuid === each.actor) : null;
+            if (!unclear) continue;
+            unclear.open = false;
+            await seriesDamaged(watch);
+            continue;
+        }
         const struck = (watch.pending.tries ?? []).find((each) => each.open && each.hit && each.dealt === null && each.strike === origin && speaker === each.victim && (!applied || applied.uuid === each.actor));
         if (!struck) continue;
         struck.dealt = lost;
@@ -1608,6 +1629,7 @@ async function seriesDamaged(watch) {
     const { pending } = watch;
     const tries = pending.tries ?? [];
     if (tries.length < pending.plan.series.count || watch.done) return;
+    if (!watchValid(watch)) { watch.done = true; retireWatch(watch); return; }
     if (tries.some((each) => each.dealt === false)) { watch.done = true; seriesWatch.delete(watch.actor.uuid); return; }
     const unknown = tries.filter((each) => each.dealt === null);
     if (unknown.some((each) => each.open)) return;
@@ -1615,9 +1637,12 @@ async function seriesDamaged(watch) {
     seriesWatch.delete(watch.actor.uuid);
     if (unknown.length) {
         const names = tries.map((each) => htmlEscape(each.name ?? "a creature")).join(" and ");
-        if (!(await gmConfirms(pending.item.name, `Did both of these Strikes by ${htmlEscape((watch.sourceToken?.document ?? watch.sourceToken)?.name ?? watch.actor.name)} — at ${names} — deal damage after resistances (Hit Points or temporary Hit Points)?`))) return;
+        const yes = await gmConfirms(pending.item.name, `Did both of these Strikes by ${htmlEscape((watch.sourceToken?.document ?? watch.sourceToken)?.name ?? watch.actor.name)} — at ${names} — deal damage after resistances (Hit Points or temporary Hit Points)?`);
+        if (!yes) return;
     }
     for (const each of tries) if (!(await sameCreature(each))) return;
+    // (Its turn, encounter or time may have passed while the GM answered.)
+    if (!watchValid(watch)) { retireWatch(watch); return; }
     await postCard({ plan: pending.plan.series.bothDamaged, item: pending.item, sourceActor: watch.actor, sourceToken: watch.sourceToken, tokens: tries.map((each) => each.target), rider: { strikeName: "its Strikes", cost: "activity" } });
 }
 // (Recheck 106: the GM's End button for a series still open — "up to three".)

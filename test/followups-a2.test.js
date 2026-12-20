@@ -404,3 +404,35 @@ test("recheck 106: a vetoed fresh marker; a stale clear in flight during a fresh
         game.combat = null; game.combats = null;
     }
 });
+
+// (Recheck 107) A stale clear Foundry hasn't settled in 10 seconds: a fresh use's marker isn't written past it — the bonus stays off, the GM
+// told to add it by hand; never on without its marker.
+test("recheck 107: a marker clear outlasting 10 seconds — the fresh use fails closed", { timeout: 30000 }, async () => {
+    const goat = tokenOf("Goat7", 100, ["animal"]);
+    const { t } = volodmyra();
+    t.actor.uuid += ".r107";
+    scene.tokens = [t, goat];
+    setCombat([t, goat]);
+    const item = smashItem(t.actor);
+    const plan = compileAbility(item, { actor: t.actor });
+    const axe = { name: "Greataxe", type: "melee", uuid: "Item.axe7", actor: t.actor, system: { traits: { value: [] } } };
+    const unset = item.unsetFlag.bind(item);
+    item.unsetFlag = async () => null;
+    await live.playAbility(item, plan, t, [goat]);
+    await attack(t, goat, axe, "failure");
+    warns.length = 0;
+    let go; const gate = new Promise((resolve) => { go = resolve; });
+    item.unsetFlag = async (...args) => { await gate; return unset(...args); };
+    const retry = live.retryStaleFlags();
+    const release = setTimeout(go, 10100);
+    const toggle = t.actor.toggleRollOption;
+    t.actor.toggleRollOption = async (...args) => { await new Promise((resolve) => setTimeout(resolve, 400)); return toggle(...args); };
+    await live.playAbility(item, plan, t, [goat]);
+    await retry; clearTimeout(release); go();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const on = Boolean(t.actor.rollOptions.damage["overhand-smash"]);
+    assert.deepEqual([on, item.flags[ID]?.armedToggle ?? null], [false, null]);
+    assert.match(warns.join(" "), /couldn't be switched on — add it to this Strike's damage by hand/);
+    t.actor.toggleRollOption = toggle; item.unsetFlag = unset;
+    game.combat = null; game.combats = null;
+});

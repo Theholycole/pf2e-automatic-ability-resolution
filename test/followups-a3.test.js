@@ -51,8 +51,10 @@ test("the six compile from their pack text", () => {
     const cruel = creature("Cruel Shot").plan;
     assert.deepEqual([cruel.strike, cruel.strikeRanged, cruel.onHit.damage, cruel.onHit.missDamage, cruel.nativeToggle.option], ["shortbow", true, [], ["2d6[untyped]"], "cruel-shot"]);
     const hard = creature("Hit 'Em Hard").plan;
-    // (Recheck 105: its sheet's die sits on every Strike's damage — never switched; the module's own die on the hit.)
-    assert.deepEqual([hard.strike, hard.countsAs, hard.onHit.damage, hard.onHit.saveOn, hard.onHit.save.resolution.check.against.value, hard.nativeToggle], ["club", 2, ["1d6[strike]"], "criticalSuccess", 18, undefined]);
+    // (Recheck 105: its sheet's die sits on every Strike's damage — never switched. Recheck 107: the die goes in the Strike's own damage roll, by
+    // the GM — rolled apart, resistances would count twice.)
+    assert.deepEqual([hard.strike, hard.countsAs, hard.onHit.damage, hard.onHit.saveOn, hard.onHit.save.resolution.check.against.value, hard.nativeToggle], ["club", 2, [], "criticalSuccess", 18, undefined]);
+    assert.match(hard.notes[0], /^Add 1d6 to this Strike's damage roll \(in its damage dialog\), so it's part of the Strike's damage and resistances count once\. Its sheet's Hit 'Em Hard switch adds it too, but to every Strike while it's on\.$/);
     const nir = creature("For Nirmathas!").plan;
     assert.deepEqual([nir.strike, nir.series.count, nir.series.target, nir.series.bothHit.resolution.check.against.value, nir.nativeToggle], ["battle axe", 2, "same", 26, undefined]);
     assert.match(nir.notes[0], /each takes a −2 penalty — add it to both rolls/);
@@ -89,8 +91,8 @@ test("Avalanche Pummel and Cruel Shot: an ordinary miss still deals damage, a cr
     assert.equal(cards().length, 0, "its sheet's own dice; no card");
 });
 
-test("Hit 'Em Hard: the 1d6 on a hit, the save card on a critical hit only; its thrown club isn't it", async () => {
-    for (const [outcome, count] of [["success", 1], ["criticalSuccess", 2]]) {
+test("Hit 'Em Hard: no card on a hit (its die is in the Strike's roll), the save card on a critical hit only; its thrown club isn't it", async () => {
+    for (const [outcome, count] of [["success", 0], ["criticalSuccess", 1]]) {
         fresh();
         const c = creature("Hit 'Em Hard");
         const [foe] = foes(`Club-${outcome}`);
@@ -232,7 +234,8 @@ test("Hit 'Em Hard's card: the 1d6 on its hit rows only", async () => {
     fresh();
     const c = creature("Hit 'Em Hard");
     const [foe] = foes("Rows");
-    await live.playAbility(c.item, c.plan, c.t, [foe]);
+    // (A Strike activity whose own die is rolled apart.)
+    await live.playAbility(c.item, { ...c.plan, onHit: { ...c.plan.onHit, damage: ["1d6[strike]"] } }, c.t, [foe]);
     await attack(c.t, foe, c.weapon("Club"), "success");
     const rows = cards()[0].plan.resolution.outcomes;
     assert.deepEqual(Object.fromEntries(Object.entries(rows).map(([degree, row]) => [degree, row.damage.formulas?.map((f) => f.formula) ?? []])), { criticalSuccess: ["2*(1d6)[untyped]"], success: ["1d6[untyped]"], failure: [], criticalFailure: [] });
@@ -298,15 +301,16 @@ test("recheck 106: Bloody Assault windows, GM question, enemies; bound Hit 'Em H
         const w = c.weapon(mode === "nirmathas" ? "Battle Axe" : "Club"); w.system.damageRolls = { x: { damageType: "bludgeoning" } };
         await live.playAbility(c.item, c.plan, c.t, []);
         if (mode === "later") { game.combat.round++; await live.togglesAtTurn(game.combat); }
-        await attack(mode === "twin" ? twin : c.t, a, w, "success");
-        const out = { cards: cards().map((card) => card.plan.resolution.outcomes.success.damage?.formulas?.map((f) => f.formula) ?? []), notes: posted.map((m) => m.content ?? "").join(" "), toggles: c.t.actor.toggles.length };
+        await attack(mode === "twin" ? twin : c.t, a, w, mode === "nirmathas" ? "success" : "criticalSuccess");
+        const out = { cards: cards().map((card) => card.plan.resolution.kind), notes: posted.map((m) => m.content ?? "").join(" "), toggles: c.t.actor.toggles.length };
         game.combat = null; game.combats = null;
         return out;
     };
-    assert.deepEqual((await hard("normal")).cards, [["1d6[bludgeoning]"]]);
+    assert.deepEqual((await hard("normal")).cards, ["save"]);
     for (const mode of ["twin", "later"]) assert.deepEqual((await hard(mode)).cards, [], mode);
     const preset = await hard("preset");
-    assert.deepEqual([preset.cards, preset.toggles], [[], 0]);
+    assert.deepEqual([preset.cards, preset.toggles], [["save"], 0]);
+    assert.doesNotMatch(preset.notes, /Add 1d6 to this Strike's damage roll/);
     assert.match(preset.notes, /switch is already on, so the extra damage comes from the sheet/);
     const nir = await hard("nirmathas");
     assert.match(nir.notes, /already take the −2 — don't add it again/);
@@ -328,5 +332,46 @@ test("recheck 106: Bloody Assault windows, GM question, enemies; bound Hit 'Em H
     assert.deepEqual(await tail("plain"), { saves: 2, end: true });
     assert.deepEqual(await tail("spell"), { saves: 1, end: true });
     assert.deepEqual(await tail("end"), { saves: 1, end: true });
+    delete globalThis.foundry.applications;
+});
+
+// (Recheck 107) Bloody Assault's watch: only within its use's encounter turn and 10 minutes — an earlier turn, an ended encounter, the time
+// passed, or a turn change while the GM answers: no question or no card. Damage with no token to tell it by closes its window, never proof — the
+// GM's question; a No is final.
+test("recheck 107: Bloody Assault's watch expires; unidentified damage asks the GM", async () => {
+    const results = {};
+    for (const mode of ["normal", "delayed", "no", "firstMissing", "secondMissing", "bothMissing", "bothMissingNo", "resisted", "later", "end", "during", "timeout", "dropped"]) {
+        fresh();
+        const c = creature("Bloody Assault"); c.t.actor.uuid += `r107${mode}`;
+        const [a, b, other] = foes(`F7${mode}`, `S7${mode}`, `C7${mode}`);
+        const w = c.weapon("Orc Necksplitter");
+        for (const t of [a, b, other, c.t]) { t.disposition = t === c.t ? -1 : 1; t.actor.alliance = t === c.t ? "opposition" : "party"; t.actor.isEnemyOf = (o) => o.alliance != null && o.alliance !== t.actor.alliance; }
+        const combat = (game.combat = { id: `r107${mode}`, started: true, round: 1, turn: 0, combatant: { token: c.t, tokenId: c.t.id } });
+        combat.combatants = [combat.combatant]; game.combats = [combat];
+        let asked = 0;
+        const real = Date.now;
+        globalThis.foundry = { ...(globalThis.foundry ?? {}), applications: { api: { DialogV2: { async confirm() { asked++; if (mode === "during") { combat.round++; await live.togglesAtTurn(combat); } return !/no$/i.test(mode); } } } } };
+        await live.playAbility(c.item, c.plan, c.t, []);
+        const taken = (v, missing = false, lost = 5) => live.seriesAfterDamage({ token: missing ? null : v, flags: { pf2e: { context: { type: "damage-taken" }, origin: { uuid: w.uuid }, appliedDamage: { uuid: v.actor.uuid, isHealing: false, updates: lost ? [{ path: "system.attributes.hp.value", value: lost }] : [] } } } });
+        const delayed = ["delayed", "no", "during"].includes(mode);
+        const late = ["later", "timeout", "end", "dropped"].includes(mode);
+        await attack(c.t, a, w, "success");
+        if (!delayed) await taken(a, ["firstMissing", "bothMissing", "bothMissingNo"].includes(mode), mode === "resisted" ? 0 : 5);
+        await attack(c.t, b, w, "success");
+        if (delayed) await taken(a);
+        if (!late) await taken(b, ["secondMissing", "bothMissing", "bothMissingNo"].includes(mode));
+        if (["later", "end"].includes(mode)) { combat.round++; if (mode === "end") combat.started = false; await live.togglesAtTurn(combat, mode === "end"); }
+        if (mode === "dropped") { combat.combatants = []; await live.dropCombatant({ ...combat.combatant, parent: combat }); }
+        if (mode === "timeout") Date.now = () => real() + 601000;
+        if (late) await attack(c.t, other, w, "success");
+        if (mode === "bothMissingNo") await taken(b);
+        Date.now = real;
+        results[mode] = [asked, cards().length];
+    }
+    assert.deepEqual(results, {
+        normal: [0, 1], delayed: [1, 1], no: [1, 0], firstMissing: [1, 1], secondMissing: [1, 1], bothMissing: [1, 1], bothMissingNo: [1, 0],
+        resisted: [0, 0], later: [0, 0], end: [0, 0], during: [1, 0], timeout: [0, 0], dropped: [0, 0]
+    });
+    game.combat = null; game.combats = null;
     delete globalThis.foundry.applications;
 });

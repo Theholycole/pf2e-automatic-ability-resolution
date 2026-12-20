@@ -2770,9 +2770,11 @@ function strikeException(item, actor) {
             strike: sheetStrikeName(actor, match[1].toLowerCase()),
             strikeRanged: false,
             countsAs: 2,
-            onHit: { conditions: [], critical: null, push: null, damage: native ? [] : [`${match[2]}d${match[3]}[strike]`], save, saveOn: "criticalSuccess", size: null },
+            // (Recheck 107: the extra die rolled apart would meet the creature's resistances a second time — it goes in the Strike's own damage roll.)
+            onHit: { conditions: [], critical: null, push: null, damage: [], save, saveOn: "criticalSuccess", size: null },
             ...(native ? { nativeToggle: native } : {}),
-            ...(sheet ? { sheetToggle: sheet } : {})
+            ...(sheet ? { sheetToggle: sheet } : {}),
+            ...(native ? {} : { notes: [`Add ${match[2]}d${match[3]} to this Strike's damage roll (in its damage dialog), so it's part of the Strike's damage and resistances count once.${sheet ? ` Its sheet's ${item.name} switch adds it too, but to every Strike while it's on.` : ""}`] })
         });
     }
     return null;
