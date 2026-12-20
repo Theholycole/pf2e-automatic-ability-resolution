@@ -1422,7 +1422,8 @@ function wire(message, html) {
     for (const link of html.querySelectorAll?.("[data-aar-save]") ?? []) {
         if (link.dataset.aarWired) continue;
         link.dataset.aarWired = "true";
-        link.addEventListener("click", (event) => {
+        // (Recheck 70: async — a popout's render is awaited inside the try, its failure falling back.)
+        link.addEventListener("click", async (event) => {
             event.preventDefault();
             const target = document.querySelector(`[data-message-id="${link.dataset.aarSave}"]`);
             // (Recheck 69: still in the chat but not drawn — older history after a reload — shown on its own; "gone" only once it's deleted.)
@@ -1432,9 +1433,11 @@ function wire(message, html) {
                 // (Foundry 13+'s message popout; the older one by its own signature.)
                 try {
                     const Popout = globalThis.foundry?.applications?.sidebar?.apps?.ChatPopout;
-                    if (Popout) return new Popout({ message: saved }).render({ force: true });
-                    if (globalThis.ChatPopout) return new globalThis.ChatPopout(saved).render(true);
+                    if (Popout) return void (await new Popout({ message: saved }).render({ force: true }));
+                    if (globalThis.ChatPopout) return void (await new globalThis.ChatPopout(saved).render(true));
                 } catch (error) { console.warn(`${MODULE_ID} | save popout`, error); }
+                // (Recheck 70: a save this user can't see — no details.)
+                if (saved.visible === false || saved.isContentVisible === false) return ui.notifications?.info?.("That save can't be shown here.");
                 const roll = saved.rolls?.[0];
                 return ui.notifications?.info?.(`${saved.speaker?.alias ?? "The save"}: ${String(saved.flavor ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()} — rolled ${roll?.total ?? "?"} (save ${String(saved.id).slice(-4)}).`);
             }
