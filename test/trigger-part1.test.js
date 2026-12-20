@@ -32,3 +32,8 @@ test("Share Pain and Splatter: what it took, sent back with a basic save", () =>
     const b = make("Splatter", "<p><strong>Trigger</strong> The crawling slurry takes bludgeoning damage from a creature it can sense within 10 feet</p>\n<hr />\n<p><strong>Effect</strong> The crawling slurry ejects a splash of acid onto the creature, dealing acid damage equal to the bludgeoning damage dealt to the crawling slurry (@Check[reflex|dc:37|basic]).</p>");
     assert.deepEqual([b.trigger, b.fromTrigger, b.resolution.check.statistic], [{ event: "damaged", reaction: true, within: 10, damageTypes: ["bludgeoning"] }, { fraction: 1, of: "bludgeoning", type: "acid" }, "reflex"]);
 });
+
+test("Slough: offered as it gains persistent damage or a hold; a DC 5 flat check ends it", () => {
+    const p = make("Slough", "<p><strong>Trigger</strong> The skinslough gains a persistent damage condition or becomes @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed}, @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized}, or @UUID[Compendium.pf2e.conditionitems.Item.VcDeM8A5oI6VqhbM]{Restrained}</p><hr /><p><strong>Effect</strong> The skinslough sheds part of its skin and attempts a @Check[flat|dc:5] to end the condition.</p>");
+    assert.deepEqual(p, { builtin: "negate-condition", conditions: ["persistent-damage", "grabbed", "immobilized", "restrained"], flat: 5 });
+});

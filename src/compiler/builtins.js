@@ -2788,6 +2788,12 @@ export function readReaction(item, text) {
     const partitioned = /^(?:The )?[\w' -]+? would be ([A-Z][a-z-]+(?:, [A-Z][a-z-]+)*,? or [A-Z][a-z-]+)\.?$/.exec(trigger.trim());
     const confined = partitioned ? /^(?:The )?[\w' -]+? confines the debilitating effect to [^.]+?, ignoring the effect but ([^.]+)\.((?: [^.]+\.)*)$/i.exec(effect.trim()) : null;
     if (confined) return { builtin: "negate-condition", conditions: partitioned[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map((word) => word.trim().toLowerCase()).filter(Boolean), notes: [`It ignores the condition, ${confined[1]}.`, ...(confined[2].trim() ? [confined[2].trim()] : [])] };
+    // (Trigger family, Slough: "Trigger The skinslough gains a persistent damage condition or becomes Grabbed, Immobilized, or Restrained Effect The
+    // skinslough sheds part of its skin and attempts a DC 5 flat check to end the condition." — offered as it gains one; the flat check rolled, the
+    // condition ended on a success.)
+    const shed = /^(?:The )?[\w' -]+? gains a persistent damage condition or becomes ([A-Z][a-z-]+(?:, [A-Z][a-z-]+)*,? or [A-Z][a-z-]+)\.?$/.exec(trigger.trim());
+    const shedFlat = shed ? /^(?:The )?[^.]+? attempts a (?:@Check\[flat\|dc:(\d+)\](?:\{[^}]*\})?|DC (\d+) flat check) to end the condition\.$/i.exec(effect.trim()) : null;
+    if (shedFlat) return { builtin: "negate-condition", conditions: ["persistent-damage", ...shed[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map((word) => word.trim().toLowerCase()).filter(Boolean)], flat: Number(shedFlat[1] ?? shedFlat[2]) };
     const labeled = /\bTrigger (.+?) Effect (?=[A-Z])(.+)$/.exec(text);
     const negates = labeled ? /^(?:The )?[^.]+? would be affected by (?:a condition or adverse effect(?: \([^)]*\))?|the ([\w, ]+?) conditions?(?:, or by an effect that would give it a penalty to its Speeds)?(?:, from a source of \d+(?:st|nd|rd|th) level or less)?)\.?$/i.exec(labeled[1].trim()) : null;
     if (negates && /^(?:The )?[^.]+? negates the triggering condition or effect(?: by [^.]+)?\.(?: Effects from artifacts, deities, or a similarly powerful source can't be avoided in this way\.)?$/i.test(labeled[2].trim())) {

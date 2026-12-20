@@ -847,7 +847,7 @@ async function onConditionGained(item) {
     if (Number.isFinite(left) && left <= 0) return;
     // (Batch 226, Fearless Rush: the condition 1 lower, then a Stride toward an enemy — the GM's move.)
     const reduceBy = Number(entry.plan.reduceBy) || 0;
-    await offer({ kind: "negate", item: entry.item, monster: token, actor: mine.actor, target: null, trigger: `it would be ${item.name}`, negate: { itemId: item.id, name: item.name, ...(reduceBy ? { reduceBy, slug } : {}) }, note: entry.plan.stride ? "Then it Strides toward an enemy: move its token." : null });
+    await offer({ kind: "negate", item: entry.item, monster: token, actor: mine.actor, target: null, trigger: `it would be ${item.name}`, negate: { itemId: item.id, name: item.name, ...(reduceBy ? { reduceBy, slug } : {}), ...(Number(entry.plan.flat) > 0 ? { flat: Number(entry.plan.flat) } : {}) }, note: entry.plan.stride ? "Then it Strides toward an enemy: move its token." : null });
 }
 
 // A failed save in an encounter (batch 53): the saver's own Cat's Luck (that kind of save; a reroll keeping the better, while it has a use
@@ -1609,12 +1609,21 @@ async function useClaimed(message, state, actor, monster, slug) {
     } else if (state.kind === "negate") {
         // Shake It Off (batch 49): the condition it was about to be affected by, removed; a use of its frequency spent.
         // (Batch 226, Fearless Rush: only lowered.)
-        if (state.negate.reduceBy) for (let step = 0; step < state.negate.reduceBy; step++) await actor.decreaseCondition(state.negate.slug);
+        // (Trigger family, Slough: its flat check first, rolled in chat; the condition ends only on a success — the reaction spent either way.)
+        let shed = true;
+        if (state.negate.flat) {
+            const roll = await new Roll("1d20").evaluate();
+            const words = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+            await roll.toMessage?.({ speaker: ChatMessage.getSpeaker({ actor, token: monster }), flavor: `<strong>${words(state.ability.name)}</strong>: DC ${state.negate.flat} flat check to end ${words(state.negate.name)}` }, { rollMode: "gmroll" });
+            shed = roll.total >= state.negate.flat;
+        }
+        if (!shed) result = `${state.ability.name}: the flat check failed; ${state.negate.name} stays.`;
+        else if (state.negate.reduceBy) for (let step = 0; step < state.negate.reduceBy; step++) await actor.decreaseCondition(state.negate.slug);
         else await actor.items.get(state.negate.itemId)?.delete();
         const item = await fromUuid(state.ability.uuid);
         const left = Number(item?.system?.frequency?.value);
         if (item && Number.isFinite(left)) await item.update({ "system.frequency.value": Math.max(0, left - 1) });
-        result = state.negate.reduceBy ? `${state.ability.name}: ${state.negate.name} is ${state.negate.reduceBy} lower.` : `${state.ability.name}: ${state.negate.name} is negated.`;
+        if (shed) result = state.negate.reduceBy ? `${state.ability.name}: ${state.negate.name} is ${state.negate.reduceBy} lower.` : state.negate.flat ? `${state.ability.name}: the flat check succeeded; ${state.negate.name} ends.` : `${state.ability.name}: ${state.negate.name} is negated.`;
     } else if (state.kind === "ac") {
         // (Batch 81: a higher Escape DC, Tighten Coils: the creature stays held on a failure.)
         result = state.attack.what === "Escape DC"
