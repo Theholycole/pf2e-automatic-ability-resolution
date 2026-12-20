@@ -2605,6 +2605,50 @@ function withHeads(item, actor) {
 // Strike activity: that many more dice on a hit (of the Strike's type unless it names one), the Strike's damage on a failure
 // (failureDamage), counted as that many attacks. How many: the text's ("all four of its leaves", "both its two leaves", "four
 // stalks", "typically 5d8 slashing damage") or the creature's heads. null otherwise.
+// (Follow-up audit A2, Overhand Smash: "Requirements Volodmyra is wielding her greataxe and is adjacent to an enemy. Effect … puts all of her might
+// into a single attack. If the attack hits, Volodmyra deals an additional 8 points of damage and the opponent must succeed at a DC 17 Fortitude save
+// to avoid being knocked Prone." — one Strike with that weapon; on a hit the Fortitude save against Prone. Where its sheet already adds the damage
+// (PF2e's toggleable RollOption with a FlatModifier of that value behind it), nativeToggle: the toggle on for that Strike and back after, never the
+// module's +8 as well; otherwise the extra damage on the hit.)
+function mightySingleAttack(item, actor) {
+    const html = String(item.system?.description?.value ?? "");
+    const words = htmlToPlainText(html.replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1")).replace(/\s+/g, " ").trim();
+    const need = /^Requirements? (?:The )?[\w' -]+? is wielding (?:its|her|his|their) ([\w' -]+?) and is adjacent to an enemy\.? Effect /i.exec(words);
+    if (!need) return null;
+    const weapon = need[1].toLowerCase();
+    const body = words.slice(need[0].length);
+    const read = new RegExp(`^(?:The )?[\\w' -]+? raises (?:its|her|his|their) ${weapon} above (?:its|her|his|their) head and puts all of (?:its|her|his|their) might into a single attack\\. If the attack hits, (?:the )?[\\w' -]+? deals an additional (\\d+) points of damage and the (?:opponent|target) must succeed at a (.+?) save to avoid being knocked Prone\\.$`, "i").exec(body);
+    if (!read) return null;
+    const raw = inlineTags(html, "Check")[0];
+    const check = raw ? readCheck(raw) : null;
+    if (!check?.save || !check.dc || check.basic) return null;
+    const amount = Number(read[1]);
+    const rules = item.system?.rules ?? [];
+    const toggle = rules.find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
+    const native = toggle && rules.some((rule) => rule?.key === "FlatModifier" && Number(rule.value) === amount && [rule.predicate ?? []].flat().includes(toggle.option) && String([rule.selector].flat()[0] ?? "").startsWith(`${weapon}-`));
+    const prone = { kind: "condition", slug: "prone", value: null, duration: null };
+    const save = {
+        ...base(item, { time: "free" }),
+        targeting: { target: "the creature the Strike hits", range: "touch", area: null },
+        trigger: { event: "strike-activity" },
+        resolution: { kind: "save", check: { roll: "save", statistic: check.statistic, basic: false, against: { dc: "fixed", value: check.dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [prone] }, criticalFailure: { ...none(), effects: [prone] } } }
+    };
+    return {
+        builtin: "strike-activity",
+        actions: Number(item.system?.actions?.value) || 2,
+        strides: 0,
+        strike: sheetStrikeName(actor, weapon),
+        attackBonus: 0,
+        damageBonus: 0,
+        offGuard: false,
+        requires: null,
+        oncePerFight: false,
+        onHit: { conditions: [], critical: null, push: null, damage: native ? [] : [`${amount}[strike]`], save, size: null },
+        ...(native ? { nativeToggle: { domain: toggle.domain ?? "all", option: toggle.option } } : {}),
+        notes: [`Only while it wields its ${weapon} and is adjacent to an enemy.`]
+    };
+}
+
 function focusedAssault(item, actor) {
     const text = readableText(item.system?.description?.value ?? "");
     // (Batch 224, Focused Slam: "… makes a fist Strike. On a successful attack, they deal fist damage to the target plus an additional 3d8 damage, and they
@@ -3090,6 +3134,27 @@ function effectAbility(item) {
 // (Batch 194, Vex: PF2e's Dirty Trick, as its feat has it — a Thievery check against the Reflex DC: Clumsy 1 on a success, Prone itself on a critical
 // failure.)
 const DIRTY_TRICK = "<p>Attempt a @Check[thievery|defense:reflex] check against the target's Reflex DC.</p><hr /><p><strong>Critical Success</strong> The target is @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} until they use an Interact action to end the impediment</p><p><strong>Success</strong> As critical success, but the condition ends automatically after 1 round.</p><p><strong>Critical Failure</strong> You fall @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} as your attempt backfires.</p>";
+
+// (Follow-up audit A2, Blood Draw: "If the fly's last action was a successful proboscis Strike, it sucks its target's blood. The target takes
+// 1d4 bleed (or 1d6 bleed if the target is an animal)." — no Requirements block: a strict follow-up on the creature that Strike hit, locked; the
+// damage by its trait (byTrait, chosen as the card is posted).)
+function lastActionDraw(item) {
+    const html = String(item.system?.description?.value ?? "").trim();
+    const DAMAGE = "(@Damage\\[(?:[^[\\]]|\\[[^\\]]*\\])*\\])";
+    const read = new RegExp(`^<p>If (?:the )?[\\w' -]+?['’]s last action was a successful ([\\w' -]+?) Strike, (?:it|they) [^.<@]+\\. The target takes ${DAMAGE} \\(or ${DAMAGE} if the target is an? ([\\w-]+)\\)\\.</p>$`, "i").exec(html);
+    if (!read) return null;
+    const [usual, other] = [read[2], read[3]].map((tag) => readDamage(inlineTags(tag, "Damage")[0]));
+    if (!usual || !other) return null;
+    const success = { damage: { mode: "formulas", formulas: [{ formula: usual }], rollScope: "outcome" }, effects: [] };
+    return {
+        ...base(item),
+        targeting: { target: "the creature the Strike hits", range: "touch", area: null },
+        trigger: { event: "use", followUp: { strike: read[1].toLowerCase(), melee: false, on: ["success", "criticalSuccess"], strict: true } },
+        lockTargets: true,
+        resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success, failure: none(), criticalFailure: none() } },
+        byTrait: { trait: read[4].toLowerCase(), formula: other }
+    };
+}
 
 function followUp(item, actor, basicActions = {}) {
     // (Batch 150, Gnash with no labels: "When the severed head succeeds at its jaws Strike, it can use this action immediately after to make a
@@ -11544,11 +11609,11 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     const exposure = exposureSave(item, actor);
     if (exposure) return exposure;
     // A follow-up to a Strike that hit ("Requirements … last action was a successful claw Strike").
-    const after = item.system?.actionType?.value === "action" ? followUp(item, actor, basicActions) : null;
+    const after = item.system?.actionType?.value === "action" ? followUp(item, actor, basicActions) ?? lastActionDraw(item) : null;
     if (after) return after;
     // Poisons, diseases and curses with stages, delivered by the Strikes that list them.
     if (/<strong>\s*Stage\s+1\s*<\/strong>/i.test(item.system?.description?.value ?? "")) return compileAffliction(item, base(item));
-    const plan = compileBuiltin(withHeads(item, actor), slug) ?? (item.system?.actionType?.value === "action" ? focusedAssault(item, actor) ?? strikeActivity(item, actor) : null) ?? ownStrikeSkill(item, basicActions) ?? otherSkillManeuver(item, basicActions) ?? maneuverThenStrike(item, actor, basicActions) ?? variedManeuver(item, basicActions) ?? damagedManeuver(item, basicActions) ?? maneuverAfterMove(item, actor, basicActions) ?? provokedSkill(item, basicActions, actor) ?? provokedStrike(item) ?? downsDemoralize(item, basicActions) ?? trapFall(item) ?? trapDrop(item) ?? stokeFlames(item) ?? teleportFoe(item) ?? noSaveArea(item) ?? rewordedSave(item, actor) ?? inlineSave(unmarkedBasic(item) ?? item, actor) ?? skillAgainstAll(item, actor) ?? compileSkillAction(item, { actor }) ?? effectAbility(item) ?? automaticEffect(item, actor);
+    const plan = compileBuiltin(withHeads(item, actor), slug) ?? (item.system?.actionType?.value === "action" ? focusedAssault(item, actor) ?? mightySingleAttack(item, actor) ?? strikeActivity(item, actor) : null) ?? ownStrikeSkill(item, basicActions) ?? otherSkillManeuver(item, basicActions) ?? maneuverThenStrike(item, actor, basicActions) ?? variedManeuver(item, basicActions) ?? damagedManeuver(item, basicActions) ?? maneuverAfterMove(item, actor, basicActions) ?? provokedSkill(item, basicActions, actor) ?? provokedStrike(item) ?? downsDemoralize(item, basicActions) ?? trapFall(item) ?? trapDrop(item) ?? stokeFlames(item) ?? teleportFoe(item) ?? noSaveArea(item) ?? rewordedSave(item, actor) ?? inlineSave(unmarkedBasic(item) ?? item, actor) ?? skillAgainstAll(item, actor) ?? compileSkillAction(item, { actor }) ?? effectAbility(item) ?? automaticEffect(item, actor);
     // (Batch 154, Exit Stage: once per mask it carries, each use breaking one — the masks on its sheet; with no creature given, the GM counts.)
     if (plan?.builtin === "ferocity" && plan.perMask) {
         delete plan.perMask;
