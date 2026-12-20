@@ -609,6 +609,12 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // requirements and its other words in the roll's heading, for the GM.
     if (plan?.resolution?.kind === "healing" && plan.targeting?.target === "self") {
         const formula = plan.resolution.native?.healing?.components?.[0]?.formula;
+        // (Saves audit pilot, Rebuild: "only if it is near suitable rock or rubble" — the GM confirms first; no, and nothing is rolled.)
+        if (formula && plan.confirmRequires && plan.requires) {
+            const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
+            const yes = DialogV2?.confirm ? await DialogV2.confirm({ window: { title: item.name }, content: `<p>Only if ${String(plan.requires).replace(/[&<>"']/g, "")}. Is it?</p>` }).catch(() => false) : true;
+            if (!yes) { await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: not used — the GM said it isn't ${String(plan.requires).replace(/^it is /, "").replace(/[&<>"']/g, "")}.`]); return; }
+        }
         if (formula) {
             const DamageRoll = damageRollClass();
             const roll = await new DamageRoll(`(${formula})[healing]`).evaluate();
@@ -1762,7 +1768,7 @@ async function applyCardNow(message) {
         if (sent.missing.length) pendingStages.push({ plan, targets: sent.missing, stageId });
     }
     if (pendingStages.length) state.pendingStages = pendingStages;
-    lines.push(...(await grantImmunity(state)));
+    lines.push(...(await grantImmunity(state, result.changes)));
     lines.push(...(await grantPartImmunity(state, parts, result.changes, immune)));
     // Fast Swallow (batch 38): a creature it just Grabbed: its Swallow Whole's card, as its reaction.
     await fastSwallow(state, result.changes);
@@ -1848,7 +1854,7 @@ async function grantPartImmunity(state, parts, changes, immune) {
     return lines;
 }
 
-async function grantImmunity(state) {
+async function grantImmunity(state, applied = null) {
     const immunity = state.plan?.trigger?.immunity;
     // (2026-10-20: its own key first — an item's grades share one — trigger.immunity.slug.)
     const slug = immunity?.slug ?? state.plan?.source?.slug ?? state.ability.slug ?? immunityKey(state.plan, state.ability.name);
@@ -1857,6 +1863,8 @@ async function grantImmunity(state) {
     const lines = [];
     for (const target of state.targets) {
         if (!immunityApplies(immunity, target.degree)) continue;
+        // (Saves audit pilot, Medic!: "after which the target is immune" — only a creature whose healing was applied.)
+        if (immunity.afterHeal && !(applied ?? []).some((change) => change.op === "heal" && !change.failed && change.target === target.id)) continue;
         const { actor } = await targetOf(state, target.id);
         if (!actor) continue;
         const source = immunity.against === "all" ? null : state.source.actorUuid;
@@ -2073,7 +2081,7 @@ export async function applyChange(change, state) {
             await actor.update(update);
             // (2026-12-20, Astra's full Ability review spec 2: the HP read back — a write that didn't land says so, no false receipt.)
             const after = Number(actor.system?.attributes?.hp?.value) || 0;
-            if (healed > 0 && after !== value + healed) return `${target.name}'s healing couldn't be written (still ${after} Hit Points) — the GM heals it by hand`;
+            if (healed > 0 && after !== value + healed) { change.failed = true; return `${target.name}'s healing couldn't be written (still ${after} Hit Points) — the GM heals it by hand`; }
             const revived = await recoverFromDying(actor, wasDying);
             return `${target.name} regains ${healed} Hit Points${excess > 0 ? ` and has ${Math.max(excess, Number(hp.temp) || 0)} temporary Hit Points` : ""}${revived ? `. ${revivedNote(revived)}` : ""}`;
         }
@@ -2133,7 +2141,8 @@ export async function applyChange(change, state) {
 // (Recheck 5: a stage with a recipient missing waits whole — its damage rolled once, for all of them, when the GM posts it; a stage already
 // delivered — its card tagged with this parent and stage — found, not posted again.)
 const STAGES_POSTED = new Map();
-const deliveredStage = (stageOf) => (stageOf ? (STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`) && game.messages?.get?.(STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`)) !== null ? { id: STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`) } : null) ?? [...(game.messages?.contents ?? game.messages?.values?.() ?? [])].find((entry) => { const tag = entry.flags?.[MODULE_ID]?.[FLAG]?.stageOf; return tag?.parent === stageOf.parent && tag.stageId === stageOf.stageId; }) ?? null : null);
+// (Recheck 6: a remembered id counts only while that card still exists — one deleted since is posted again.)
+const deliveredStage = (stageOf) => (stageOf ? (game.messages?.get?.(STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`)) ? { id: STAGES_POSTED.get(`${stageOf.parent}|${stageOf.stageId}`) } : null) ?? [...(game.messages?.contents ?? game.messages?.values?.() ?? [])].find((entry) => { const tag = entry.flags?.[MODULE_ID]?.[FLAG]?.stageOf; return tag?.parent === stageOf.parent && tag.stageId === stageOf.stageId; }) ?? null : null);
 async function postFollowUp(state, plan, targetIds, stageOf = null) {
     const check = plan?.resolution?.check;
     const what = check ? `${statisticLabel(check.statistic)} save (DC ${check.against?.value ?? "?"})` : "next save";

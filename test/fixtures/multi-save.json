@@ -102,5 +102,32 @@
    "primal"
   ],
   "html": "<p><strong>Requirements</strong> The gold defender is not in darkness</p>\n<hr />\n<p><strong>Effect</strong> The gold defender reshapes its skin into a reflective surface that magnifies ambient light into a precise beam that burns all creatures in a @Template[cone|distance:30], dealing @Damage[14d6[fire]|options:area-damage] damage (@Check[reflex|dc:31|name:Light Reflection in Dim Light|options:area-effect,damaging-effect] save if the gold defender is in dim light, @Check[reflex|dc:33|name:Light Reflection in Bright Light|options:area-effect,damaging-effect] save if it's in bright light). It can't use Light Reflection again for [[/gmr 1d4 #Recharge Light Reflection]]{1d4 rounds}.</p>\n<hr />\n<p><strong>Critical Success</strong> The creature takes no damage.</p>\n<p><strong>Success</strong> The creature takes half damage.</p>\n<p><strong>Failure</strong> The creature takes full damage and catches fire, taking @Damage[1d6[persistent,fire]] damage.</p>\n<p><strong>Critical Failure</strong> As failure, but the persistent fire damage is @Damage[5d6[persistent,fire]].</p>"
+ },
+ "186": {
+  "name": "Rebuild",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "divine",
+   "earth",
+   "healing"
+  ],
+  "html": "<p>The desecrated guardian draws in rubble from the surrounding area to rebuild its damaged body. It recovers @Damage[8d6[healing]] Hit Points. It can only use this ability if it is near suitable rock or rubble.</p>"
+ },
+ "228": {
+  "name": "Medic!",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "healing"
+  ],
+  "html": "<p>The hunters bandage an adjacent creature. The target regains @Damage[(5d8+20)[healing]] Hit Points, after which the target is immune to this ability for 1 day.</p>"
+ },
+ "530": {
+  "name": "Luminous Pattern",
+  "type": "action",
+  "actions": 2,
+  "traits": [],
+  "html": "<p>The sprites glow brightly, flying in a shifting pattern of light. All creatures within @Template[emanation|distance:20]{20 feet} become @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled} for 1 minute (@Check[will|dc:16|options:area-effect,inflicts:dazzled] negates).</p>"
  }
 }

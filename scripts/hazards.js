@@ -399,6 +399,8 @@ async function pressNow(message, action, slug, targetUuids = null, fromUser = nu
     // (Recheck 4/5: a volley cancelled partway — its own recipients and who's rolled kept on the card, read back; the next press rolls only
     // its recipients still left, whatever is selected now. A recipient gone: the GM ends that volley. Its progress not saved: no automatic
     // continuation — the GM is told what's left. A finished or ended volley clears it, so a later press is a fresh attack.)
+    // (Recheck 6: another Strike while a volley is unfinished would lose it — refused until that volley is resumed or ended.)
+    if (state.partial?.left?.length && state.partial.slug !== slug) throw new Error(`${state.partial.label} is unfinished (still to roll at ${state.partial.left.join(", ")}): press it to resume, or End that volley, first`);
     const partial = state.partial?.slug === slug ? state.partial : null;
     let recipients;
     if (partial) {
