@@ -49,6 +49,19 @@ const waiting = new Map();
 // (Other parts' card controls through the same writer — the swallow damage card's Apply: registerGMAction(name, (message, data) => …).)
 const GM_ACTIONS = new Map();
 export const registerGMAction = (name, run) => GM_ACTIONS.set(name, run);
+// A plan of several ways with at least one card among them (scripts/hazards.js's too: Pungent Cloud's with or without an open flame).
+export const modesWithCards = (plan) => plan?.builtin === "modes" && plan.modes.some((mode) => mode.plan && (mode.plan.builtin === "cast-spell" || (mode.plan.builtin && !["no-effect", "modes"].includes(mode.plan.builtin)) || ((mode.plan.trigger?.event ?? "use") === "use" && cardCheck(mode.plan))));
+export async function postModeCard({ plan, item, sourceToken, tokens = [], warning = null }) {
+    const state = createModeCard({
+        modes: plan.modes.map((mode) => (mode.plan?.builtin === "cast-spell" && mode.plan.spell?.uuid && !mode.plan.spell.name ? { ...mode, name: fromUuidSync(mode.plan.spell.uuid)?.name ?? mode.name } : mode)),
+        ability: { name: item.name, uuid: item.uuid },
+        source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
+        targets: tokens.map((token) => targetEntry(token, null)),
+        warning: [warning, ...(plan.all ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
+        all: Boolean(plan.all)
+    });
+    return ChatMessage.create({ content: cardHTML(state), speaker: ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flags: { [MODULE_ID]: { [FLAG]: state } } });
+}
 export function asGM(message, action, targetId, data) {
     const gm = game.users?.activeGM;
     if (!gm || gm.isSelf) return serially(message, () => press(message, action, targetId, data));
@@ -568,18 +581,8 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
     // Used in one of several ways (two breath weapons): the GM picks the way on the card.
     // (Batch 179: or one that casts a spell, Hilarious Exhalation's Laughing Gas.)
     // (Batch 273: or ways that are builtins — a stance or a self-effect of its choice, a maneuver against everyone around it.)
-    if (plan?.builtin === "modes" && plan.modes.some((mode) => mode.plan && (mode.plan.builtin === "cast-spell" || (mode.plan.builtin && !["no-effect", "modes"].includes(mode.plan.builtin)) || ((mode.plan.trigger?.event ?? "use") === "use" && cardCheck(mode.plan))))) {
-        const state = createModeCard({
-            // (Batch 287, Domain Wall: a way that casts a spell linked with no label — named by PF2e's compendium index.)
-            modes: plan.modes.map((mode) => (mode.plan?.builtin === "cast-spell" && mode.plan.spell?.uuid && !mode.plan.spell.name ? { ...mode, name: fromUuidSync(mode.plan.spell.uuid)?.name ?? mode.name } : mode)),
-            ability: { name: item.name, uuid: item.uuid },
-            source: { actorUuid: item.actor.uuid, tokenUuid: sourceToken?.uuid ?? null, name: sourceToken?.name ?? item.actor.name },
-            targets: [...chosenTargets].map((token) => targetEntry(token, null)),
-            // (Batch 274: every way in turn, Dragonspeech's three Words; its notes on the card.)
-            warning: [warning, ...(plan.all ? plan.notes ?? [] : [])].filter(Boolean).join(" ") || null,
-            all: Boolean(plan.all)
-        });
-        await ChatMessage.create({ content: cardHTML(state), speaker: ChatMessage.getSpeaker({ actor: item.actor, token: sourceToken ?? undefined }), flags: { [MODULE_ID]: { [FLAG]: state } } });
+    if (modesWithCards(plan)) {
+        await postModeCard({ plan, item, sourceToken, tokens: [...chosenTargets], warning });
         return;
     }
     // It heals itself (Abyssal Healing, Vine Splint; batch 24): PF2e's own healing roll, with its buttons to apply it; its
@@ -2193,7 +2196,7 @@ async function noteEffect(actor, note, state) {
         // (2026-10-20: a note Effect may carry PF2e's own rules — a misfortune's RollTwice, Concealed while Invisible — then it's a real one; once:
         // for one roll, gone after it, scripts/escape.js.)
         // (2026-10-20: note.saveEnds, a new save at its turns that ends it — src/live/recurring.js, scripts/recurring.js.)
-        flags: { [MODULE_ID]: { note: { source: state.source.actorUuid }, ...(note.once ? { once: true } : {}), ...(recurring ? { saveEnds: { ...recurring, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(lasting ? { whilePersistent: lasting } : {}), ...(escapeDC ? { escape: { dc: escapeDC, ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(inside ? { whileInside: inside } : {}) } },
+        flags: { [MODULE_ID]: { note: { source: state.source.actorUuid }, ...(note.once ? { once: true } : {}), ...(note.delayedSave ? { delayedSave: { ...note.delayedSave, source: state.source.actorUuid, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(recurring ? { saveEnds: { ...recurring, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(lasting ? { whilePersistent: lasting } : {}), ...(escapeDC ? { escape: { dc: escapeDC, ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(inside ? { whileInside: inside } : {}) } },
         system: {
             description: { value: `<p>${escape(note.text)}${escape(recurringNote(recurring))}</p>${lasting && !/\bpersistent\b/i.test(note.text) ? `<p>It lasts while taking persistent ${escape(lasting)} damage.</p>` : ""}${escapeDC ? `<p>${escape(escapeWords({ dc: escapeDC }).trim())}</p>` : ""}${inside ? "<p>It lasts while it stays inside the area.</p>" : ""}<p>From <strong>${escape(state.ability.name)}</strong> (${escape(state.source.name)}).</p>` },
             duration,

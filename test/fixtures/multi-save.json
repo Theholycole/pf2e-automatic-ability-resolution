@@ -1,0 +1,71 @@
+{
+ "13": {
+  "name": "Crack",
+  "type": "reaction",
+  "actions": null,
+  "traits": [],
+  "html": "<p><strong>Trigger</strong> Two or more creatures step onto the ice in area <strong>M8</strong></p><hr /><p><strong>Effect</strong> The ice beneath the party cracks. All creatures in area <strong>M8</strong> must attempt a @Check[reflex|dc:30] save. On a failure, they fall into the freezing water, whereupon they must succeed at a basic @Check[fortitude|dc:30] save against @Damage[(4d10+22)[cold]] damage. On a critical failure, the creature must start holding their breath or risk drowning as their muscles lock and they begin to sink. A creature must spend an action to Swim to the shore and must then succeed at a @Check[athletics|dc:30] check to Climb up out of the water.</p>"
+ },
+ "28": {
+  "name": "Exploding Jar",
+  "type": "reaction",
+  "actions": null,
+  "traits": [],
+  "html": "<p><strong>Trigger</strong> A creature or object weighing at least 50 pounds is placed on one of the flagstones running north to south on the west side of the yard (marked \"T\" on the map)</p>\n<hr />\n<p><strong>Effect</strong> A glass jar containing purple dye and a thunderstone pop from the ground between the flagstones. The sudden movement causes the thunderstone to clink against the jar and explode. All creatures in a @Template[burst|distance:10]{10-foot radius} take @Damage[2[sonic]] damage and must succeed at a @Check[fortitude|dc:17|traits:hazard,trap,mechanical] save or be @UUID[Compendium.pf2e.conditionitems.Item.9PR9y0bi4JPKnHPR]{Deafened} for 1 round. In addition, each creature in that area is splattered with purple dye and showered with glass, taking @Damage[(1d4+2)[piercing]] damage (@Check[reflex|dc:20|basic|traits:hazard,trap,mechanical]). Creatures splattered with purple dye take a -1 circumstance penalty to Charisma-based skill checks. Fully dying the affected hair or clothing removes this penalty. Dyed skin fades after a week but can be covered up with a successful @Check[deception|dc:12|traits:hazard,trap,mechanical,action:disguise]{Disguise check} and the appropriate cosmetics.</p>"
+ },
+ "31": {
+  "name": "Breath Weapon",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "acid",
+   "primal"
+  ],
+  "html": "<p>The cairn linnorm expels a @Template[cone|distance:60] of void energy-infused acid, dealing @Damage[19d6[acid]|options:area-damage] damage to creatures in the area (@Check[reflex|dc:40|basic|options:area-effect] save). The acid also saps the life out of affected creatures. At the beginning of the linnorm's next turn, each creature that failed the Reflex save must succeed at a @Check[fortitude|dc:40|traits:damaging-effect] save or become @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1} (@UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 2} on a critical failure).</p>\n<p>The cairn linnorm can't use Breath Weapon again for [[/gmr 1d4 #Recharge Breath Weapon]]{1d4 rounds}.</p>"
+ },
+ "38": {
+  "name": "Corrosive Breath",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "acid",
+   "poison",
+   "primal"
+  ],
+  "html": "<p>The tarn linnorm can expel either a @Template[line|distance:120] or a @Template[cone|distance:60] of acid, dealing @Damage[20d6[acid]|options:area-damage] damage to creatures within the area (@Check[reflex|dc:44|basic|options:area-effect] save).</p>\n<p>The linnorm can't use Corrosive Breath or Double Breath again for [[/gmr 1d4 #Recharge Corrosive Breath or Double Breath]]{1d4 rounds}.</p>\n<p>The acid creates toxic fumes. At the beginning of the linnorm's next turn, those who failed the breath weapon's Reflex save must succeed at a @Check[fortitude|dc:42] or gain @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 4} from the poisonous fumes.</p>"
+ },
+ "60": {
+  "name": "Tendril Entanglement",
+  "type": "reaction",
+  "actions": null,
+  "traits": [],
+  "html": "<p><strong>Trigger</strong> a creature moves into a square adjacent to the bud pile or into the square the bud pile occupies</p><hr /><p><strong>Effect</strong> The doldrum bud pile whips out numerous tendrils, attempting to grab the creature. The target must attempt a @Check[reflex|dc:31] save.</p><hr /><p><strong>Critical Success</strong> The target dodges the tendril and is unaffected.</p>\n<p><strong>Success</strong> A couple of tendrils latches on to the target. The target becomes @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed}. The target can @UUID[Compendium.pf2e.actionspf2e.Item.SkZAQRkLLkmBQNB9]{Escape} by attempting an Athletics or Acrobatics skill check of DC 31. The first time they fail to Escape each round, however, the bud pile constricts, dealing @Damage[(2d12+20)[bludgeoning]] damage.</p>\n<p><strong>Failure</strong> Several tendrils grab the target. The target becomes grabbed and must make a @Check[fortitude|dc:33] save or fall @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}. If the target cannot breathe in water, they begin to suffocate. The DC to Escape increases to 36.</p>\n<p><strong>Critical Failure</strong> As failure, except the DC to Escape increases to 38.</p>"
+ },
+ "65": {
+  "name": "Pungent Cloud",
+  "type": "reaction",
+  "actions": null,
+  "traits": [],
+  "html": "<p><strong>Trigger</strong> The door to area <strong>B11</strong> is opened or a creature enters the area, or any open flame is brought into area <strong>B11</strong></p><hr /><p><strong>Effect</strong> The musky fog filling the perfume laboratory billows out into the hall, spreading 5 feet from the doorway and expanding by another 5 feet each round the door remains open. All creatures within the fog become @UUID[Compendium.pf2e.conditionitems.Item.DmAIPqOBomZ7H95W]{Concealed}, and all creatures outside the fog become concealed to creatures within it. Creatures in the fog must succeed at a @Check[fortitude|dc:45|traits:poison|options:area-effect,inflicts:sickened] save or become @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure); this is a poison effect. If the pungent cloud was triggered by open flame, chemicals in the air ignite into a flash of fire, dealing @Damage[6d6[fire],6d6[poison]|options:area-damage] damage to all creatures in the area (@Check[reflex|dc:45|basic|options:area-effect] save), after which the pungent cloud disperses. The hazard then rolls initiative.</p>"
+ },
+ "69": {
+  "name": "Soul-Melting Breath",
+  "type": "action",
+  "actions": 2,
+  "traits": [
+   "acid",
+   "divine"
+  ],
+  "html": "<p>Lythazossa expels a @Template[type:cone|distance:60] of ghostly acid that melts a creature's very soul, dealing @Damage[20d6[spirit]|options:area-damage] damage to creatures in the area (@Check[will|dc:42|basic] save). The ghostly acid also saps the life from affected creatures. At the beginning of Lythazossa's next turn, each creature that failed the Reflex save must succeed at a @Check[fortitude|dc:42] save or become @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1} (@UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 2} on a critical failure). Lythazossa can't use Soul-Melting Breath again for [[/gmr 1d4 #Recharge Soul-Melting Breath]]{1d4 rounds}.</p>"
+ },
+ "78": {
+  "name": "Roar",
+  "type": "action",
+  "actions": 1,
+  "traits": [
+   "fear",
+   "sonic"
+  ],
+  "html": "<p>Zogototaru looms and screeches ferociously. Creatures in a @Template[cone|distance:60] take @Damage[6d6[sonic]] damage (@Check[fortitude|dc:29|basic] save) and must attempt a @Check[will|dc:29] save.</p>\n<p><strong>Critical Success</strong> No effect.</p>\n<p><strong>Success</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}.</p>\n<p><strong>Failure</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2}.</p>\n<p><strong>Critical Failure</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.9PR9y0bi4JPKnHPR]{Deafened} for [[/gmr 1d6 #rounds]]{1d6 rounds} and is @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 3}.</p>"
+ }
+}

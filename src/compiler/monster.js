@@ -10,6 +10,7 @@
 // - Skill-check abilities written like basic actions ("Athletics check against
 //   the target's Reflex DC"): compiled as basic actions are.
 
+import { multiSave } from "./multi-save.js";
 import { gmFallback } from "./gm-fallback.js";
 import { gmDecided } from "./gm-decided.js";
 import { readSummon } from "./summons.js";
@@ -10527,7 +10528,8 @@ export function compileMonsterAbility(source, options = {}) {
     // (Batch 75: "If the creature was already Slowed …, a failed save causes it to be Petrified permanently" — read on its own, set aside
     // for the other readings, and put back on the failures' condition after them.)
     const escalation = readEscalation(html);
-    const read = compileAbilityText(escalation ? withDescription(modernItem(source), html.replace(escalation.raw, "")) : source, options);
+    // (2026-12-20, Astra's save-card audit: a second save the first leads to, or beside it, or later — src/compiler/multi-save.js.)
+    const read = multiSave(modernItem(source), compileAbilityText(escalation ? withDescription(modernItem(source), html.replace(escalation.raw, "")) : source, options), options.actor ?? null);
     // A condition that grows with each later failure (batch 74), a worse one for a creature that already has it (batch 75).
     if (read?.resolution?.outcomes) {
         stackConditions(read.resolution.outcomes, html);

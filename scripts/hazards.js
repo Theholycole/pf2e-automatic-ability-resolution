@@ -19,7 +19,7 @@ import { mentionsStrike, parseDisable } from "../../pf2e-resolution-core/src/tex
 import { cardCheck } from "../src/live/card.js";
 import { openCard } from "./outstanding.js";
 import { ARMED, disableOption, disableProgress, entered, progressKey, promptHTML, prompts, turnHTML } from "../src/live/hazards.js";
-import { aimable, aimedAt, isActiveGM, postCard, registerGMWork, viaActiveGM } from "./live.js";
+import { aimable, aimedAt, isActiveGM, modesWithCards, postCard, postModeCard, registerGMWork, viaActiveGM } from "./live.js";
 import { serially as queued } from "./serial.js";
 import { noteToGM } from "./recharge.js";
 
@@ -179,6 +179,11 @@ async function fire(hazard, creature) {
             const area = plan.targeting?.area || AREA_WORDS.test(htmlToPlainText(item.system?.description?.value ?? ""));
             const tokens = area ? [...new Set([creature, ...inItsRegions(hazard)])] : [creature];
             await postCard({ plan, item, sourceActor: actor, sourceToken: hazard, tokens });
+            fired.push(item.name);
+        } else if (modesWithCards(plan) && (plan.trigger?.event ?? "use") === "use") {
+            // (Its ways — Pungent Cloud's with or without an open flame —: the GM picks on the card.)
+            const area = plan.modes.some((mode) => mode.plan?.targeting?.area) || AREA_WORDS.test(htmlToPlainText(item.system?.description?.value ?? ""));
+            await postModeCard({ plan, item, sourceToken: hazard, tokens: area ? [...new Set([creature, ...inItsRegions(hazard)])] : [creature] });
             fired.push(item.name);
         } else if (mentionsStrike(item.system?.description?.value)) strikes = true;
         else {

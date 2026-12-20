@@ -18,6 +18,7 @@ export function setUpRecurring() {
     });
     Hooks.on("pf2e.startTurn", (combatant) => {
         if (isActiveGM()) atTurn(combatant, "start").catch((error) => console.error(`${MODULE_ID} | start-of-turn save`, error));
+        if (isActiveGM()) delayedAt(combatant).catch((error) => console.error(`${MODULE_ID} | a delayed save`, error));
     });
     Hooks.on("createChatMessage", (message) => {
         if (isActiveGM()) rolled(message).catch((error) => console.error(`${MODULE_ID} | a repeated save's roll`, error));
@@ -56,6 +57,46 @@ async function atTurn(combatant, timing) {
         const card = await ChatMessage.create({ content: recurringCardHTML(state), speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: token ?? undefined }), ...(secret ? { whisper: audienceOf(actor) } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } });
         if (card?.id) await effect.update({ [`flags.${MODULE_ID}.saveEnds.lastCard`]: card.id }).catch(() => null);
     }
+}
+
+// (2026-12-20, Astra's save-card audit: "At the beginning of the linnorm's next turn, each creature that failed … must succeed at a Fortitude
+// save or become drained 1" — a note Effect flagged delayedSave on each creature that failed; at the start of its source's next turn, one save
+// card each (a GM's yes first when the text named another save), the condition by its degree, then the note gone. Its card id kept on the
+// Effect, so a reload or a second start of turn doesn't post another.)
+async function delayedAt(combatant) {
+    const source = combatant.actor;
+    const combat = combatant.parent ?? game.combat;
+    if (!source || !combat) return;
+    for (const other of combat.combatants ?? []) {
+        const actor = other.actor;
+        if (!actor) continue;
+        for (const effect of [...(actor.itemTypes?.effect ?? [])]) {
+            const flag = effect.flags?.[MODULE_ID]?.delayedSave;
+            if (!flag || flag.source !== source.uuid || flag.lastCard) continue;
+            const token = other.token ?? null;
+            const secret = hiddenToken(token);
+            const state = { kind: "recurring", delayed: true, actorUuid: actor.uuid, tokenUuid: token?.uuid ?? null, effectId: effect.id, name: token?.name ?? actor.name, ability: effect.flags?.[MODULE_ID]?.ability ?? effect.name, what: flag.what ?? effect.name, save: flag.save, dc: flag.dc, gate: flag.gate ?? null, status: flag.gate ? "gate" : "open", ...(secret ? { secret: true } : {}) };
+            await effect.update({ [`flags.${MODULE_ID}.delayedSave.lastCard`]: "posting" });
+            const card = await ChatMessage.create({ content: recurringCardHTML(state), speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: token ?? undefined }), ...(secret ? { whisper: audienceOf(actor) } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } });
+            if (card?.id) await effect.update({ [`flags.${MODULE_ID}.delayedSave.lastCard`]: card.id }).catch(() => null);
+        }
+    }
+}
+async function delayedRolled(card, state, actor, effect, degree, done, said) {
+    const flag = effect.flags[MODULE_ID].delayedSave;
+    if (flag.lastCard && flag.lastCard !== card.id) return done(`${said}; another card for it was posted.`);
+    const condition = flag.conditions?.[degree] ?? null;
+    let line = `${said}: no effect.`;
+    if (condition) {
+        const held = actor.itemTypes.condition.find((entry) => entry.slug === condition.slug && entry.active !== false);
+        if (!held || (Number(held.value) || 0) < condition.value) {
+            if (held) await game.pf2e.ConditionManager.updateConditionValue(held.id, actor, condition.value);
+            else await actor.increaseCondition(condition.slug, condition.value ? { value: condition.value } : {});
+        }
+        line = `${said}: ${condition.slug}${condition.value ? ` ${condition.value}` : ""}.`;
+    }
+    if (actor.items.has(effect.id)) await effect.delete();
+    return done(line);
 }
 
 // (2026-12-20, Astra's full Ability review standards 2/3.) The condition an escalate tracker steps: the one it recorded, by id; an older
@@ -107,6 +148,7 @@ async function rolled(message) {
     const token = state.tokenUuid ? await fromUuid(state.tokenUuid) : null;
     const said = `${state.name}: ${DEGREE_WORDS[context.outcome] ?? context.outcome}`;
     const done = (result) => card.update({ content: recurringCardHTML({ ...state, status: "done", result }), [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "done", result } });
+    if (state.delayed) return actor && effect?.flags?.[MODULE_ID]?.delayedSave ? delayedRolled(card, state, actor, effect, context.outcome, done, said) : done(`${said}; the effect was already gone.`);
     if (!actor || !effect || !flag) return done(`${said}; the effect was already gone.`);
     // (A card from an earlier turn than the tracker's latest: refused — it can't end a later turn's effect.)
     if (state.turn && flag.lastCard && flag.lastCard !== card.id) return done(`${said}; a newer save card replaced this one.`);
@@ -157,6 +199,13 @@ async function press(message, action) {
     if (action === "yes" || action === "no") {
         if (!game.user.isGM) return ui.notifications.warn("The GM answers this.");
         const next = action === "yes" ? { ...state, status: "open" } : { ...state, status: "done", result: `${state.name}: no save this turn.` };
+        // (A delayed save the GM says doesn't apply: its note goes too.)
+        if (action === "no" && state.delayed) {
+            const actor = await fromUuid(state.actorUuid).catch(() => null);
+            const effect = actor?.items?.get?.(state.effectId);
+            if (effect?.flags?.[MODULE_ID]?.delayedSave) await effect.delete();
+            next.result = `${state.name}: it doesn't qualify; no save.`;
+        }
         return message.update({ content: recurringCardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     }
     if (action !== "roll" || state.status !== "open") return;
