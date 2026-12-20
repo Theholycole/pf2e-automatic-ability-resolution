@@ -31,3 +31,33 @@ test("Tangling Kelp: a slashing weapon offered; piercing, unarmed or ranged not;
     assert.equal(unknown.length, 1);
     assert.match(JSON.stringify(unknown[0]), /bludgeoning or slashing one\?/);
 });
+
+test("Tangling Kelp: a slashing spell attack isn't a weapon", async () => {
+    assert.equal((await attack(["item:type:spell", "item:damage:type:slashing"])).length, 0);
+});
+
+// (Recheck 43) On Use, the card is on the one creature that set it off, fixed; that creature gone, nothing is posted or spent.
+test("a triggering-creature card: fixed to it; gone, refused before anything is spent", async () => {
+    const offers = await attack(["item:damage:type:slashing"]);
+    const { __gmWorkForTests } = await import("../scripts/live.js");
+    const run = __gmWorkForTests("reaction");
+    const made = [];
+    globalThis.ui = { notifications: { warn() {}, error() {}, info() {} } };
+    globalThis.foundry = { utils: { deepClone: structuredClone, randomID: () => "r" }, applications: { api: { DialogV2: { confirm: async () => true } } } };
+    const message = (data) => ({ id: "offer", ...structuredClone(data), async update(changes) { for (const [key, value] of Object.entries(changes)) { const path = key.split("."); const last = path.pop(); path.reduce((o, k) => (o[k] ??= {}), this)[last] = value; } return this; } });
+    const create = ChatMessage.create;
+    ChatMessage.create = async (data) => { made.push(data); return { id: `c${made.length}`, ...data }; };
+    try {
+        const gone = message(offers[0]);
+        const fromUuid = globalThis.fromUuid;
+        globalThis.fromUuid = async (uuid) => (uuid === "Token.h" ? null : fromUuid(uuid));
+        await assert.rejects(run(gone, { action: "use" }), /isn't on the scene any more/);
+        globalThis.fromUuid = fromUuid;
+        assert.equal(made.length, 0);
+        const fine = message(offers[0]);
+        await run(fine, { action: "use" }).catch(() => null);
+        const card = made.find((data) => data.flags?.["pf2e-automatic-ability-resolution"]?.card);
+        if (card) assert.equal(card.flags["pf2e-automatic-ability-resolution"].card.plan.lockTargets, true);
+        else assert.fail(`no card posted: ${JSON.stringify(made).slice(0, 300)}`);
+    } finally { ChatMessage.create = create; }
+});

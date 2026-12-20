@@ -9,7 +9,7 @@ const reaction = (name, html) => compileAbility({ type: "action", name, system: 
 const rows = (plan) => ["criticalSuccess", "success", "failure", "criticalFailure"].map((degree) => plan.resolution.outcomes[degree]);
 
 test("triggers: moving away from it in its reach; a melee attack with a bludgeoning or slashing weapon", () => {
-    assert.deepEqual(readReactionTrigger("A creature within the alapolo's reach attempts to move away from the alapolo"), { event: "provoke", reaction: true, triggers: ["leave"], within: "reach" });
+    assert.deepEqual(readReactionTrigger("A creature within the alapolo's reach attempts to move away from the alapolo"), { event: "provoke", reaction: true, triggers: ["leave"], within: "reach", away: true });
     assert.deepEqual(readReactionTrigger("A creature attempts a melee attack against a zombie grindylow with a bludgeoning or slashing weapon"), { event: "attacked", reaction: true, melee: true, weapon: true, damageTypes: ["bludgeoning", "slashing"] });
     assert.equal(readReactionTrigger("A creature attempts to move away from the alapolo"), null);
 });

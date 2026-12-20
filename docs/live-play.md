@@ -3486,3 +3486,17 @@ A condition's `duration.saveEnds` (batch 311's monster reading, "It can attempt 
   it Escapes or leaves the cloud (the GM removes it). The difficult terrain is a note.
 - **Rollout Trample**: its Trample with Stunned 1 on a critical failure; the GM confirms Wheels Up on the printed words before the card. Unfurl, a note.
 - **Drill Deeper** (straight after a hand drill hit): 1d8 piercing whatever the save; 1d6 bleed on a failure, 2d6 on a critical failure.
+
+Recheck 43 changes: the reaction cards above are fixed to the creature that set them off (a triggering creature gone: refused, nothing spent).
+Kelp isn't offered for a spell attack. Snatch Up fires only on leaving the swarm's space (not a step inside it); Cloying Pull only on a move that
+takes the creature farther from it. Hundred Deadly Feet is offered only for a creature it holds (another known holder: not offered; a hold of unknown
+source: the GM is asked). Drill Deeper is used only straight after a hand drill hit, on that creature, once. Rollout Trample's question shows "It is
+Wheels Up".
+
+## Position family, part 3
+
+- **Transpose**: the Will save on up to two creatures within 50 feet; the swap or move on a failure is the GM's, only when no target succeeded.
+- **Ravenous Winds**: the Fortitude save on one creature per troop segment; the pull (and any fall) the GM's.
+- **Infernal Detonations**: its fire damage, rolled once, on the creatures on the patch the GM targets.
+- **Ripping Grab**: two ways — ripped free of Pin to the Sky (its piercing damage, Grabbed) or the grab only; Grabbed until the end of its next turn.
+- **Trampling Charge** (Molog) stays the GM's: the damage is Bloodwing's claw, another creature's Strike.

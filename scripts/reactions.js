@@ -36,7 +36,7 @@ import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
 import { serially as queued } from "./serial.js";
-import { aimedAt, healSelf, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { aimedAt, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -201,6 +201,17 @@ async function onMove(token, movement) {
             if (trigger.sizes?.length && !trigger.sizes.includes(SIZE_WORDS[token.actor?.size] ?? token.actor?.size)) return false;
             const radius = provokeRadius(actor, trigger.within);
             const insides = path.map((at) => distanceFeet(box(monster, grid.size), box(token, grid.size, at), grid) <= radius);
+            // (Recheck 43, Snatch Up: "leaves the swarm's space" — from sharing its space to sharing none of it, not a step inside it.)
+            if (trigger.within === 0 && trigger.triggers.includes("leave")) {
+                const area = box(monster, grid.size);
+                const overlaps = path.map((at) => { const b = box(token, grid.size, at); return b.x < area.x + area.w && area.x < b.x + b.w && b.y < area.y + area.h && area.y < b.y + b.h; });
+                return overlaps.some((inside, index) => index > 0 && overlaps[index - 1] && !inside);
+            }
+            // (Recheck 43, Cloying Pull: "attempts to move away from" it — starting in its reach, each step taking it farther.)
+            if (trigger.away) {
+                const distances = path.map((at) => distanceFeet(box(monster, grid.size), box(token, grid.size, at), grid));
+                return distances[0] <= radius && distances.some((feet, index) => index > 0 && feet > distances[index - 1]);
+            }
             return (trigger.triggers.includes("leave") && leftReach(insides)) || (trigger.triggers.includes("move") && insides.some(Boolean)) || (trigger.triggers.includes("enter") && !insides[0] && insides.some(Boolean));
         });
         if (own) {
@@ -543,7 +554,11 @@ async function escapeAnswers(message, context, scene, combat, escaper) {
                 const strikes = meleeStrikes(actor, `(${plan.strike} only)`);
                 if (strikes.length) return offer({ kind: "strike", item, monster, actor, target: escaper, strikes, trigger: why });
             }
-            if (plan.trigger?.reaction && plan.trigger.event === "escape-failed" && (!plan.trigger.critical || critical)) return offer({ kind: "card", item, monster, actor, target: escaper, trigger: why, free: !!plan.trigger.free });
+            // (Recheck 43, Hundred Deadly Feet: a creature this one holds — Grabbed or Restrained, not by another known holder; a hold of unknown
+            // source, the GM is asked.)
+            const hold = plan.trigger?.reaction && plan.trigger.event === "escape-failed" ? holdState(monster, escaper) : null;
+            if (hold === "no" || hold === "other") continue;
+            if (plan.trigger?.reaction && plan.trigger.event === "escape-failed" && (!plan.trigger.critical || critical)) return offer({ ...(hold === "unknown" ? { confirm: `Is ${escaper.name} held by ${monster.name}?` } : {}), kind: "card", item, monster, actor, target: escaper, trigger: why, free: !!plan.trigger.free });
         }
     }
 }
@@ -677,6 +692,9 @@ async function defend(message, context, scene, combat, attacker) {
     const unarmed = options.includes("item:category:unarmed") || options.includes("item:trait:unarmed");
     const grid = gridOf(scene);
     const distance = feetBetween(mine.token, attacker, grid);
+    // (Batch 248: a spell attack — PF2e 8.5 types it "attack-roll" with "item:type:spell".)
+    const spellAttack = context.type === "spell-attack-roll" || options.includes("item:type:spell");
+    const dealt = [...new Set(options.map((option) => /^item:damage:type:(\w+)$/.exec(option)?.[1]).filter(Boolean))];
     for (const { item, plan } of mine.reactions) {
         // Hypnotic Tattoos, Venom Spit: targeted by the attack (batch 18). PF2e has rolled it already: the GM sets it aside when
         // the reaction's result stops it.
@@ -685,9 +703,9 @@ async function defend(message, context, scene, combat, attacker) {
             // (Position family, Tangling Kelp: "with a bludgeoning or slashing weapon" — not an unarmed attack; a weapon known to deal neither type
             // doesn't set it off; one of unknown type, the GM confirms.)
             let confirm = null;
-            if (trigger.weapon && unarmed) continue;
+            // (Recheck 43: nor a spell attack.)
+            if (trigger.weapon && (unarmed || spellAttack)) continue;
             if (trigger.damageTypes?.length) {
-                const dealt = options.map((option) => /^item:damage:type:(\w+)$/.exec(option)?.[1]).filter(Boolean);
                 if (dealt.length && !dealt.some((type) => trigger.damageTypes.includes(type))) continue;
                 if (!dealt.length) confirm = `Is ${attacker.name}'s weapon a ${trigger.damageTypes.join(" or ")} one?`;
             }
@@ -698,7 +716,6 @@ async function defend(message, context, scene, combat, attacker) {
             // (Recheck 9, Slime Squirt, Internal Furnace: damage of those types — a Strike known to deal none of them doesn't set it off; otherwise
             // the GM confirms the damage before the reaction is spent.)
             const wanted = (plan.trigger.damageTypes ?? []).flatMap((type) => (type === "physical" ? ["bludgeoning", "piercing", "slashing"] : [type]));
-            const dealt = options.map((option) => /^item:damage:type:(\w+)$/.exec(option)?.[1]).filter(Boolean);
             if (wanted.length && dealt.length && !dealt.some((type) => wanted.includes(type))) continue;
             // (Recheck 10, Internal Furnace: "hits it with a physical attack" — the hit is known; only its kind may need asking, and a known physical one needs no question.)
             const physicalHit = plan.trigger.touchToo;
@@ -707,8 +724,7 @@ async function defend(message, context, scene, combat, attacker) {
         }
         // Only a hit it could undo (turning a miss into a critical miss rarely matters).
         // (Only melee or only ranged attacks when the trigger says so; what else it does, a note: "then Strides up to half its Speed".)
-        // (Batch 248: a spell attack only, spellOnly — PF2e 8.5 types it "attack-roll" with "item:type:spell".)
-        const spellAttack = context.type === "spell-attack-roll" || options.includes("item:type:spell");
+        // (Batch 248: a spell attack only, spellOnly.)
         if (plan.builtin === "ac-reaction" && Number.isFinite(dc) && hit && (!plan.against || (plan.against === "ranged") === ranged) && (!plan.spellOnly || spellAttack)) {
             const change = higherAC({ total: roll?.total, dc, natural: roll?.dice?.[0]?.total ?? null, outcome: context.outcome }, plan.value);
             if (change) return offer({ kind: "ac", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(change.before)} against it`, note: plan.notes?.join(" ") || null, attack: { messageId: message.id, value: plan.value, ...change } });
@@ -1506,13 +1522,18 @@ async function useClaimed(message, state, actor, monster, slug) {
             // (Batch 132: "an adjacent creature", Electric Reflexes — the offer's creature when it was beside it; live check of batch 254, Objection!'s
             // "the triggering creature".)
             // (Batch 287, Septic Invasion: "the creature it damaged", "the creature its Strike hit" and the like — the one that set it off too.)
-            : ["the attacker", "the creature the Strike hits", "an adjacent creature", "the triggering creature", "the creature it damaged", "the creature it hit", "the creature its Strike hit", "the creature its Strike damaged"].includes(plan.targeting?.target) ? (target?.object ? [target.object] : [])
+            : ["the attacker", "the creature the Strike hits", "an adjacent creature", "the triggering creature", "the creature it damaged", "the creature it hit", "the creature its Strike hit", "the creature its Strike damaged"].includes(plan.targeting?.target) ? (target ? [target.object ?? target] : [])
             // (Batch 300: one creature, and the offer's is it — Consume Soul's dying creature.)
             : state.triggerTarget && !area && target?.object ? [target.object]
             : area?.around === "target" && target ? [target.object ?? target, ...tokensAround(target, Number(area.value) || 0)].filter((token) => token.id !== monster.id)
             : area?.type === "emanation" ? tokensAround(monster, Number(area.value) || 0, { foes: !!area.foes }) : [];
-        if (applications.length) await postEffectCard({ plan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens });
-        else await postCard({ plan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
+        // (Recheck 43: on the one creature that set it off — the token document where it isn't drawn (a GM on another scene); gone, nothing is
+        // posted or spent; the card's creature fixed.)
+        const onTrigger = !area && !ownEffect && !allyEffect && (plan.targeting?.target === "the triggering creature" || (plan.targeting?.target === "the attacker" && ["escape-failed", "escaped"].includes(plan.trigger?.event)));
+        if (onTrigger && !tokens.length) throw new Error(`${state.target?.name ?? "The triggering creature"} isn't on the scene any more; the reaction isn't spent.`);
+        const cardPlan = onTrigger ? { ...plan, lockTargets: true } : plan;
+        if (applications.length) await postEffectCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens: ownEffect ? [] : tokens });
+        else await postCard({ plan: cardPlan, item, sourceActor: actor, sourceToken: monster, tokens, cause: state.free ? "free action" : "reaction" });
         result = applications.length ? `${state.ability.name}: its effect card is posted${ownEffect || tokens.length ? "; Apply gives the effect" : "; target the creatures it affects, then Use my targets"}.` : tokens.length ? `${state.ability.name}: its card is posted.` : `${state.ability.name}: its card is posted; target the creatures it affects, then Use my targets.`;
         // (A free action doesn't use the reaction.)
         if (state.free) return settle(message, state, "used", result);

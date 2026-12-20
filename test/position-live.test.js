@@ -227,3 +227,25 @@ test("Solidify Mist refuses a Large creature; Rollout Trample asks the GM about 
     await live.playAbility(roll, rollPlan, hoop, [small]);
     assert.equal(posted.filter((m) => m.flags?.[ID]?.card).length, 1);
 });
+
+// (Recheck 43) Drill Deeper with no hand drill hit just before: refused, no card; Rollout Trample's question names Wheels Up.
+test("Drill Deeper without its hit refused; Rollout Trample's dialog shows its requirement", async () => {
+    const nils = token("Nils");
+    tokens.set(nils.uuid, nils);
+    const drill = { type: "action", name: "Drill Deeper", uuid: null, actor: nils.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 1 }, traits: { value: ["manipulate"] }, rules: [], description: { value: "<p><strong>Requirements</strong> Nils Kelveken hit a creature with a hand drill Strike with his previous action</p>\n<hr />\n<p><strong>Effect</strong> Nils grabs the drill and twists, drilling deeper into the victim. He automatically deals @Damage[1d8[piercing]] damage, and the creature being drilled into must succeed at a @Check[fortitude|dc:22] save to avoid taking an additional @Damage[1d6[bleed]] (@Damage[2d6[bleed]] on a critical failure).</p>" } } };
+    const drillPlan = compileAbility(drill, { actor: nils.actor, pack: "malevolence-bestiary" });
+    assert.deepEqual([drillPlan.trigger.followUp.strict, drillPlan.lockTargets], [true, true]);
+    posted.length = 0;
+    await live.playAbility(drill, drillPlan, nils, [token("Free"), token("Far")]);
+    assert.equal(posted.filter((m) => m.flags?.[ID]?.card).length, 0);
+    assert.match(warns.at(-1), /can't be used now/);
+    const hoop = token("Hoop2");
+    hoop.actor.items = [{ type: "melee", name: "Ridged Tail", system: { damageRolls: { a: { damage: "2d6+5", damageType: "bludgeoning" } } } }];
+    const roll = { type: "action", name: "Rollout Trample", uuid: null, actor: hoop.actor, system: { slug: null, actionType: { value: "action" }, actions: { value: 3 }, traits: { value: [] }, rules: [], description: { value: "<p><strong>Requirements</strong> The hooplamander is Wheels Up</p>\n<hr />\n<p><strong>Effect</strong> As @UUID[Compendium.pf2e.bestiary-ability-glossary-srd.Item.UNah0bxXxkcZjxO3]{Trample} (Large or smaller, ridged tail, @Check[reflex|dc:22|basic]), except targets that critically fail their Reflex save are @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1}, and the hooplamander Unfurls at the end of its movement.</p>" } } };
+    const rollPlan = compileAbility(roll, { actor: hoop.actor, pack: "howl-of-the-wild-bestiary" });
+    const asked = [];
+    const confirm = foundry.applications.api.DialogV2.confirm;
+    foundry.applications.api.DialogV2.confirm = async (options) => { asked.push(options.content); return false; };
+    try { await live.playAbility(roll, rollPlan, hoop, [token("Kob2", { size: "sm" })]); } finally { foundry.applications.api.DialogV2.confirm = confirm; }
+    assert.match(asked[0], /^<p>Requirement: It is Wheels Up\.<\/p><p>Can it do this now\?<\/p>$/);
+});

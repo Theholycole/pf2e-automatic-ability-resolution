@@ -942,7 +942,7 @@ async function selfPetrifyNow(item, plan, sourceToken) {
 // (State family) The printed words to the GM, "Can it do this now?": true to go on; no dialog or a no, a GM note and false.
 // (Recheck 37: who holds a creature — PF2e's Grabbed doesn't say; the module's own grab Effect does.) "known": this holder's; "other": another's;
 // "unknown": Grabbed or Restrained with no holder recorded; "no": not held, or on another Level.
-function holdState(holder, other) {
+export function holdState(holder, other) {
     const otherDoc = other?.document ?? other;
     const actor = otherDoc?.actor ?? other?.actor;
     if (!actor || !holder || !sameLevel(holder, otherDoc) || (holder.parent && otherDoc?.parent && holder.parent !== otherDoc.parent && holder.parent.id !== otherDoc.parent.id)) return "no";
@@ -995,8 +995,9 @@ async function confirmWords(item, sourceToken, words, question) {
 
 async function confirmPrinted(item, sourceToken, plan) {
     const DialogV2 = foundry?.applications?.api?.DialogV2;
-    const printed = htmlEscape(plan.gmText ?? "");
-    if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>, as printed: ${printed} — turn it on from its sheet if it can.`]); return false; }
+    // (Recheck 43: no printed text kept — the requirement it names, "It is Wheels Up".)
+    const printed = htmlEscape(plan.gmText || (plan.requires ? `Requirement: ${plan.requires}.` : ""));
+    if (!DialogV2?.confirm) { await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>, as printed: ${printed} — ${plan.nativeToggle ? "turn it on from its sheet if it can" : "use it again once it can"}.`]); return false; }
     const yes = await DialogV2.confirm({ window: { title: item.name }, content: `<p>${printed}</p><p>Can it do this now?</p>` }).catch(() => false);
     if (!yes) await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: not used — the GM said it can't now.`]);
     return Boolean(yes);

@@ -3099,7 +3099,9 @@ function followUp(item, actor, basicActions = {}) {
         return {
             ...base(item),
             targeting: { target: "the creature the Strike hits", range: "touch", area: null },
-            trigger: { event: "use", followUp: { strike: name, melee, on, ...(last.listing ? { listing: last.listing } : {}) } },
+            // (Recheck 43: only straight after that hit, on the creature it hit, once.)
+            trigger: { event: "use", followUp: { strike: name, melee, on, strict: true, ...(last.listing ? { listing: last.listing } : {}) } },
+            lockTargets: true,
             resolution: { kind: "save", check: { roll: "save", statistic: drillCheck.statistic, basic: false, against: { dc: "fixed", value: drillCheck.dc } }, sharedDamage: null, outcomes: { criticalSuccess: hurt(auto), success: hurt(auto), failure: hurt(auto, more), criticalFailure: hurt(auto, worst) } },
             notes: [`${auto.replace(/\[(\w+)\]/g, " $1")} damage whatever the save.`]
         };
@@ -3741,6 +3743,8 @@ function escapeBite(item, actor) {
         source: base(item).source,
         activation: { time: "reaction", traits: poison.activation?.traits ?? [] },
         targeting: { target: "the attacker", range: "touch", area: null },
+        // (Recheck 43, Hundred Deadly Feet: on the creature that failed to Escape — fixed.)
+        lockTargets: true,
         trigger: { ...trigger, reaction: true },
         notes: [...(poison.notes ?? []), `It deals ${formula.replace(/\[(\w+)\]/g, " $1").replace(/[()]/g, "")} damage whatever the save.`]
     };
@@ -3806,6 +3810,8 @@ function positionReaction(item, actor) {
     return {
         ...base(item),
         targeting: { target: "the triggering creature", range: null, area: null },
+        // (Recheck 43: on the one creature that set it off — its card's creature fixed.)
+        lockTargets: true,
         trigger: { ...trigger, reaction: true },
         resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes }
     };
@@ -11651,6 +11657,7 @@ function provokeTrigger(text) {
     if (!subject) return null;
     const rest = subject[6];
     const triggers = new Set();
+    let away = false;
     // (Within the swarm, "adjacent": 5 feet.)
     let within = subject[1] || subject[5] || subject[4] ? 5 : Number(subject[2] ?? subject[3]) || (/ within [^ ]+? reach| within reach/.test(trigger.slice(0, trigger.length - rest.length)) ? "reach" : null);
     for (const part of rest.split(/,? or |, /).map((piece) => piece.trim()).filter(Boolean)) {
@@ -11659,6 +11666,7 @@ function provokeTrigger(text) {
         else if (/\b(?:within|in) (?:[\w' -]+?'s? )?reach\b/.test(trigger.slice(0, trigger.length - rest.length)) && new RegExp(String.raw`^attempts to move away from ${SELF}$`).test(part)) {
             triggers.add("leave");
             within ??= "reach";
+            away = true;
         }
         else if (new RegExp(String.raw`^leaves? a (?:square|space) within ${SELF}'s? reach$`).test(part)) {
             triggers.add("leave");
@@ -11711,7 +11719,7 @@ function provokeTrigger(text) {
     }
     if (!triggers.size) return null;
     // "A creature leaves a space within Kas Xi Rai's reach".
-    return { event: "provoke", reaction: true, triggers: [...triggers], within: within ?? "reach", ...(sized ? { sizes: [sized[1].toLowerCase()] } : {}) };
+    return { event: "provoke", reaction: true, triggers: [...triggers], within: within ?? "reach", ...(sized ? { sizes: [sized[1].toLowerCase()] } : {}), ...(away ? { away: true } : {}) };
 }
 
 // "targets the hound with a mental effect" (2026-10-10, batch 17): { event: "targeted-by", traits, spells? } (spells: any spell
