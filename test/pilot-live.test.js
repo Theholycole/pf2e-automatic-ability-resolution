@@ -29,20 +29,24 @@ const build = (id) => { const t = texts[id]; return compileAbility({ type: "acti
 const scene = { uuid: "Scene.test", grid: { size: 100, distance: 5 } };
 function token(name, x) {
     const hp = { value: 1, max: 50 }; const effect = [];
-    const actor = { uuid: `Actor.${name}`, name, isOfType: () => true, system: { attributes: { hp } }, itemTypes: { condition: [], effect }, statuses: new Set(), async update(p) { hp.value = p["system.attributes.hp.value"]; }, async createEmbeddedDocuments(_, es) { effect.push(...es); return es; } };
+    const actor = { uuid: `Actor.${name}`, name, isOfType: () => true, getCondition: (slug) => (slug === "frightened" && actor.frightened ? { value: actor.frightened } : null), system: { attributes: { hp } }, itemTypes: { condition: [], effect }, statuses: new Set(), async update(p) { hp.value = p["system.attributes.hp.value"]; }, async createEmbeddedDocuments(_, es) { effect.push(...es); return es; } };
     return { id: name, uuid: `Token.${name}`, name, parent: scene, x, y: 0, width: 1, height: 1, elevation: 0, actor };
 }
-const src = token("Guardian", 0), ally = token("Ally", 100), far = token("Far", 1200);
-scene.tokens = [src, ally, far];
+const src = token("Guardian", 0), ally = token("Ally", 100), far = token("Far", 1200), bog = token("Bog", 0);
+bog.y = 100; bog.actor.system.traits = { value: ["boggard"] };
+const inside = token("Inside", 0);
+scene.tokens = [src, ally, far, bog];
 globalThis.canvas = { scene };
 globalThis.fromUuid = async (u) => [...scene.tokens, ...scene.tokens.map((t) => t.actor)].find((t) => t.uuid === u);
 const play = (id, targets) => live.playAbility({ name: texts[id].name, actor: src.actor, uuid: null, system: { description: { value: texts[id].html } } }, build(id), src, targets);
 const reset = () => { ally.x = 100; ally.actor.system.attributes.hp.value = 1; ally.actor.itemTypes.effect.length = 0; };
 
-test("Luminous Pattern: everyone within 20 feet, not the GM's targets", async () => {
+test("Luminous Pattern: everyone within 20 feet, not the GM's targets, on posting and on retarget", async () => {
     reset(); const count = posted.length;
     await play(530, [far]);
-    assert.deepEqual(posted[count].flags[ID].card.targets.map((t) => t.name), ["Ally"]);
+    assert.deepEqual(posted[count].flags[ID].card.targets.map((t) => t.name), ["Ally", "Bog"]);
+    await live.asGM(posted[count], "targets", null, { targetUuids: ["Token.Far"] });
+    assert.deepEqual(posted[count].flags[ID].card.targets.map((t) => t.name), ["Ally", "Bog"], "Use my targets refreshes from the source");
 });
 
 test("Medic!: two targets or a far one refused; one that moves away before Apply isn't healed", async () => {
@@ -68,4 +72,42 @@ test("Medic!: a second open card finds the first's immunity; at full Hit Points 
     await play(228, [ally]);
     await live.asGM(posted[next], "apply");
     assert.equal(ally.actor.itemTypes.effect.length, 0);
+});
+
+test("Medic! from the sheet: the user's targets as Foundry keeps them, a Set", async () => {
+    reset(); const count = posted.length;
+    game.user.targets = new Set([ally]);
+    try { await play228FromSheet(); } finally { game.user.targets = new Set(); }
+    assert.equal(posted[count]?.flags[ID].card.targets[0].name, "Ally");
+});
+const play228FromSheet = () => live.playAbility({ name: texts[228].name, actor: src.actor, uuid: null, system: { description: { value: texts[228].html } } }, build(228), src);
+
+test("Destructive Croak: non-boggards within 15 feet whatever is targeted; frightened adds to the one sonic hit; retarget keeps the boggard out", async () => {
+    reset(); const count = posted.length;
+    ally.actor.frightened = 2;
+    const damage = [];
+    const original = live.applyChange;
+    try {
+        await play(541, [far]);
+        const card = posted[count];
+        assert.deepEqual(card.flags[ID].card.targets.map((t) => t.name), ["Ally"]);
+        assert.match(card.flags[ID].card.warning, /Bog left out \(boggard\)/);
+        assert.equal((card.flags[ID].card.warning.match(/twice its frightened value/g) ?? []).length, 1);
+        await live.asGM(card, "targets", null, { targetUuids: ["Token.Bog", "Token.Far"] });
+        assert.deepEqual(card.flags[ID].card.targets.map((t) => t.name), ["Ally"]);
+    } finally { ally.actor.frightened = 0; void original; void damage; }
+});
+
+test("Blood Draining Bites: only the creatures in the swarm's space", async () => {
+    reset(); scene.tokens.push(inside); const count = posted.length;
+    try {
+        await play(528, [far]);
+        assert.deepEqual(posted[count].flags[ID].card.targets.map((t) => t.name).sort(), ["Inside"]);
+    } finally { scene.tokens.pop(); }
+});
+
+test("Umbral Veil: with no melee hit just before, nothing is posted", async () => {
+    reset(); const count = posted.length;
+    await play(534, [far]);
+    assert.equal(posted.length, count);
 });

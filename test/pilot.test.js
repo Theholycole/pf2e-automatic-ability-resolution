@@ -47,3 +47,23 @@ test("Destructive Croak: one 4d6 sonic roll, no save; frightened adds twice its 
     assert.deepEqual([p.resolution.check, p.exceptTrait, p.resolution.outcomes.success.extraByCondition], [{ roll: "automatic" }, "boggard", { slug: "frightened", times: 2, type: "sonic" }]);
     assert.deepEqual(p.trigger.recharge, { formula: "1d4", unit: "rounds" });
 });
+
+// (Reactions: compiled with their creature, as on its sheet.)
+const reaction = (id) => { const t = texts[id]; const actor = { name: t.actor, type: "npc", system: { traits: { value: [] } } }; return compileAbility({ type: "action", name: t.name, actor, system: { slug: null, actionType: { value: t.type }, actions: { value: t.actions }, traits: { value: t.traits }, description: { value: t.html } } }, { actor }); };
+
+test("Slime Squirt: hit by a slashing or piercing melee Strike, the attacker takes 2d10 acid, no save", () => {
+    const p = reaction(570);
+    assert.deepEqual([p.trigger.event, p.trigger.melee, p.trigger.damageTypes, p.resolution.check, p.targeting.target], ["hit-by", true, ["slashing", "piercing"], { roll: "automatic" }, "the triggering creature"]);
+});
+
+test("Internal Furnace: an adjacent hit, 5d8 persistent fire, DC 37 Reflex negates", () => {
+    const p = reaction(100);
+    assert.deepEqual([p.trigger.event, p.trigger.within, p.resolution.check.statistic, p.resolution.check.against.value, p.resolution.sharedDamage.components[0].formula], ["hit-by", 5, "reflex", 37, "5d8[persistent,fire]"]);
+    assert.deepEqual([p.resolution.outcomes.success.damage.multiplier, p.resolution.outcomes.failure.damage.multiplier], [0, 1]);
+});
+
+test("Bolster the Wounded: as its turn ends, hurt, it heals itself 5d10; the threshold cap a GM note", () => {
+    const p = reaction(467);
+    assert.deepEqual([p.trigger.event, p.trigger.wounded, p.targeting.target, p.resolution.native.healing.components[0].formula], ["own-turn-end", true, "self", "5d10"]);
+    assert.match(p.notes.join(" "), /threshold/);
+});

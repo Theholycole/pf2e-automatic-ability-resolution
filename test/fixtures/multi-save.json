@@ -103,6 +103,16 @@
   ],
   "html": "<p><strong>Requirements</strong> The gold defender is not in darkness</p>\n<hr />\n<p><strong>Effect</strong> The gold defender reshapes its skin into a reflective surface that magnifies ambient light into a precise beam that burns all creatures in a @Template[cone|distance:30], dealing @Damage[14d6[fire]|options:area-damage] damage (@Check[reflex|dc:31|name:Light Reflection in Dim Light|options:area-effect,damaging-effect] save if the gold defender is in dim light, @Check[reflex|dc:33|name:Light Reflection in Bright Light|options:area-effect,damaging-effect] save if it's in bright light). It can't use Light Reflection again for [[/gmr 1d4 #Recharge Light Reflection]]{1d4 rounds}.</p>\n<hr />\n<p><strong>Critical Success</strong> The creature takes no damage.</p>\n<p><strong>Success</strong> The creature takes half damage.</p>\n<p><strong>Failure</strong> The creature takes full damage and catches fire, taking @Damage[1d6[persistent,fire]] damage.</p>\n<p><strong>Critical Failure</strong> As failure, but the persistent fire damage is @Damage[5d6[persistent,fire]].</p>"
  },
+ "100": {
+  "name": "Internal Furnace",
+  "type": "reaction",
+  "actions": null,
+  "traits": [
+   "fire"
+  ],
+  "html": "<p><strong>Trigger</strong> A creature adjacent to the Xotanispawn touches it or hits it with a physical attack</p>\n<hr />\n<p><strong>Effect</strong> The triggering creature takes @Damage[5d8[persistent,fire]] damage (@Check[reflex|dc:37|traits:damaging-effect] save to negate).</p>",
+  "actor": "Xotanispawn"
+ },
  "186": {
   "name": "Rebuild",
   "type": "action",
@@ -122,6 +132,17 @@
    "healing"
   ],
   "html": "<p>The hunters bandage an adjacent creature. The target regains @Damage[(5d8+20)[healing]] Hit Points, after which the target is immune to this ability for 1 day.</p>"
+ },
+ "467": {
+  "name": "Bolster the Wounded",
+  "type": "reaction",
+  "actions": null,
+  "traits": [
+   "divine",
+   "healing"
+  ],
+  "html": "<p><strong>Trigger</strong> The tempest ends its turn and is not at maximum HP</p><hr /><p><strong>Effect</strong> The tempest restores @Damage[5d10[healing]] HP. This healing can't increase a tempest's Hit Points beyond the maximum of its current Hit Point threshold.</p>",
+  "actor": "Valkyrie Tempest"
  },
  "528": {
   "name": "Blood Draining Bites",
@@ -154,5 +175,13 @@
    "sonic"
   ],
   "html": "<p>Zungur utters a powerful croak that deals @Damage[4d6[sonic]|options:area-damage] damage to any non-boggard within a @Template[type:emanation|distance:15]. Any creature with the frightened condition takes additional sonic damage equal to twice the value of its frightened condition. Zungur can't use Destructive Croak again for [[/gmr 1d4 #Recharge Destructive Croak]]{1d4 rounds}.</p>"
+ },
+ "570": {
+  "name": "Slime Squirt",
+  "type": "reaction",
+  "actions": null,
+  "traits": [],
+  "html": "<p><strong>Trigger</strong> A creature inflicts slashing or piercing damage on the ba'aupa mdoudu with a melee Strike</p><hr /><p><strong>Effect</strong> The attacking creature takes @Damage[2d10[acid]] damage.</p>",
+  "actor": "Ba'aupa Mdoudu"
  }
 }

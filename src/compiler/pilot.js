@@ -15,6 +15,8 @@ const base = (item, actions) => ({ modelVersion: 13, source: { name: item.name, 
 export function pilotReading(item) {
     if (item?.system?.actionType?.value !== "action") return null;
     const html = String(item.system?.description?.value ?? "");
+    const struck = strikeBack(item, html);
+    if (struck) return struck;
     return areaNegates(item, html) ?? rubbleHeal(item, html) ?? healThenImmune(item, html) ?? spaceBites(item, html) ?? blindingTendril(item, html) ?? croak(item, html);
 }
 
@@ -27,7 +29,7 @@ function spaceBites(item, html) {
     const shared = { rollOnce: true, components: [{ id: "0", formula: `${dice}[${type}]`, type: null, category: null }, { id: "1", formula: `${bleed}[persistent,bleed]`, type: null, category: null }] };
     const passed = { damage: { mode: "shared", multiplier: 0.5, sourceComponentIds: ["0"] }, effects: [] };
     const failed = () => ({ damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0", "1"] }, effects: [{ kind: "condition", slug: "drained", value: Number(drained), duration: null }] });
-    return { ...base(item), targeting: { target: "each creature in its space", range: null, area: null }, trigger: { event: "use" }, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: shared, outcomes: { criticalSuccess: passed, success: { ...passed }, failure: failed(), criticalFailure: failed() } } };
+    return { ...base(item), targeting: { target: "each creature in its space", range: null, area: null, inSpace: true }, trigger: { event: "use" }, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: shared, outcomes: { criticalSuccess: passed, success: { ...passed }, failure: failed(), criticalFailure: failed() } } };
 }
 
 // (Umbral Veil: "blinding them for 1 round (DC 23 Will negates). On a critical failure, they're blind for 1 minute. Creatures with greater
@@ -38,7 +40,7 @@ function blindingTendril(item, html) {
     if (!match) return null;
     const [, requires, time, unit, statistic, dc, critTime, critUnit, immune] = match;
     const blind = (value, u) => ({ kind: "condition", slug: "blinded", value: null, duration: { mode: "fixed", value: Number(value), unit: UNITS[u.toLowerCase()], expiry: "turn-start" } });
-    return { ...base(item), targeting: { target: "the creature it just hit", range: null, area: null }, trigger: { event: "use" }, requires, resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [blind(time, unit)] }, criticalFailure: { ...none(), effects: [blind(critTime, critUnit)], manualInstructions: [] } } }, notes: [`${immune}: the GM leaves them out.`], showNotes: true };
+    return { ...base(item), targeting: { target: "the creature the Strike hits", range: null, area: null }, trigger: { event: "use", followUp: { strike: null, melee: true, on: ["success", "criticalSuccess"], strict: true } }, requires, immuneSense: "greater-darkvision", resolution: { kind: "save", check: { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: { ...none(), effects: [blind(time, unit)] }, criticalFailure: { ...none(), effects: [blind(critTime, critUnit)], manualInstructions: [] } } }, notes: [`${immune}: they're left off the card.`], showNotes: true };
 }
 
 // (Destructive Croak: "deals 4d6 sonic damage to any non-boggard within a 15-foot emanation. Any creature with the frightened condition takes
@@ -50,7 +52,7 @@ function croak(item, html) {
     const [, dice, type, kin, area, distance] = match;
     const hit = { damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0"] }, effects: [], extraByCondition: { slug: "frightened", times: 2, type } };
     const recharge = /\[\[\/gmr (\d+d\d+) #Recharge/i.exec(html)?.[1];
-    return { ...base(item), targeting: { target: null, range: null, area: { type: area.toLowerCase(), value: Number(distance) } }, trigger: { event: "use", ...(recharge ? { recharge: { formula: recharge, unit: "rounds" } } : {}) }, resolution: { kind: "save", check: { roll: "automatic" }, sharedDamage: { rollOnce: true, components: [{ id: "0", formula: `${dice}[${type}]`, type: null, category: null }] }, outcomes: { criticalSuccess: hit, success: { ...hit }, failure: { ...hit }, criticalFailure: { ...hit } } }, exceptTrait: kin.toLowerCase(), showNotes: true, notes: [`Not ${kin}s: they're left off the card.`, `A frightened creature takes ${type} damage equal to twice its frightened value besides.`] };
+    return { ...base(item), targeting: { target: null, range: null, area: { type: area.toLowerCase(), value: Number(distance) }, around: true }, trigger: { event: "use", ...(recharge ? { recharge: { formula: recharge, unit: "rounds" } } : {}) }, resolution: { kind: "save", check: { roll: "automatic" }, sharedDamage: { rollOnce: true, components: [{ id: "0", formula: `${dice}[${type}]`, type: null, category: null }] }, outcomes: { criticalSuccess: hit, success: { ...hit }, failure: { ...hit }, criticalFailure: { ...hit } } }, exceptTrait: kin.toLowerCase(), showNotes: true, notes: [`Not ${kin}s: they're left off the card.`, `A frightened creature takes ${type} damage equal to twice its frightened value besides.`] };
 }
 
 function areaNegates(item, html) {
@@ -75,4 +77,17 @@ function healThenImmune(item, html) {
     outcomes.success.effects = [{ kind: "heal", formula: match[1] }];
     outcomes.criticalSuccess.effects = [{ kind: "heal", formula: match[1] }];
     return { ...base(item), targeting: { target: "1 adjacent creature", range: "touch", area: null, adjacent: true }, trigger: { event: "use", immunity: { ...immunityDetails(`The target is ${match[2]}.`), afterHeal: true } }, resolution: { kind: "save", check: { roll: "automatic" }, sharedDamage: null, outcomes } };
+}
+
+// (A reaction's Effect, read as an action by reactionByEffect: Slime Squirt's "The attacking creature takes 2d10 acid damage." — no save, one roll;
+// Internal Furnace's "The triggering creature takes 5d8 persistent fire damage (DC 37 Reflex save to negate)." — all or nothing.)
+function strikeBack(item, html) {
+    const match = /^<p>The (?:attacking|triggering) creature takes @Damage\[(\d+d\d+(?:\+\d+)?)\[(persistent,)?(\w+)\]\] damage(?: \(@Check\[(fortitude|reflex|will)\|dc:(\d+)[^\]]*\] save to negate\))?\.<\/p>$/i.exec(html.trim());
+    if (!match) return null;
+    const [, dice, persistent, type, statistic, dc] = match;
+    const shared = { rollOnce: true, components: [{ id: "0", formula: `${dice}[${persistent ? "persistent," : ""}${type}]`, type: null, category: null }] };
+    const hit = () => ({ damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0"] }, effects: [] });
+    const check = statistic ? { roll: "save", statistic, basic: false, against: { dc: "fixed", value: Number(dc) } } : { roll: "automatic" };
+    const outcomes = statistic ? { criticalSuccess: none(), success: none(), failure: hit(), criticalFailure: hit() } : { criticalSuccess: hit(), success: hit(), failure: hit(), criticalFailure: hit() };
+    return { ...base(item), targeting: { target: "the triggering creature", range: null, area: null }, trigger: { event: "use" }, resolution: { kind: "save", check, sharedDamage: shared, outcomes } };
 }

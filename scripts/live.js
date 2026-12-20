@@ -266,11 +266,20 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     const partly = parts.flatMap((part) => tokens.filter((token) => token?.actor && partImmuneTo(immunityFlags(token.actor), part, sourceActor.uuid)).map((token) => `${token.name} ${partWords(part, item.name)}`));
     if (partly.length) warning = [warning, `${partly.join("; ")}.`].filter(Boolean).join(" ");
     // (Pilot: "any non-boggard" — that kind left off the card, and said; a plan's notes for the GM on its card when it asks.)
-    if (plan.exceptTrait) {
-        const left = tokens.filter((token) => (token?.actor?.system?.traits?.value ?? []).includes(plan.exceptTrait));
-        if (left.length) { tokens = tokens.filter((token) => !left.includes(token)); warning = [warning, `${left.map((token) => token.name).join(", ")} left out (${plan.exceptTrait}).`].filter(Boolean).join(" "); }
+    // (Recheck 8: a hidden one left out is named to the GMs only; Umbral Veil's "Creatures with greater darkvision are immune": left out the same way.)
+    const leftOut = [];
+    if (plan.exceptTrait) leftOut.push(...tokens.filter((token) => (token?.actor?.system?.traits?.value ?? []).includes(plan.exceptTrait)).map((token) => [token, plan.exceptTrait]));
+    if (plan.immuneSense) leftOut.push(...tokens.filter((token) => sensesOf(token?.actor).includes(plan.immuneSense)).map((token) => [token, plan.immuneSense.replace(/-/g, " ")]));
+    if (leftOut.length) {
+        tokens = tokens.filter((token) => !leftOut.some(([out]) => out === token));
+        const shown = leftOut.filter(([token]) => !hiddenTokenOf(token));
+        if (shown.length) warning = [warning, `${shown.map(([token, why]) => `${token.name} left out (${why})`).join("; ")}.`].filter(Boolean).join(" ");
+        const secretOnes = leftOut.filter(([token]) => hiddenTokenOf(token));
+        if (secretOnes.length) await noteToGM(sourceActor, sourceToken, [`<strong>${item.name}</strong>: ${secretOnes.map(([token, why]) => `${token.name} left out (${why})`).join("; ")}.`]).catch(() => null);
+        if (!tokens.length) return null;
     }
-    if (plan.showNotes && plan.notes?.length) warning = [warning, ...plan.notes].filter(Boolean).join(" ");
+    // (Its notes once — the use path may have put them in already.)
+    if (plan.showNotes && plan.notes?.length) warning = [warning, ...plan.notes.filter((note) => !String(warning ?? "").includes(note))].filter(Boolean).join(" ");
     const record = Number.isFinite(Number(item?.level)) ? itemRecord({ type: "consumable", ...item, level: Number(item.level) }) : await itemRecordOf(item?.uuid);
     const state = createCard({
         plan,
@@ -529,7 +538,8 @@ async function rollsToChat(item, sourceToken, rolls, lines) {
 // targets: the tokens it's aimed at, the user's own when not given (2026-10-30: the feat module's character feats, at the targets their
 // player had, which it records on the message).
 export async function playAbility(item, plan, sourceToken, targets = null) {
-    const chosenTargets = targets ?? game.user.targets;
+    // (Recheck 8: Foundry's UserTargets is a Set — one array for every check below.)
+    const chosenTargets = [...(targets ?? game.user.targets ?? [])];
     // (2026-10-27: a card turned back, plan.reflect — reflectCard, at the user's own targets.)
     if (plan?.reflect) {
         await reflectCard({ plan, item, userToken: sourceToken, targets: [...(chosenTargets ?? [])] });
@@ -583,14 +593,14 @@ export async function playAbility(item, plan, sourceToken, targets = null) {
         // (Stoke the Flames, batch 52: its foes within its distance taking persistent damage of that type.)
         const taking = plan.targeting?.taking && sourceToken ? Number(plan.targeting.area?.value) || 0 : 0;
         // (Recheck 7, Luminous Pattern: "all creatures within" its emanation — everyone around it, hidden ones included (their card the GMs').)
-        const around = plan.targeting?.around && sourceToken ? Number(plan.targeting.area?.value) || 0 : 0;
         // (Recheck 7, Medic!: exactly one adjacent creature, refused before anything's rolled.)
         if (plan.targeting?.adjacent && !(chosenTargets.length === 1 && sourceToken && adjacentTo(sourceToken, chosenTargets[0]))) {
             ui.notifications?.warn?.(`${item.name}: target exactly one creature adjacent to ${sourceToken?.name ?? item.actor.name}${sourceToken ? "" : " (its token on the scene)"}.`);
             return;
         }
+        const fixed = sourceToken ? areaRecipients(plan, sourceToken) : null;
         const tokens = plan.targeting?.target === "self" ? (sourceToken ? [sourceToken.object ?? sourceToken] : [])
-            : around ? tokensAround(sourceToken, around, { hidden: true })
+            : fixed ? fixed
             : area && sourceToken ? tokensAround(sourceToken, area).filter((token) => (token.document ?? token).disposition === sourceToken.disposition)
             : taking ? tokensAround(sourceToken, taking).filter((token) => (token.document ?? token).disposition !== sourceToken.disposition && (token.actor?.itemTypes?.condition ?? []).some((condition) => condition.slug === "persistent-damage" && condition.system?.persistent?.damageType === plan.targeting.taking))
             : [...chosenTargets];
@@ -943,6 +953,8 @@ async function followUpCard(item, plan, sourceToken, warning) {
     if (fits && plan.resolution.check?.statistic === "strike") return degreeCard(fresh.message, item, plan, { ...fresh, sourceToken: token, cost: "action" });
     if (fits) return postCard({ plan, item, sourceActor: item.actor, sourceToken: token, tokens: [fresh.target], rider: { strikeName: fresh.strike.name, cost: "action" }, warning });
     const need = plan.trigger.followUp;
+    // (Recheck 8, Umbral Veil: no hit just before, no card — its requirement isn't the GM's guess.)
+    if (need.strict) { ui.notifications?.warn?.(`${item.name}: ${item.actor.name}'s last action wasn't a ${need.melee ? "melee " : ""}Strike that hit — it can't be used now.`); return null; }
     const strike = `${need.on?.length === 1 && need.on[0] === "criticalSuccess" ? "critical hit" : "hit"}${need.strike ? ` with its ${need.strike}` : ""}`;
     const unchecked = `No ${strike} just before was found: check ${item.name}'s requirement.`;
     return postCard({ plan: followUpAsHit(plan), item, sourceActor: item.actor, sourceToken: token, tokens: [...game.user.targets], warning: [warning, unchecked].filter(Boolean).join(" ") });
@@ -1278,6 +1290,20 @@ export const sameLevel = (a, b) => {
     const level = (token) => token?.level?.id ?? token?.level ?? token?._source?.level ?? null;
     return !level(a) || !level(b) || level(a) === level(b);
 };
+// A creature's senses' slugs, as PF2e keeps them ("greater-darkvision"); null when the sheet doesn't say.
+const sensesOf = (actor) => [...(actor?.system?.perception?.senses ?? actor?.perception?.senses ?? [])].map((sense) => sense?.type ?? sense?.slug ?? sense).filter((type) => typeof type === "string");
+
+// (Recheck 8: an area the printed text fixes — the swarm's space, "within 15 feet" — gathered from the source, the same at posting and on retarget.)
+export function areaRecipients(plan, sourceToken) {
+    const source = sourceToken?.document ?? sourceToken;
+    const scene = source?.parent;
+    const grid = scene ? gridOf(scene) : null;
+    if (!grid || !(plan.targeting?.around || plan.targeting?.inSpace)) return null;
+    const feet = plan.targeting.inSpace ? 0 : Number(plan.targeting.area?.value) || 0;
+    return scene.tokens.filter((other) => (other.uuid ?? other.id) !== (source.uuid ?? source.id) && sameLevel(source, other) && other.actor?.isOfType?.("creature") && !(other.actor.isDead ?? false)
+        && distanceFeet(box(source, grid.size), box(other, grid.size), grid) <= feet).map((other) => other.object ?? other);
+}
+
 // (Recheck 7, Medic!: "an adjacent creature" — within 5 feet of its source, on its scene, Level and elevation.)
 export function adjacentTo(source, token) {
     const a = source?.document ?? source;
@@ -1547,8 +1573,13 @@ async function press(message, action, targetId, data = {}) {
         // deleted since are left out, and a card already applied keeps its targets.)
         if (state.status !== "open") throw new Error("this card was already applied; its targets can't change.");
         const presser = (data.fromUser ? game.users.get(data.fromUser) : null) ?? game.user;
-        const tokens = Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
-        if (!tokens.length) throw new Error(Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
+        // (Recheck 8: a fixed area's card refreshes from its source — the GM's targets don't replace who's in it.)
+        const fromSource = state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? await fromUuid(state.source.tokenUuid ?? "").catch(() => null) : null;
+        const refreshed = fromSource ? areaRecipients(state.plan, fromSource) : null;
+        let tokens = refreshed ? refreshed : Array.isArray(data.targetUuids) ? (await Promise.all(data.targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter((token) => token?.actor) : [...(presser.targets ?? [])];
+        if (state.plan?.exceptTrait) tokens = tokens.filter((token) => !(token?.actor?.system?.traits?.value ?? []).includes(state.plan.exceptTrait));
+        if (state.plan?.immuneSense) tokens = tokens.filter((token) => !sensesOf(token?.actor).includes(state.plan.immuneSense));
+        if (!tokens.length) throw new Error(refreshed ? "nobody is in its area now." : Array.isArray(data.targetUuids) && data.targetUuids.length ? "the creatures you targeted aren't there any more." : "Target the creatures first.");
         if (state.plan?.targeting?.adjacent) {
             const from = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
             if (!(tokens.length === 1 && from && adjacentTo(from, tokens[0]))) throw new Error(`${state.ability.name} is for exactly one creature adjacent to ${state.source.name}.`);
@@ -1770,7 +1801,12 @@ async function applyCardNow(message) {
         if (!extra) continue;
         const { actor } = await targetOf(state, target.id);
         const value = Number(actor?.getCondition?.(extra.slug)?.value ?? actor?.itemTypes?.condition?.find?.((condition) => condition.slug === extra.slug)?.value ?? 0) || 0;
-        if (value > 0) result.changes.push({ op: "damage", target: target.id, instances: [{ type: extra.type, category: null, amount: extra.times * value }] });
+        if (!(value > 0)) continue;
+        // (Recheck 8: added to its own sonic, one hit through resistance and weakness — not a second.)
+        const own = result.changes.find((change) => change.op === "damage" && change.target === target.id && change.instances?.some((instance) => instance.type === extra.type && !instance.category));
+        const instance = own?.instances.find((entry) => entry.type === extra.type && !entry.category);
+        if (instance) instance.amount += extra.times * value;
+        else result.changes.push({ op: "damage", target: target.id, instances: [{ type: extra.type, category: null, amount: extra.times * value }] });
     }
     for (const change of result.changes) {
         const name = state.targets.find((target) => target.id === change.target)?.name ?? (change.target === "source" ? state.source.name : "a creature");

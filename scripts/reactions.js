@@ -748,6 +748,11 @@ async function onTurnEnd(combat) {
     const scene = token?.parent;
     if (!token?.actor || !scene) return;
     const grid = gridOf(scene);
+    // (Saves audit pilot, Bolster the Wounded: its own reaction as its turn ends — "and is not at maximum HP", when it says so.)
+    const self = reactors(scene, combat).find((entry) => entry.token.id === token.id);
+    const ownEnd = self?.reactions.find(({ plan }) => plan.trigger?.event === "own-turn-end");
+    const hp = token.actor.system?.attributes?.hp;
+    if (ownEnd && (!ownEnd.plan.trigger.wounded || Number(hp?.value) < Number(hp?.max))) await offer({ kind: "card", item: ownEnd.item, monster: token, actor: token.actor, target: null, trigger: "its turn ends" });
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         if (monster.id === token.id || !isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.triggers?.includes("turn-end-adjacent"));

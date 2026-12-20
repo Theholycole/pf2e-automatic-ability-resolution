@@ -200,7 +200,7 @@ export const REACTION_KINDS = new Set(["reactive-strike", "reaction-strike", "ac
 // (Played by their own hooks: Attack of Opportunity as Reactive Strike, Fast Swallow after a grab, the initiative warnings; Shield Block by
 // PF2e itself, as damage is applied.)
 const PLAYED_ELSEWHERE = new Set(["attack-of-opportunity", "fast-swallow", "initiative-warning", "shield-block"]);
-export const WATCHED_EVENTS = new Set(["provoke", "own-strike", "grab-turn", "damaged", "turn-start", "own-turn-start", "targeted-by", "initiative", "hit-by", "foe-mishap", "foe-failed-save", "escape-failed", "escaped", "downs", "death", "condition-lost", "condition-gained", "attacked", "aura", "nearby-death"]);
+export const WATCHED_EVENTS = new Set(["provoke", "own-strike", "grab-turn", "damaged", "turn-start", "own-turn-start", "own-turn-end", "targeted-by", "initiative", "hit-by", "foe-mishap", "foe-failed-save", "escape-failed", "escaped", "downs", "death", "condition-lost", "condition-gained", "attacked", "aura", "nearby-death"]);
 
 // Whether the module offers this reaction itself when its trigger happens.
 export function offeredByModule(plan) {

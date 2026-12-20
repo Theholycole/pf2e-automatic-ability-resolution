@@ -10724,7 +10724,7 @@ function reactionByEffect(item, options) {
     // targeted with an attack".)
     const split = /^(?:Frequency [^.]+?\.? )?Trigger (.+?)[;.]? Effect (.+)$/.exec(plain);
     if (!split || /\bRequirements?\b/.test(split[1])) return null;
-    const subject = /^The ([\w' -]+?) (?:is|was|takes|becomes|would|fails|rolls|hits|reduces|drops|gets|uses|attempts|critically)\b/i.exec(split[1].trim())?.[1]?.toLowerCase();
+    const subject = /^The ([\w' -]+?) (?:is|was|takes|becomes|would|fails|rolls|hits|reduces|drops|gets|uses|attempts|critically|ends|starts|begins)\b/i.exec(split[1].trim())?.[1]?.toLowerCase();
     const owner = options.actor ?? item.actor ?? item.parent;
     if (subject && !String(owner?.name ?? "").toLowerCase().includes(subject.replace(/^(?:great wyrm|ancient|adult|young|elder) /, ""))) return null;
     const trigger = readReactionTrigger(split[1].trim());
@@ -10930,6 +10930,11 @@ export function readReactionTrigger(text) {
         const damageTypes = types(/\bdamage\b|\b(?:bludgeoning|piercing|slashing)(?: or \w+)? (?:Strike|attack|weapon)/i.test(how) ? how : "");
         return { event: "hit-by", reaction: true, melee, ...(unarmed ? { unarmed: true } : {}), ...(critical ? { critical: true } : {}), ...(damageTypes ? { damageTypes } : {}), ...(distance ? { within: distance } : {}) };
     };
+    // (Saves audit pilot, Slime Squirt: "A creature inflicts slashing or piercing damage on the ba'aupa mdoudu with a melee Strike" — hit by those
+    // types; Internal Furnace: "A creature adjacent to the Xotanispawn touches it or hits it with a physical attack" — an adjacent hit (a touch the GM's).)
+    const inflicts = new RegExp(String.raw`^An? (?:creature|foe|enemy) (?:inflicts|deals) ((?:bludgeoning|piercing|slashing)(?: or (?:bludgeoning|piercing|slashing))?) damage (?:on|to) ${SELF} with an? (melee )?(?:Strike|attack)$`).exec(trigger);
+    if (inflicts) return { event: "hit-by", reaction: true, melee: Boolean(inflicts[2]), damageTypes: types(inflicts[1]) };
+    if (new RegExp(String.raw`^An? (?:creature|foe|enemy) adjacent to ${SELF} touches (?:it|them|him|her) or hits (?:it|them|him|her) with a (?:physical|melee) attack$`).test(trigger)) return { event: "hit-by", reaction: true, melee: true, within: 5, touchToo: true };
     if (new RegExp(String.raw`^${SELF} (?:is reduced to 0 (?:Hit Points|HP)|dies|is (?:killed|destroyed|slain))$`).test(trigger)) return { event: "death", reaction: true };
     // Downing a creature itself (batch 52, You're Next): "The prisoner reduces a creature to 0 hit points".
     if (new RegExp(String.raw`^${SELF} reduces (?:a creature|an enemy|a foe) to 0 (?:HP|[Hh]it [Pp]oints)$`).test(trigger)) return { event: "downs", reaction: true };
@@ -11003,6 +11008,9 @@ export function readReactionTrigger(text) {
     if (using) return { event: "initiative", reaction: true, skills: [using[1], using[2]].filter(Boolean).map((skill) => skill.toLowerCase()) };
     // (Batch 72: "The director general's turn begins", "The fetch starts its turn" — its own turn starting.)
     if (new RegExp(String.raw`^${SELF}['’]s? turn begins$|^${SELF} (?:starts|begins) (?:its|their|his|her) turn$`).test(trigger)) return { event: "own-turn-start", reaction: true };
+    // (Saves audit pilot, Bolster the Wounded: "The tempest ends its turn and is not at maximum HP" — its own turn's end; hurt, when it says so.)
+    const ending = new RegExp(String.raw`^${SELF} ends (?:its|their|his|her) turn( and is not at (?:maximum|full) (?:HP|Hit Points))?$`).exec(trigger);
+    if (ending) return { event: "own-turn-end", reaction: true, ...(ending[1] ? { wounded: true } : {}) };
     let match = new RegExp(String.raw`^${SELF} (?:is (critically )?hit|takes a (critical) hit)\b(.*)$`).exec(trigger);
     if (match) {
         // (Batch 29: "is hit by an attack or spell attack from an enemy within 30 feet", a made-up example: a hit, from that far.)
