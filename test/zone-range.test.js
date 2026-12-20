@@ -22,3 +22,13 @@ test("within range, or any without one", () => {
     const far = [{ type: "circle", x: 1500, y: 500 }];
     assert.deepEqual([placedInRange(near, token, grid, 20), placedInRange(far, token, grid, 20), placedInRange(far, token, grid, null)], [true, false, true]);
 });
+
+// (2026-12-20, Astra's batch-7 review 1, from its square.mjs: a turned square measured as turned.)
+test("a square at 0, 45 and 90 degrees: the same range", () => {
+    const thrower = { x: 200, y: 200, width: 1, height: 1 };
+    for (const rotation of [0, 90, 180]) assert.equal(placedDistance({ type: "rectangle", x: 1550, y: 250, width: 100, height: 100, rotation }, thrower, grid), 65, `rotation ${rotation}`);
+    assert.equal(placedInRange([{ type: "rectangle", x: 1550, y: 250, width: 100, height: 100, rotation: 90 }], thrower, grid, 20), false);
+    const turned = placedDistance({ type: "rectangle", x: 600, y: 200, width: 100, height: 100, rotation: 45 }, thrower, grid);
+    assert.ok(turned >= 15 && turned <= 20, String(turned));
+    assert.equal(placedDistance({ type: "rectangle", x: 300, y: 200, width: 100, height: 100, rotation: 45 }, thrower, grid), 0);
+});

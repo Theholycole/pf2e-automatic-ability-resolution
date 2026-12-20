@@ -453,14 +453,39 @@ export function placedDistance(shape, place, grid) {
     if (!shape || !place || !(grid?.size > 0)) return 0;
     const size = grid.size;
     const left = place.x, top = place.y, right = place.x + (place.width ?? 1) * size, bottom = place.y + (place.height ?? 1) * size;
-    const gap = (lo, hi, a, b) => Math.max(0, lo - b, a - hi);
-    let dx, dy;
-    if (shape.type === "circle") { dx = gap(Number(shape.x), Number(shape.x), left, right); dy = gap(Number(shape.y), Number(shape.y), top, bottom); }
-    else if (shape.type === "rectangle" && !Number(shape.rotation)) { dx = gap(Number(shape.x), Number(shape.x) + Number(shape.width), left, right); dy = gap(Number(shape.y), Number(shape.y) + Number(shape.height), top, bottom); }
+    const box = [[left, top], [right, top], [right, bottom], [left, bottom]];
+    let near;
+    if (shape.type === "circle") near = nearestPair([[Number(shape.x), Number(shape.y)]], box);
+    else if (shape.type === "rectangle") near = nearestPair(rectangleCorners(shape), box);
     else return 0;
-    const across = Math.round((dx / size) * 1000) / 1000, down = Math.round((dy / size) * 1000) / 1000;
+    const across = Math.round((near.dx / size) * 1000) / 1000, down = Math.round((near.dy / size) * 1000) / 1000;
     const squares = Math.ceil(Math.max(across, down) + Math.floor(Math.min(across, down) / 2) - 1e-6);
     return Math.max(0, squares) * (Number(grid.distance) || 5);
+}
+// (2026-12-20, Astra's batch-7 review 1: a turned square is measured as turned — Foundry turns a rectangle about its centre, in degrees.)
+function rectangleCorners(shape) {
+    const x = Number(shape.x), y = Number(shape.y), w = Number(shape.width), h = Number(shape.height);
+    const turn = ((Number(shape.rotation) || 0) * Math.PI) / 180;
+    const cx = x + w / 2, cy = y + h / 2, cos = Math.cos(turn), sin = Math.sin(turn);
+    return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([px, py]) => [cx + (px - cx) * cos - (py - cy) * sin, cy + (px - cx) * sin + (py - cy) * cos]);
+}
+// The nearest points of two convex shapes (corner lists; one point for a point): { dx, dy } between them, 0 where they touch or overlap.
+function nearestPair(a, b) {
+    const inside = (point, poly) => poly.length > 2 && poly.every((corner, index) => { const next = poly[(index + 1) % poly.length]; return (next[0] - corner[0]) * (point[1] - corner[1]) - (next[1] - corner[1]) * (point[0] - corner[0]) >= -1e-9; })
+        || poly.length > 2 && poly.every((corner, index) => { const next = poly[(index + 1) % poly.length]; return (next[0] - corner[0]) * (point[1] - corner[1]) - (next[1] - corner[1]) * (point[0] - corner[0]) <= 1e-9; });
+    if (a.some((point) => inside(point, b)) || b.some((point) => inside(point, a))) return { dx: 0, dy: 0 };
+    const toSegment = (p, s0, s1) => {
+        const vx = s1[0] - s0[0], vy = s1[1] - s0[1], len = vx * vx + vy * vy;
+        const t = len ? Math.max(0, Math.min(1, ((p[0] - s0[0]) * vx + (p[1] - s0[1]) * vy) / len)) : 0;
+        return { dx: Math.abs(p[0] - (s0[0] + t * vx)), dy: Math.abs(p[1] - (s0[1] + t * vy)) };
+    };
+    const edges = (poly) => (poly.length === 1 ? [[poly[0], poly[0]]] : poly.map((corner, index) => [corner, poly[(index + 1) % poly.length]]));
+    let best = null;
+    for (const [from, to] of [[a, b], [b, a]]) for (const point of from) for (const [s0, s1] of edges(to)) {
+        const pair = toSegment(point, s0, s1);
+        if (!best || Math.hypot(pair.dx, pair.dy) < Math.hypot(best.dx, best.dy)) best = pair;
+    }
+    return best ?? { dx: 0, dy: 0 };
 }
 // Whether placed shapes are within a zone's range (none: any).
 export const placedInRange = (shapes, place, grid, range) => !(Number(range) > 0) || (shapes ?? []).every((shape) => placedDistance(shape, place, grid) <= Number(range));
