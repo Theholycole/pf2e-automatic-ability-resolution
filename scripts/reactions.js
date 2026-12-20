@@ -1133,6 +1133,14 @@ async function onDamaged(actor, amount) {
         const combat = scene && runningCombat(scene);
         if (!combat || !inEncounter(combat).has(token.id)) continue;
         const attacker = combat.combatant?.token;
+        // (Trigger family, Blood Accusation: this damage from its own persistent bleed — PF2e's roll for it, spoken by this creature within the
+        // last 15 seconds — offers a monster within its distance (a foe of it) its Demoralize at it; the crit's damage, the GM's.)
+        const bled = game.messages.contents.slice(-10).some((entry) => Date.now() - (entry.timestamp ?? 0) < 15000 && (entry.speaker?.token === token.id || (!entry.speaker?.token && entry.speaker?.actor === actor.id)) && (entry.rolls?.[0]?.instances ?? []).some((instance) => instance.persistent && instance.type === "bleed"));
+        if (bled) for (const near of reactors(scene, combat)) {
+            if (near.token.id === token.id || !isFoe(near.token, token)) continue;
+            const accuse = near.reactions.find(({ plan }) => plan.builtin === "reaction-strike" && plan.skill && plan.triggers?.includes("bleeding") && feetBetween(near.token, token, gridOf(scene)) <= (Number(plan.within) || 30));
+            if (accuse) await offer({ kind: "skill", item: accuse.item, monster: near.token, actor: near.actor, target: token, trigger: `took persistent bleed damage`, skill: { slug: accuse.plan.skill, shift: (accuse.plan.bonus ?? 0) - (accuse.plan.penalty ?? 0) }, note: accuse.plan.note ?? null });
+        }
         // Its own reaction to damage on it (Solar Flare, Caustic Blood): the creature whose turn it is taken as the attacker.
         const mine = reactors(scene, combat).find((entry) => entry.token.id === token.id);
         // (Batch 132: not when the damage roll's types are known and none is one it names — Electric Reflexes on slashing damage.)

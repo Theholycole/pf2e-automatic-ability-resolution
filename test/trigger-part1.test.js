@@ -49,3 +49,9 @@ test("Profane Whispers: persistent mental on every living creature around it; th
     assert.deepEqual([p.targeting.area, p.targeting.living, p.resolution.outcomes.success.effects, p.damageOptions], [{ type: "emanation", value: 10 }, true, [{ kind: "condition", slug: "persistent-damage", damage: { formula: "2d8", type: "mental" } }], ["area-damage"]]);
     assert.match(p.notes.join(" "), /DC 29 Will save.*24 hours/);
 });
+
+test("Blood Accusation: its Demoralize at a creature within 30 feet taking persistent bleed; the crit's mental damage, a note", () => {
+    const p = make("Blood Accusation", "<p><strong>Trigger</strong> A creature within 30 feet of the corrupted blade spirit takes persistent bleed damage</p>\n<hr />\n<p><strong>Effect</strong> The corrupted blade spirit shapes the spilled blood into words that remind the bleeding creature of their fears, mistakes, and shames. The corrupted blade spirit Demoralizes the creature, additionally dealing @Damage[1d6[mental]] damage on a critical success.</p>");
+    assert.deepEqual([p.builtin, p.triggers, p.within, p.skill], ["reaction-strike", ["bleeding"], 30, "demoralize"]);
+    assert.match(p.note, /critical success.*1d6 mental/);
+});

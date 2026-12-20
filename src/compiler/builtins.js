@@ -2579,6 +2579,16 @@ export function readReaction(item, text) {
         const rest = said.slice(1).every((sentence) => /^Demoralize loses the auditory trait and gains the visual trait\b[^.]*\.$|^If the Intimidation check critically succeeds, [^.]*disrupts? the triggering action\.$/i.test(sentence));
         if (glance && rest) return { builtin: "reaction-strike", triggers: ["attacked"], strike: null, skill: "demoralize", penalty: 0, disrupts: false, melee: true };
     }
+    // (Trigger family, Blood Accusation: "Trigger A creature within 30 feet of the corrupted blade spirit takes persistent bleed damage Effect …
+    // shapes the spilled blood into words … Demoralizes the creature, additionally dealing @Damage[1d6[mental]] damage on a critical success." → its
+    // Demoralize at the bleeding creature; the crit's damage, a note.)
+    const bleeds = /^A creature within (\d+) feet of (?:the [\w' -]+?|it) takes persistent bleed damage$/i.exec(trigger.trim().replace(/\.$/, ""));
+    if (bleeds) {
+        const said = effect.trim().replace(/\[\[\/act ([\w-]+)[^\]]*\]\](?:\{([^}]*)\})?/g, (_all, slug, label) => label ?? slug).split(/(?<=\.)\s+(?=[A-Z])/);
+        const scare = /^(?:The )?[\w' -]+? Demoralizes the creature(?:, additionally dealing @Damage\[(\d+d\d+)\[mental\]\](?:\{[^}]*\})? damage on a critical success)?\.$/i.exec(said.at(-1) ?? "");
+        const told = said.slice(0, -1).every((sentence) => !/\d|@|\b(?:damage|Strikes?|checks?|saves?|penalty|bonus)\b/i.test(sentence));
+        if (scare && told) return { builtin: "reaction-strike", triggers: ["bleeding"], within: Number(bleeds[1]), strike: null, skill: "demoralize", penalty: 0, disrupts: false, ...(scare[1] ? { note: `On a critical success, the creature also takes ${scare[1]} mental damage (the GM's).` } : {}) };
+    }
     // (Batch 236, Swift Claw: "Trigger The athach hits a creature with two fist Strikes Effect The athach makes a claw Strike with no multiple attack penalty
     // against the creature it hit with its fist Strikes. This claw attack does not increase the athach's multiple attack penalty." — its claw at that
     // creature after the second fist hit this turn, outside its multiple attack penalty: triggers ["two-hits"], after (the Strike that hit).)

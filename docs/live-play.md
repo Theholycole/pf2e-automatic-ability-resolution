@@ -3523,3 +3523,4 @@ Wheels Up".
 - **Slough**: offered as it gains persistent damage, Grabbed, Immobilized or Restrained — one offer per condition, one reaction; a DC 5 flat check (to the GMs) ends that condition on a success. A condition already gone isn't rolled or spent; one PF2e keeps (granted by something else) stays, and the GM is told.
 - **Brimstone Defense**: resistance 8 to the triggering fire damage, as other resistance reactions (the resisted Hit Points back); the 8 fire back on an unarmed, non-reach melee or touch attacker, the GM's.
 - **Profane Whispers**: 2d8 persistent mental on every living creature within 10 feet (allies too); the ghoul-fever save and its once a day, the GM's.
+- **Blood Accusation**: offered when a foe within 30 feet takes its persistent bleed damage (PF2e's bleed roll for that creature, applied); its Demoralize card at that creature; the critical success's 1d6 mental, the GM's.
