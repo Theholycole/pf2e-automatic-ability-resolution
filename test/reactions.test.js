@@ -191,3 +191,7 @@ test("reminders for the reactions the module can't watch, not for those it offer
     assert.match(html, /Rebuff — A creature moves closer <button type="button" data-aar-remind="Scene\.a\.Token\.b\|c">Use<\/button>/);
     assert.match(html, /Flutter \(free\) <em>used<\/em>/);
 });
+
+test("Redirect Magic's event is the module's own: offered by it, so no generic reminder", () => {
+    assert.equal(offeredByModule({ trigger: { event: "redirect-spell", reaction: true } }), true);
+});
