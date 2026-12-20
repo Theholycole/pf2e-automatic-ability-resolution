@@ -1,0 +1,353 @@
+{
+ "Bloody Rebel | Franca Laurentz": {
+  "pack": "agents-of-edgewatch-bestiary",
+  "creature": "Franca Laurentz",
+  "actions": 2,
+  "traits": [],
+  "rules": [],
+  "description": "<p>Franca quickly slashes at nearby foes, aiming to maim rather than disable. She makes up to three melee Strikes, each against a different creature within reach.</p>\n<p>These Strikes count toward Franca's multiple attack penalty, but the penalty doesn't increase until after all three Strikes are made.</p>\n<p>On a hit, the Strike deals @Damage[3[bleed]] damage instead of its normal damage.</p>\n<p>On a critical hit, the creature is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} until the beginning of Franca's next turn or until they spend an action to remove the condition, whichever comes first.</p>",
+  "strikes": [
+   {
+    "name": "Crossbow",
+    "traits": [
+     "magical",
+     "reload-1"
+    ],
+    "damage": [
+     {
+      "damage": "2d8",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical",
+     "versatile-s"
+    ],
+    "damage": [
+     {
+      "damage": "2d6+9",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ]
+ },
+ "Visceral Reap | Ryhasphinea Arudora": {
+  "pack": "bastion-of-blasphemies-bestiary",
+  "creature": "Ryhasphinea Arudora",
+  "actions": 2,
+  "traits": [],
+  "rules": [],
+  "description": "<p>Ryhasphinea makes a scything blade Strike and compares the attack roll result to the AC of up to two foes, each of whom must be within her melee reach. Roll damage only once, and apply it to each creature hit. The first creature damaged by Visceral Reap also takes @Damage[1d6[persistent,bleed]] damage. Reap counts as two attacks for Ryhasphinea's multiple attack penalty.</p>",
+  "strikes": [
+   {
+    "name": "Pallid Touch",
+    "traits": [
+     "agile",
+     "disease",
+     "magical",
+     "reach-10",
+     "unholy"
+    ],
+    "damage": [
+     {
+      "damage": "3d8+14",
+      "damageType": "void"
+     }
+    ]
+   },
+   {
+    "name": "Scything Blade",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "reach-10",
+     "trip",
+     "unholy"
+    ],
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "void"
+     },
+     {
+      "damage": "3d10+14",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ]
+ },
+ "Blade Barrage | Takatorra (Level 13)": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Takatorra (Level 13)",
+  "actions": 3,
+  "traits": [],
+  "rules": [],
+  "description": "<p>Takatorra unleashes a flurry of attacks. Takatorra makes five melee Strikes. Their multiple attack penalty applies as normal. They gain a cumulative +2 circumstance bonus to damage for each successful Strike. If one target is hit with at least two of these Strikes, they also take @Damage[2d6[bleed]]. They then become @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} and @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} until the start of their next turn.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.aMQxiTCdTxVcradv]{Effect: Blade Barrage}</p>",
+  "strikes": [
+   {
+    "name": "Beak",
+    "traits": [
+     "finesse",
+     "unarmed"
+    ],
+    "damage": [
+     {
+      "damage": "1d6+13",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Tengu Gale Blade",
+    "traits": [
+     "agile",
+     "disarm",
+     "finesse",
+     "magical",
+     "tengu"
+    ],
+    "damage": [
+     {
+      "damage": "3d6+13",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Composite Longbow",
+    "traits": [
+     "cold",
+     "deadly-d10",
+     "magical",
+     "propulsive",
+     "volley-30"
+    ],
+    "damage": [
+     {
+      "damage": "2d8+8",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ]
+ },
+ "Blade Barrage | Takatorra (Level 9)": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Takatorra (Level 9)",
+  "actions": 2,
+  "traits": [],
+  "rules": [
+   {
+    "itemType": "melee",
+    "key": "ItemAlteration",
+    "mode": "add",
+    "predicate": [
+     "blade-barrage",
+     "item:melee"
+    ],
+    "property": "traits",
+    "value": "forceful"
+   },
+   {
+    "key": "RollOption",
+    "option": "blade-barrage",
+    "toggleable": true
+   },
+   {
+    "key": "Note",
+    "predicate": [
+     "blade-barrage"
+    ],
+    "selector": "melee-strike-damage",
+    "text": "{item|system.description.value}",
+    "title": "{item|name}",
+    "visibility": "owner"
+   }
+  ],
+  "description": "<p>Takatorra makes three melee Strikes. These Strikes gain the forceful trait. If one target is hit with at least two of these Strikes, they also take @Damage[1d6[bleed]]. The target is then @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} until they heal the persistent bleed damage.</p>",
+  "strikes": [
+   {
+    "name": "Beak",
+    "traits": [
+     "finesse",
+     "unarmed"
+    ],
+    "damage": [
+     {
+      "damage": "1d6+10",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Tengu Gale Blade",
+    "traits": [
+     "agile",
+     "disarm",
+     "finesse",
+     "magical"
+    ],
+    "damage": [
+     {
+      "damage": "2d6+10",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ]
+ },
+ "Blade Barrage | Takatorra (Daitengu Form)": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Takatorra (Daitengu Form)",
+  "actions": 3,
+  "traits": [],
+  "rules": [],
+  "description": "<p>Takatorra unleashes a flurry of attacks. Takatorra makes five melee Strikes. They gain a cumulative +2 circumstance bonus to damage for each successful Strike. If one target is hit with at least two of these Strikes, they also take @Damage[2d6[bleed]]. They then become @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} and @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} until the start of their next turn.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.aMQxiTCdTxVcradv]{Effect: Blade Barrage}</p>",
+  "strikes": [
+   {
+    "name": "Vacuum Slash",
+    "traits": [
+     "air"
+    ],
+    "damage": [
+     {
+      "damage": "6d6+14",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Tengu Gale Blade",
+    "traits": [
+     "agile",
+     "disarm",
+     "finesse",
+     "magical"
+    ],
+    "damage": [
+     {
+      "damage": "4d6+14",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ]
+ },
+ "Undead, Attack! | Necromancer": {
+  "pack": "pathfinder-npc-core",
+  "creature": "Necromancer",
+  "actions": 2,
+  "traits": [
+   "concentrate",
+   "occult"
+  ],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The necromancer has at least one undead entity active</p><hr /><p><strong>Effect</strong> The necromancer commands all their undead entities to attack. Each entity can Stride up to 20 feet into an empty square and make a Strike. The Strike has a [[/r 1d20+15 #Attack]]{+15} attack modifier and deals @Damage[2d12[bludgeoning]|traits:magical] damage (or @Damage[2d12[spirit]|traits:magical]{spirit} damage if the entity is a spirit). The Strike has the magical trait, and no multiple attack penalty applies to it.</p>",
+  "strikes": [
+   {
+    "name": "Light Mace",
+    "traits": [
+     "agile",
+     "finesse",
+     "shove"
+    ],
+    "damage": [
+     {
+      "damage": "1d4+8",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "nonlethal",
+     "unarmed"
+    ],
+    "damage": [
+     {
+      "damage": "1d4+8",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ]
+ },
+ "Undead, Attack! | Vye": {
+  "pack": "shades-of-blood-bestiary",
+  "creature": "Vye",
+  "actions": 2,
+  "traits": [
+   "concentrate",
+   "occult"
+  ],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The necromancer has at least one undead entity active</p><hr /><p><strong>Effect</strong> The necromancer commands all their undead entities to attack. Each entity can Stride up to 20 feet into an empty square and make a Strike. The Strike has a +15 attack modifier and deals @Damage[2d12[bludgeoning]|traits:magical] damage (or @Damage[2d12[spirit]|traits:magical]{spirit} damage if the entity is a spirit). The Strike has the magical trait, and no multiple attack penalty applies to it.</p>",
+  "strikes": [
+   {
+    "name": "Light Mace",
+    "traits": [
+     "agile",
+     "finesse",
+     "shove"
+    ],
+    "damage": [
+     {
+      "damage": "1d4+8",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "nonlethal",
+     "unarmed"
+    ],
+    "damage": [
+     {
+      "damage": "1d4+8",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ]
+ },
+ "_effect": {
+  "uuid": "Compendium.pf2e.bestiary-effects.Item.aMQxiTCdTxVcradv",
+  "name": "Effect: Blade Barrage",
+  "type": "effect",
+  "system": {
+   "rules": [
+    {
+     "key": "FlatModifier",
+     "selector": "melee-strike-damage",
+     "type": "circumstance",
+     "value": "@item.system.badge.value * 2"
+    }
+   ],
+   "badge": {
+    "type": "counter",
+    "value": 1
+   },
+   "duration": {
+    "expiry": "turn-start",
+    "sustained": false,
+    "unit": "rounds",
+    "value": 1
+   },
+   "slug": "effect-blade-barrage"
+  }
+ }
+}

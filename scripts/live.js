@@ -1004,7 +1004,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         await releaseArmed(item.actor.uuid, null, sourceToken);
         const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike) : null;
         const at = Date.now();
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(toggle ? { toggle } : {}) });
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
         if (plan.series && (plan.series.count > 2 || plan.series.maneuvers)) await seriesEndNote(item, sourceToken, at);
     }
     // (Saves audit, Strike: an adventure creature's Strike activity no reader takes — its Strike from the sheet as usual, PF2e's own roll; the
@@ -1581,6 +1581,10 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
         pendingActivities.delete(actor.uuid);
         if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle);
     }
+    // (Follow-up audit B2, Blade Barrage: its linked Effect's counter at the hits before this Strike — the bonus for each successful Strike, on
+    // the Strikes after it.)
+    if (series.hitCounter) await raiseHitCounter(actor, series.hitCounter, tries.slice(0, -1).filter((each) => each.hit).length, name);
+    if (series.sweep) await sweepStrike(message, pending, { actor, sourceToken, strike, entry });
     const save = series.perHit?.[context.outcome];
     if (save && entry.hit && (await sameCreature(entry))) await postCard(rider(save));
     if (series.bothHit && last && tries.every((each) => each.hit) && tries.every((each) => each.victim === victim && each.actor === victimActor) && (await sameCreature(entry))) await postCard(rider(series.bothHit));
@@ -1726,13 +1730,65 @@ async function finishSeries(pending, actor, sourceToken) {
     for (const group of victimGroups(pending)) if (!(await postVictim(pending, actor, sourceToken, group))) missed.push(group);
     await tellMissed(pending, actor, sourceToken, missed);
 }
+// (Follow-up audit B2, Visceral Reap: its one attack roll against the AC of each other foe targeted when it was used, in its reach — each hit
+// told to the GM to apply the same damage roll to; the first creature hit gets the persistent bleed card.)
+async function sweepStrike(message, pending, { actor, sourceToken, strike, entry }) {
+    const { sweep } = pending.plan.series;
+    const name = pending.item.name;
+    const roll = message.rolls?.[0];
+    const total = Number(roll?.total);
+    const natural = Number(roll?.dice?.[0]?.total ?? roll?.terms?.[0]?.total);
+    const from = sourceToken?.document ?? sourceToken;
+    const grid = from?.parent ? gridOf(from.parent) : null;
+    const reach = Math.max(5, ...((strike?.system?.traits?.value ?? []).map((trait) => Number(/^reach-(\d+)$/.exec(trait)?.[1])).filter(Number.isFinite)));
+    const seen = new Set([entry.victim, entry.actor].filter(Boolean));
+    const lines = [];
+    const hits = entry.hit ? [entry] : [];
+    for (const token of pending.useTargets ?? []) {
+        const to = token?.document ?? token;
+        const other = token?.actor ?? to?.actor;
+        if (!other || seen.has(to?.uuid) || seen.has(other.uuid)) continue;
+        seen.add(to?.uuid);
+        if (lines.length >= sweep.foes - 1) break;
+        const label = htmlEscape(token.name ?? to.name ?? "a creature");
+        if (!enemyOf({ actor, document: from }, token)) { lines.push(`${label} isn't a foe of it — not one of them.`); continue; }
+        if (!grid || to.parent !== from.parent || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > reach) { lines.push(`${label} isn't within its reach (${reach} feet) — not one of them.`); continue; }
+        const ac = Number(other.system?.attributes?.ac?.value);
+        if (!Number.isFinite(total) || !Number.isFinite(ac)) { lines.push(`${label}: compare its attack roll to its AC by hand.`); continue; }
+        const degree = degreeFrom(total, Number.isFinite(natural) ? natural : null, ac);
+        const hit = degree === "success" || degree === "criticalSuccess";
+        lines.push(`${label}: ${total} against AC ${ac} — ${degree === "criticalSuccess" ? "a critical hit: apply the same damage roll to it, doubled" : hit ? "a hit: apply the same damage roll to it" : degree === "criticalFailure" ? "a critical miss" : "a miss"}.`);
+        if (hit) hits.push({ target: token, victim: to.uuid, actor: other.uuid, name: token.name ?? to.name });
+    }
+    if (!lines.length) lines.push(`no other foe targeted when it was used — compare its attack roll to ${sweep.foes > 2 ? "the others'" : "another foe's"} AC by hand.`);
+    await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(name)}</strong>, its one attack roll: ${lines.join(" ")}`]).catch(() => null);
+    const first = hits[0];
+    if (first && (await sameCreature(first))) await postCard({ plan: sweep.firstDamaged, item: pending.item, sourceActor: actor, sourceToken, tokens: [first.target], rider: { strikeName: strike?.name ?? "its Strike", cost: "activity" } });
+}
+async function raiseHitCounter(actor, uuid, count, name) {
+    if (!count) return;
+    try {
+        const own = (actor.itemTypes?.effect ?? actor.items?.filter?.((each) => each.type === "effect") ?? []).find((each) => (each._stats?.compendiumSource ?? each.sourceId ?? each.flags?.core?.sourceId) === uuid);
+        if (own) { if (Number(own.system?.badge?.value) !== count) await own.update({ "system.badge.value": count }); return; }
+        const effect = await Promise.resolve(fromUuid(uuid)).catch(() => null);
+        if (!effect) throw new Error("its Effect wasn't found");
+        const data = effect.toObject();
+        data.system = { ...data.system, badge: { ...(data.system?.badge ?? { type: "counter" }), value: count } };
+        data._stats = { ...(data._stats ?? {}), compendiumSource: uuid };
+        await actor.createEmbeddedDocuments("Item", [data]);
+    } catch (error) {
+        console.warn(`${MODULE_ID} | ${name}: its Effect`, error);
+        ui.notifications?.warn?.(`${name}: its Effect couldn't be raised — +${2 * count} circumstance damage on this Strike by hand.`);
+    }
+}
 function victimGroups(pending) {
     const groups = new Map();
     for (const each of pending.tries ?? []) groups.set(victimKey(each), [...(groups.get(victimKey(each)) ?? []), each]);
     const rule = pending.plan.series.perVictim;
     const all = pending.tries ?? [];
     // (Vinn's: "when Vinn targets the same creature with both Strikes" — every Strike of the series at that one creature.)
-    return [...groups.values()].filter((group) => group.some((each) => each.hit) && (!rule.sameTarget || (group.length >= 2 && group.length === all.length)));
+    // (Follow-up audit B2, Blade Barrage: "hit with at least two of these Strikes".)
+    return [...groups.values()].filter((group) => group.filter((each) => each.hit).length >= (rule.minHits ?? 1) && (!rule.sameTarget || (group.length >= 2 && group.length === all.length)));
 }
 // (True when its card was posted or nothing was due — the creature gone from its token, the use expired; false when the card couldn't be made.)
 async function postVictim(pending, actor, sourceToken, group, watch = null) {

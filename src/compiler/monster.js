@@ -2831,6 +2831,97 @@ function strikeException(item, actor) {
             series: { count: countWord(match[1]), target: "any", perVictim: { gate: "hit", plan: victimSave(checks[0], { failure: moved, criticalFailure: moved }) } }
         });
     }
+    // (Follow-up audit B2, 2026-12-20) Blade Barrage: three or five melee Strikes; a creature hit by at least two takes the bleed and its
+    // conditions, once the series is done. The three-Strike form's forceful trait is its sheet's own toggle; the five-Strike form's cumulative
+    // damage bonus is its linked Effect, raised by one at each hit.
+    const bleedOf = (formula) => formula.replace(/\[bleed\]$/, "[persistent,bleed]");
+    if ((match = new RegExp(`^${NAME} makes three melee Strikes\\. These Strikes gain the forceful trait\\. If one target is hit with at least two of these Strikes, they also take DMG\\. The target is then Off-Guard until they heal the persistent bleed damage\\.$`, "i").exec(words)) && damages.length === 1 && /\[(?:persistent,)?bleed\]$/.test(damages[0])) {
+        const toggle = (item.system?.rules ?? []).find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
+        const forceful = toggle && (item.system?.rules ?? []).some((rule) => rule?.key === "ItemAlteration" && rule.property === "traits" && rule.value === "forceful" && [rule.predicate ?? []].flat().includes(toggle.option));
+        const card = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "each creature two of its Strikes hit", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula: bleedOf(damages[0]) }], rollScope: "outcome" }, effects: [{ kind: "condition", slug: "off-guard", value: null, duration: null }], manualInstructions: ["Off-guard until its persistent bleed ends — remove it then."] }, failure: none(), criticalFailure: none() } }
+        };
+        return activity({
+            strike: null,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 3, target: "any", perVictim: { gate: "hit", minHits: 2, plan: card } },
+            ...(forceful ? { nativeToggle: { domain: toggle.domain ?? "all", option: toggle.option } } : {}),
+            notes: [forceful ? "Its Strikes gain the forceful trait (its sheet's switch, on for these Strikes)." : "These Strikes gain the forceful trait."]
+        });
+    }
+    if ((match = new RegExp(`^${NAME} unleashes a flurry of attacks\\. ${NAME} makes five melee Strikes\\.(?: Their multiple attack penalty applies as normal\\.)? They gain a cumulative \\+2 circumstance bonus to damage for each successful Strike\\. If one target is hit with at least two of these Strikes, they also take DMG\\. They then become Stunned 1 and Off-Guard until the start of their next turn\\.(?: Effect: [\\w' -]+)?$`, "i").exec(words)) && damages.length === 1 && /\[(?:persistent,)?bleed\]$/.test(damages[0])) {
+        const effect = /@UUID\[(Compendium\.pf2e\.bestiary-effects\.Item\.[A-Za-z0-9]+)\]\{Effect: [^}]+\}/.exec(html)?.[1] ?? null;
+        const card = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "each creature two of its Strikes hit", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula: bleedOf(damages[0]) }], rollScope: "outcome" }, effects: [{ kind: "condition", slug: "stunned", value: 1, duration: null }, { kind: "condition", slug: "off-guard", value: null, duration: { mode: "fixed", value: 1, unit: "rounds", expiry: "turn-start", anchor: "target-turn" } }] }, failure: none(), criticalFailure: none() } }
+        };
+        return activity({
+            strike: null,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 5, target: "any", perVictim: { gate: "hit", minHits: 2, plan: card }, ...(effect ? { hitCounter: effect } : {}) },
+            notes: [effect ? "Each hit raises its Effect: Blade Barrage (+2 circumstance damage per hit) for the Strikes after it, on it until the start of its next turn." : "+2 circumstance damage, cumulative, for each of these Strikes that hits."]
+        });
+    }
+    // Bloody Rebel: up to three Strikes, each at another creature; a hit deals bleed instead of its damage, a critical hit also off-guard.
+    if ((match = new RegExp(`^${NAME} quickly slashes at nearby foes, aiming to maim rather than disable\\. (?:She|He|It|They) makes up to (two|three|four) melee Strikes, each against a different creature within reach\\. These Strikes count toward ${NAME}['’]s multiple attack penalty, but the penalty doesn't increase until after all \\w+ Strikes are made\\. On a hit, the Strike deals DMG damage instead of its normal damage\\. On a critical hit, the creature is Off-Guard until the beginning of ${NAME}['’]s next turn or until they spend an action to remove the condition, whichever comes first\\.$`, "i").exec(words)) && damages.length === 1 && /\[(?:persistent,)?bleed\]$/.test(damages[0])) {
+        const bleed = bleedOf(damages[0]);
+        const row = (critical) => ({
+            ...base(item, { time: "free" }),
+            targeting: { target: "the creature the Strike hits", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula: critical ? `2*(${bleed.replace(/\[persistent,bleed\]$/, "")})[persistent,bleed]` : bleed }], rollScope: "outcome" }, effects: critical ? [{ kind: "condition", slug: "off-guard", value: null, duration: untilNext }] : [], ...(critical ? { manualInstructions: ["Off-guard ends early if it spends an action to remove it."] } : {}) }, failure: none(), criticalFailure: none() } }
+        });
+        return activity({
+            strike: null,
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: countWord(match[1]), target: "different", perHit: { success: row(false), criticalSuccess: row(true) } },
+            notes: ["Don't roll these Strikes' damage: a hit deals the bleed instead (doubled on a critical hit), from its card.", `Its multiple attack penalty doesn't increase until after all ${match[1].toLowerCase()}.`]
+        });
+    }
+    // (Follow-up audit B2) Visceral Reap: one Strike, its attack roll compared to the AC of up to that many foes in reach — the damage rolled once
+    // for each one hit, the first damaged taking the persistent bleed too; it counts as that many attacks.
+    if ((match = new RegExp(`^${NAME} makes an? ([\\w' -]+?) Strike and compares the attack roll result to the AC of up to (two|three) foes, each of whom must be within ${PRO} melee reach\\. Roll damage only once, and apply it to each creature hit\\. The first creature damaged by [\\w' -]+? also takes DMG damage\\. [\\w' -]+? counts as (two|three) attacks for ${NAME}['’]s multiple attack penalty\\.$`, "i").exec(words)) && damages.length === 1 && /\[persistent,bleed\]$/.test(damages[0])) {
+        const card = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "the first creature it damaged", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula: damages[0] }], rollScope: "outcome" }, effects: [], manualInstructions: ["Only the first creature its Strike damaged — if this one lost no Hit Points to it, give it to the next one hit instead."] }, failure: none(), criticalFailure: none() } }
+        };
+        return activity({
+            strike: sheetStrikeName(actor, match[1]) ?? match[1].toLowerCase(),
+            countsAs: countWord(match[3]),
+            onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
+            series: { count: 1, target: "any", sweep: { foes: countWord(match[2]), firstDamaged: card } },
+            notes: [`Target up to ${match[2].toLowerCase()} foes in its reach before using it: its Strike is at the first, the same attack roll against each other one's AC; roll the damage once and apply it to each one hit (doubled for a critical hit).`]
+        });
+    }
+    // Undead, Attack!: each active undead entity of the necromancer may Stride 20 feet and Strike at +15 (magical, no multiple attack penalty) —
+    // one target per entity, its damage bludgeoning, or spirit for a spirit entity.
+    const plainRolls = words.replace(/\[\[\/(?:r|gmr|br) [^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[\/(?:r|gmr|br) \{?1d20 ?\+ ?(\d+)[^\]]*\]\]/g, "+$1");
+    if ((match = /^Requirements The necromancer has at least one undead entity active Effect The necromancer commands all their undead entities to attack\. Each entity can Stride up to (\d+) feet into an empty square and make a Strike\. The Strike has a \+(\d+) attack modifier and deals DMG damage \(or DMG damage if the entity is a spirit\)\. The Strike has the magical trait, and no multiple attack penalty applies to it\.$/i.exec(plainRolls)) && damages.length === 2) {
+        const check = { roll: "skill", statistic: "undead-entity", against: { dc: "target", statistic: "ac" }, modifier: Number(match[2]) };
+        const way = (formula, label) => {
+            const typed = /^(.*)\[([\w,]+)\]$/.exec(formula);
+            const hit = (double) => ({ damage: { mode: "formulas", formulas: [{ formula: double && typed ? `2*(${typed[1]})[${typed[2]}]` : double ? `2*${formula}` : formula }], rollScope: "target" }, effects: [] });
+            return { name: label, plan: { ...base(item), targeting: { target: "1 creature per undead entity", range: null, area: null }, recipient: { count: null, within: null }, trigger: { event: "use" }, resolution: { kind: "check", check, sharedDamage: null, outcomes: { criticalSuccess: hit(true), success: hit(false), failure: none(), criticalFailure: none() } }, traits: [...new Set([...(base(item).traits ?? []), "magical"])], source: { ...base(item).source, name: `${item.name} (${label})` } } };
+        };
+        return {
+            builtin: "modes",
+            actions,
+            modes: [way(damages[0], "bodies: bludgeoning"), way(damages[1], "spirits: spirit")],
+            showNotes: true,
+            notes: ["Only with at least one undead entity active.", `Target one creature for each entity — each may first Stride up to ${match[1]} feet into an empty square (move it first); for two entities at one creature, post the way again for the second. Spirit entities use the spirit way.`, "Its Strikes are magical, with no multiple attack penalty."]
+        };
+    }
     // Hit 'Em Hard.
     if ((match = new RegExp(`^${NAME} unleashes a particularly powerful attack and makes a melee ([\\w' -]+?) Strike that counts as two attacks when calculating ${PRO} multiple attack penalty\\. If this strike hits, (?:he|she|it|they) deals? an extra (\\d+)d(\\d+) points of damage; on a critical hit, the creature struck must succeed at a CHECK save or be knocked Prone\\.$`, "i").exec(words)) && checks.length === 1 && checks[0]?.save && checks[0].dc && !checks[0].basic) {
         const native = nativeToggleFor(item, [{ dice: Number(match[2]), die: Number(match[3]) }], (selector) => selector === `${match[1].toLowerCase().replace(/\s+/g, "-")}-damage`);
