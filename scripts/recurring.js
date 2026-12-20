@@ -39,7 +39,7 @@ async function atTurn(combatant, timing) {
         const flag = effect.flags?.[MODULE_ID]?.saveEnds;
         if (!flag || (flag.timing ?? "end") !== timing) continue;
         // (An escalating condition gone by other means: its saves with it.)
-        if (flag.condition && !actor.itemTypes.condition.some((condition) => condition.slug === flag.condition && condition.active)) {
+        if (flag.condition && !trackedCondition(actor, flag)) {
             await effect.delete();
             continue;
         }
@@ -50,20 +50,46 @@ async function atTurn(combatant, timing) {
             await endIt(actor, effect, flag, `${token?.name ?? actor.name}'s ${flag.what} ends: its time is up.`, token);
             continue;
         }
-        const state = { kind: "recurring", actorUuid: actor.uuid, tokenUuid: token?.uuid ?? null, effectId: effect.id, name: token?.name ?? actor.name, ability: effect.flags?.[MODULE_ID]?.ability ?? effect.name, what: flag.what ?? effect.name, save: flag.save, dc: flag.dc, gate: flag.gate ?? null, status: flag.gate ? "gate" : "open" };
-        await ChatMessage.create({ content: recurringCardHTML(state), speaker: ChatMessage.getSpeaker({ actor, token: token ?? undefined }), flags: { [MODULE_ID]: { [FLAG]: state } } });
+        // (Standards 3: a GM-hidden creature's save card is the GMs' and its owners'; the turn it's for kept, so an old card can't end a later turn's.)
+        const secret = hiddenToken(token);
+        const state = { kind: "recurring", actorUuid: actor.uuid, tokenUuid: token?.uuid ?? null, effectId: effect.id, name: token?.name ?? actor.name, ability: effect.flags?.[MODULE_ID]?.ability ?? effect.name, what: flag.what ?? effect.name, save: flag.save, dc: flag.dc, gate: flag.gate ?? null, status: flag.gate ? "gate" : "open", turn: { round: game.combat?.round ?? null, turn: game.combat?.turn ?? null, timing }, ...(secret ? { secret: true } : {}) };
+        const card = await ChatMessage.create({ content: recurringCardHTML(state), speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: token ?? undefined }), ...(secret ? { whisper: audienceOf(actor) } : {}), flags: { [MODULE_ID]: { [FLAG]: state } } });
+        if (card?.id) await effect.update({ [`flags.${MODULE_ID}.saveEnds.lastCard`]: card.id }).catch(() => null);
     }
 }
 
-// Ends it: the Effect (a granted condition goes with it), the condition an escalate tracker keeps, and what it also ends; a line in the chat.
+// (2026-12-20, Astra's full Ability review standards 2/3.) The condition an escalate tracker steps: the one it recorded, by id; an older
+// tracker's, the creature's only one of that slug (several: none — not guessed).
+function trackedCondition(actor, flag) {
+    const all = actor.itemTypes.condition.filter((condition) => condition.slug === flag.condition && condition.active !== false);
+    if (flag.conditionId) return all.find((condition) => condition.id === flag.conditionId) ?? null;
+    return all.length === 1 ? all[0] : null;
+}
+const hiddenToken = (token) => Boolean(token?.hidden ?? token?.document?.hidden);
+const audienceOf = (actor) => (game.users?.filter?.((user) => user.isGM || actor?.testUserPermission?.(user, "OWNER")) ?? []).map((user) => user.id);
+const gmIds = () => (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+
+// Ends it: the Effect (a granted condition goes with it), the condition an escalate tracker keeps — back to the value the creature had
+// before, or gone when it had none — and what it also ends (only a creature's single one of that slug; several, the GM's to pick); a line
+// in the chat, the GMs' and its owners' for a hidden creature.
 async function endIt(actor, effect, flag, line, token = null) {
-    const slugs = [...(flag.condition ? [flag.condition] : []), ...(flag.alsoEnds ?? [])];
     if (actor.items.has(effect.id)) await effect.delete();
-    for (const slug of slugs) {
-        const held = actor.itemTypes.condition.filter((condition) => condition.slug === slug);
-        if (held.length) await actor.deleteEmbeddedDocuments("Item", held.map((condition) => condition.id)).catch(() => null);
+    const unsure = [];
+    if (flag.condition) {
+        const held = trackedCondition(actor, flag);
+        const baseline = Number(flag.baseline) || 0;
+        if (held && baseline > 0 && Number(held.value) > baseline) await game.pf2e.ConditionManager.updateConditionValue(held.id, actor, baseline).catch(() => null);
+        else if (held && !(baseline > 0)) await actor.deleteEmbeddedDocuments("Item", [held.id]).catch(() => null);
+        else if (!held && actor.itemTypes.condition.some((condition) => condition.slug === flag.condition)) unsure.push(flag.condition);
     }
-    await ChatMessage.create({ content: `<p>${escapeHTML(line)}</p>`, speaker: ChatMessage.getSpeaker({ actor, token: token ?? undefined }) });
+    for (const slug of flag.alsoEnds ?? []) {
+        const held = actor.itemTypes.condition.filter((condition) => condition.slug === slug);
+        if (held.length === 1) await actor.deleteEmbeddedDocuments("Item", [held[0].id]).catch(() => null);
+        else if (held.length > 1) unsure.push(slug);
+    }
+    const secret = hiddenToken(token);
+    await ChatMessage.create({ content: `<p>${escapeHTML(line)}</p>`, speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: token ?? undefined }), ...(secret ? { whisper: audienceOf(actor) } : {}) });
+    if (unsure.length) await ChatMessage.create({ whisper: gmIds(), content: `<p>${escapeHTML(actor.name)}: ${escapeHTML(unsure.join(", "))} — more than one source, or not the one it gave; end the right one by hand.</p>` }).catch(() => null);
 }
 
 // --- The roll ---------------------------------------------------------------------
@@ -82,8 +108,10 @@ async function rolled(message) {
     const said = `${state.name}: ${DEGREE_WORDS[context.outcome] ?? context.outcome}`;
     const done = (result) => card.update({ content: recurringCardHTML({ ...state, status: "done", result }), [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "done", result } });
     if (!actor || !effect || !flag) return done(`${said}; the effect was already gone.`);
+    // (A card from an earlier turn than the tracker's latest: refused — it can't end a later turn's effect.)
+    if (state.turn && flag.lastCard && flag.lastCard !== card.id) return done(`${said}; a newer save card replaced this one.`);
     const slug = flag.condition ?? flag.slug ?? null;
-    const held = slug ? actor.itemTypes.condition.find((condition) => condition.slug === slug && condition.active) : null;
+    const held = flag.condition ? trackedCondition(actor, flag) : slug ? actor.itemTypes.condition.find((condition) => condition.slug === slug && condition.active) : null;
     const result = degreeResult(flag, context.outcome, Number(held?.value) || 0);
     if (result.kind === "end") {
         await endIt(actor, effect, flag, `${state.name} is free of ${state.what}.`, token);

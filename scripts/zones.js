@@ -372,7 +372,12 @@ const movementAction = (movement) => movement?.passed?.waypoints?.at?.(-1)?.acti
 async function clearZone(actor, regionUuid, zone) {
     // (Not a save's effects from a zone gone once it acts: a snare's last their own time.)
     const sources = new Set([zone.effect?.uuid, ...(zone.once ? [] : zone.saves ?? []).flatMap((save) => ["failure", "criticalFailure"].flatMap((degree) => (save.plan?.resolution?.outcomes?.[degree]?.nativeEffects ?? []).map((entry) => entry.uuid)))].filter(Boolean));
-    const ours = (actor.itemTypes?.effect ?? []).filter((effect) => effect.flags?.[MODULE_ID]?.zone === regionUuid || effect.flags?.[MODULE_ID]?.whileInside === regionUuid || sources.has(effect._stats?.compendiumSource ?? effect.flags?.core?.sourceId));
+    // (2026-12-20, Astra's full Ability review standards 1: only what this region gave — flagged to it, or a save card's Effect made from one
+    // of its cards (zoneOrigin) —; one of the same compendium source with no such flag is another source's, left, and the GM told.)
+    const effects = actor.itemTypes?.effect ?? [];
+    const ours = effects.filter((effect) => effect.flags?.[MODULE_ID]?.zone === regionUuid || effect.flags?.[MODULE_ID]?.whileInside === regionUuid || (effect.flags?.[MODULE_ID]?.zoneOrigin === regionUuid && sources.has(effect._stats?.compendiumSource ?? effect.flags?.core?.sourceId)));
+    const unsure = effects.filter((effect) => !ours.includes(effect) && sources.has(effect._stats?.compendiumSource ?? effect.flags?.core?.sourceId) && effect.flags?.[MODULE_ID]?.card && !effect.flags[MODULE_ID].zoneOrigin);
+    if (unsure.length) await ChatMessage.create({ whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id), content: `<p>A zone ended: ${unsure.map((effect) => effect.name).join(", ")} on ${actor.name} may have come from it, but isn't marked as its own — remove it by hand if it did.</p>` }).catch(() => null);
     const lingering = ours.filter((effect) => effect.flags?.[MODULE_ID]?.zone === regionUuid && effect.flags[MODULE_ID].lingers);
     const gone = ours.filter((effect) => !lingering.includes(effect)).map((effect) => effect.id);
     if (gone.length) await actor.deleteEmbeddedDocuments("Item", gone);

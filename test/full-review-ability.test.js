@@ -1,0 +1,102 @@
+// (2026-12-20, Astra's full Ability review: exact grants, private audiences, one press at a time.) The module's own hooks over document doubles.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const ID = "pf2e-automatic-ability-resolution";
+const hooks = {};
+const posts = [];
+const refs = new Map();
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
+const gm = { id: "gm", isGM: true, isSelf: true };
+Object.assign(globalThis, {
+    Hooks: { on: (key, fn) => (hooks[key] = fn), callAll() {} },
+    ui: { notifications: { error() {}, warn() {}, info() {} } },
+    foundry: { utils: { deepClone: structuredClone } },
+    PointerEvent: class {},
+    game: { user: { ...gm, targets: new Set(), settings: {} }, users: { activeGM: gm, filter: (fn) => [gm].filter(fn) }, messages: new Map(), modules: { get: () => null }, time: { worldTime: 0 } },
+    document: { querySelectorAll: () => [], getElementById: () => true },
+    ChatMessage: { create: async (data) => { posts.push(data); return { id: `m${posts.length}`, ...data }; }, getSpeaker: () => ({ alias: "named" }), getWhisperRecipients: () => [gm] },
+    fromUuid: async (uuid) => refs.get(uuid) ?? null
+});
+const root = "../scripts/";
+const { setUpRecurring } = await import(root + "recurring.js");
+setUpRecurring();
+const recurringHooks = { ...hooks };
+const { setUpHazards } = await import(root + "hazards.js");
+setUpHazards({ compileItem: () => null });
+const hazardRender = hooks.renderChatMessageHTML;
+const { setUpReactions } = await import(root + "reactions.js");
+setUpReactions({ compileItem: () => null });
+const reactionRender = hooks.renderChatMessageHTML;
+const { setUpEscapes } = await import(root + "escape.js");
+setUpEscapes();
+const escapeCreate = hooks.createChatMessage;
+
+test("a recurring save on a hidden creature: whispered, unnamed speaker; the end removes only the condition it tracks", async () => {
+    posts.length = 0;
+    const removed = [];
+    const conditions = ["owned", "independent"].map((id, i) => ({ id, slug: "slowed", active: !i, value: 1 }));
+    const tracker = { name: "Oil", id: "tracker", flags: { [ID]: { saveEnds: { mode: "escalate", save: "fortitude", dc: 25, condition: "slowed", conditionId: "owned", what: "Slowed", escalate: { criticalSuccess: "end" } } } }, async update(data) { for (const [key, value] of Object.entries(data)) if (key.endsWith("lastCard")) this.flags[ID].saveEnds.lastCard = value; }, delete: async () => {} };
+    const victim = { uuid: "v", name: "Secret", items: new Map([["tracker", tracker]]), itemTypes: { effect: [tracker], condition: conditions }, deleteEmbeddedDocuments: async (_, ids) => removed.push(...ids) };
+    const hidden = { uuid: "t", actor: victim, hidden: true, name: "Secret" };
+    refs.set("v", victim); refs.set("t", hidden);
+    recurringHooks["pf2e.endTurn"]({ actor: victim, token: hidden });
+    await settle();
+    assert.equal(posts[0].speaker.alias, "GM");
+    assert.deepEqual(posts[0].whisper, ["gm"]);
+    assert.equal(tracker.flags[ID].saveEnds.lastCard, "m1");
+    const card = { ...posts[0], id: "m1", update: async () => {} };
+    game.messages.set("m1", card);
+    recurringHooks.createChatMessage({ flags: { pf2e: { context: { identifier: "aar-recurring:m1", outcome: "criticalSuccess" } } } });
+    await settle();
+    assert.deepEqual(removed, ["owned"]);
+    game.messages.delete("m1");
+});
+
+test("a hazard: a second prompt after it fired, and a prompt from before a Reset, fire nothing", async () => {
+    let rolls = 0;
+    const hazard = { name: "Trap", flags: { [ID]: { hazard: { status: "armed", generation: 0 } } }, actor: { itemTypes: { action: [] }, system: { actions: [{ label: "Dart", variants: [{ roll: async () => ++rolls }] }] } }, async update(data) { this.flags[ID].hazard = Object.values(data)[0]; } };
+    refs.set("trap", hazard); refs.set("hero", { name: "Hero", uuid: "hero" });
+    const press = async (generation) => {
+        const message = { id: `p${generation}`, flags: { [ID]: { hazard: { card: "prompt", generation, status: "open", hazard: { name: "Trap", tokenUuid: "trap" }, creature: { name: "Hero", tokenUuid: "hero" } } } }, async update(data) { const value = data[`flags.${ID}.hazard`]; if (value) this.flags[ID].hazard = value; } };
+        let click;
+        hazardRender(message, { querySelectorAll: () => [{ dataset: { aarHazard: "fire" }, addEventListener: (_, fn) => (click = fn) }] });
+        await click();
+        return message.flags[ID].hazard.status;
+    };
+    assert.equal(await press(0), "used");
+    assert.equal(await press(0), "stale");
+    hazard.flags[ID].hazard = { status: "armed", generation: 1 };
+    assert.equal(await press(0), "stale");
+    assert.equal(rolls, 1);
+});
+
+test("a reaction: two presses of one offer roll once; a missing trigger creature rolls nothing and spends nothing", async () => {
+    let rolls = 0, spent = 0;
+    const monster = { itemTypes: { effect: [] }, hasCondition: () => false, system: { actions: [{ slug: "bite", label: "Bite", variants: [{ roll: async () => { rolls++; return { total: 26 }; } }] }] }, createEmbeddedDocuments: async () => spent++ };
+    refs.set("monster", { actor: monster }); refs.set("near", { object: { setTarget() {} } });
+    const offer = (target) => {
+        const message = { id: `o${target}`, flags: { [ID]: { reaction: { monster: { name: "Ogre", tokenUuid: "monster" }, target: { name: target, tokenUuid: target }, status: "open", kind: "strike", ability: { name: "Reactive Strike" } } } }, async update(data) { const value = data[`flags.${ID}.reaction`]; if (value) this.flags[ID].reaction = value; } };
+        const press = () => { let click; reactionRender(message, { querySelectorAll: () => [{ dataset: { aarReaction: "use", slug: "bite" }, addEventListener: (_, fn) => (click = fn) }] }); return click(); };
+        return { message, press };
+    };
+    const one = offer("near");
+    await Promise.all([one.press(), one.press()]);
+    assert.deepEqual({ rolls, spent }, { rolls: 1, spent: 1 });
+    const lost = offer("lost");
+    await lost.press();
+    assert.deepEqual({ rolls, spent, status: lost.message.flags[ID].reaction.status }, { rolls: 1, spent: 1, status: "open" });
+});
+
+test("an Escape that beats two restraints from different sources ends neither and asks the GM", async () => {
+    posts.length = 0;
+    const deleted = [];
+    const item = (id, origin) => ({ id, name: id, flags: { [ID]: { escape: { dc: 18 } } }, system: { context: { origin: { item: origin } } } });
+    const items = [item("net", "Item.net"), item("vine", "Item.vine")];
+    const actor = { name: "Hero", items: Object.assign(items, { has: (id) => items.some((entry) => entry.id === id), get: (id) => items.find((entry) => entry.id === id) }), deleteEmbeddedDocuments: async (_, ids) => deleted.push(...ids) };
+    escapeCreate({ actor, flags: { pf2e: { context: { options: ["action:escape"], outcome: "success", dc: { value: 18 } } } }, rolls: [{ total: 25, dice: [] }], whisper: [] });
+    await settle();
+    assert.deepEqual(deleted, []);
+    assert.match(posts.at(-1).content, /from which/);
+});

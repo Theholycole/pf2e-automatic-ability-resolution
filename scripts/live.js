@@ -164,7 +164,7 @@ export const immunityFlags = (actor) => (actor?.itemTypes?.effect ?? []).filter(
 
 // (2026-10-25, for the item module: moveFrom — a token uuid its pushes and pulls are measured from instead of the source's: Dispersing
 // Bullet's from the creature its Strike hit.)
-export async function postCard({ plan, item, sourceActor, sourceToken, tokens, rider = null, cause = null, aura = null, warning = null, moveFrom = null, zone = null }) {
+export async function postCard({ plan, item, sourceActor, sourceToken, tokens, rider = null, cause = null, aura = null, warning = null, moveFrom = null, zone = null, gmOnly = false }) {
     const check = cardCheck(plan);
     if (!check) return null;
     // (2026-10-20: a temporary immunity — trigger.immunity —: the creatures already immune left out, and the card says so; none left, a
@@ -197,9 +197,14 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
         moveFrom,
         zone
     });
+    // (2026-12-20, Astra's full Ability review standards 3: a card with a GM-hidden source or creature on it is the GMs' — whispered, its
+    // speaker not named — so no hidden name reaches the players.)
+    const secret = gmOnly || hiddenTokenOf(sourceToken) || tokens.some(hiddenTokenOf);
+    if (secret) state.gmOnly = true;
     return ChatMessage.create({
         content: cardHTML(state),
-        speaker: ChatMessage.getSpeaker({ actor: sourceActor, token: sourceToken ?? undefined }),
+        speaker: secret && hiddenTokenOf(sourceToken) ? { alias: "GM" } : ChatMessage.getSpeaker({ actor: sourceActor, token: sourceToken ?? undefined }),
+        ...(secret ? { whisper: (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id) } : {}),
         flags: { [MODULE_ID]: { [FLAG]: state } }
     });
 }
@@ -970,6 +975,9 @@ async function cardsForGolem(message) {
     }
 }
 
+const htmlEscape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+const hiddenTokenOf = (token) => Boolean(token?.hidden ?? token?.document?.hidden);
+
 // A passive on a creature a monster holds, as a turn starts or ends (2026-10-10, batch 20): on the held creature's turn, its
 // holder's ("A creature that starts its turn grabbed by the baatamidar must …"); on the monster's own turn, each creature it
 // holds ("at the end of its turn, all creatures it has grabbed take …"). Swallowed: the "Swallowed by …" effect
@@ -984,8 +992,13 @@ async function cardsForGrabTurn(combatant, at) {
     const holding = (holder, other) => {
         const swallowed = (other.actor?.itemTypes?.effect ?? []).some((effect) => [holder.uuid, holder.actor?.uuid].includes(effect.flags?.[MODULE_ID]?.swallowed?.byToken) || effect.flags?.[MODULE_ID]?.swallowed?.byActor === holder.actor?.uuid);
         const reach = Math.max(5, Number(holder.actor?.system?.attributes?.reach?.base) || 5);
-        const grabbed = !swallowed && ["grabbed", "restrained"].some((slug) => other.actor?.hasCondition?.(slug)) && distanceFeet(box(holder, grid.size), box(other, grid.size), grid) <= reach;
-        return { swallowed, grabbed };
+        // (2026-12-20, Astra's full Ability review spec 4: on the same scene Level; and where the grab's Effect names who gave it, only that
+        // holder — the GM's warning stays for a grab of unknown source.)
+        const holdEffects = (other.actor?.itemTypes?.effect ?? []).filter((effect) => ["grabbed", "restrained"].includes(effect.flags?.[MODULE_ID]?.timedCondition?.slug));
+        const knownBy = holdEffects.map((effect) => effect.flags[MODULE_ID].timedCondition.sourceActorUuid).filter(Boolean);
+        const byOther = knownBy.length > 0 && !knownBy.includes(holder.actor?.uuid);
+        const grabbed = !swallowed && !byOther && ["grabbed", "restrained"].some((slug) => other.actor?.hasCondition?.(slug)) && sameLevel(holder, other) && distanceFeet(box(holder, grid.size), box(other, grid.size), grid) <= reach;
+        return { swallowed, grabbed, known: knownBy.includes(holder.actor?.uuid) };
     };
     const living = (other) => !["undead", "construct"].some((trait) => other?.traits?.has?.(trait));
     const sets = (plan, whose, held, heldActor) => plan?.trigger?.event === "grab-turn" && plan.trigger.at === at && plan.trigger.whose === whose && (plan.trigger.hold === "swallowed" ? held.swallowed : held.grabbed) && (!plan.trigger.living || living(heldActor)) && plan.resolution && cardCheck(plan);
@@ -998,7 +1011,7 @@ async function cardsForGrabTurn(combatant, at) {
         for (const item of holder.actor.itemTypes.action) {
             const plan = compile(item);
             if (!sets(plan, "held", held, actor)) continue;
-            await postCard({ plan, item, sourceActor: holder.actor, sourceToken: holder, tokens: [token.object ?? token], cause: `${token.name} held, ${when}`, warning: held.grabbed ? `Only if ${holder.name} is the one holding it.` : null });
+            await postCard({ plan, item, sourceActor: holder.actor, sourceToken: holder, tokens: [token.object ?? token], cause: `${token.name} held, ${when}`, warning: held.grabbed && !held.known ? `Only if ${holder.name} is the one holding it.` : null, ...(hiddenTokenOf(holder) ? { gmOnly: true } : {}) });
         }
     }
     // The monster's own turn.
@@ -1243,6 +1256,14 @@ async function recordResult(message) {
     return serially(card, async () => {
         const state = stateOf(card);
         if (!state || state.status !== "open") return;
+        // (2026-12-20, Astra's full Ability review spec 3: a row keeps its first roll; a later roll for it counts only as PF2e's reroll of it
+        // (a Hero Point, a fortune) — a second copy or a stray roll is told to the GM, not taken.)
+        const row = state.targets.find((target) => target.id === id.targetId);
+        if (row?.degree && !context.isReroll) {
+            const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+            try { await ChatMessage.create({ whisper: gms, content: `<p>${htmlEscape(row.name)} already rolled for ${htmlEscape(state.ability?.name ?? "this card")} (${htmlEscape(row.degree)}); this second roll wasn't taken. Reroll with PF2e's reroll to replace it.</p>` }); } catch { /* the note is best-effort */ }
+            return;
+        }
         const next = recordRoll(state, id.targetId, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree: context.outcome });
         if (next !== state) await card.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
     });
@@ -1407,7 +1428,18 @@ const instanceFormula = (instance) => [...(instance.dice ?? []).map((term) => `$
 // (2026-12-20, Astra's review: a card applied but not recorded — its final write failed — is kept here, so pressing Apply again writes
 // the record and never applies it a second time.)
 const UNRECORDED = new Map();
-async function applyCard(message) {
+// (2026-12-20, Astra's full Ability review spec 2: one Apply at a time per card on this client, the card read again inside; the claim read
+// back before anything is done; a resolution that fails before anything is applied reopens the card; the final record read back before the
+// applied hook runs.)
+const applyJobs = new Map();
+function applyCard(message) {
+    const key = message.id ?? message;
+    const run = (applyJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => applyCardNow(game.messages?.get?.(message.id) ?? message));
+    applyJobs.set(key, run);
+    run.finally(() => { if (applyJobs.get(key) === run) applyJobs.delete(key); }).catch(() => {});
+    return run;
+}
+async function applyCardNow(message) {
     const key = message.id ?? message;
     if (stateOf(message)?.status === "applying") {
         const pending = UNRECORDED.get(key);
@@ -1446,7 +1478,14 @@ async function applyCard(message) {
     };
     // (Taken before anything is written: a second press, from another view or after an error, finds it taken and applies nothing.)
     await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "applying" } });
-    const resolved = await core.registry.resolve(state.plan, context, io);
+    if (stateOf(game.messages?.get?.(message.id) ?? message)?.status !== "applying") throw new Error("the card couldn't be claimed, so nothing was applied.");
+    let resolved;
+    try { resolved = await core.registry.resolve(state.plan, context, io); }
+    catch (error) {
+        // (Nothing applied yet: open again.)
+        await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "open" } }).catch(() => null);
+        throw error;
+    }
     // (2026-10-27: a part immunity — the conditions its targets are already immune to left out, the rest as rolled.)
     const parts = partImmunities(state.plan, state.ability.name);
     const immune = new Map();
@@ -1522,6 +1561,7 @@ async function applyCard(message) {
     let updated;
     try {
         updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+        if (stateOf(game.messages?.get?.(message.id) ?? message)?.status !== "applied") throw new Error("the write didn't land");
     } catch (error) {
         UNRECORDED.set(key, { next, hook });
         throw new Error(`applied, but the card couldn't be updated (${error.message}). Press Apply again to record it; nothing is applied twice.`);
@@ -1727,7 +1767,10 @@ export async function applyChange(change, state) {
                     const now = Number(actor.itemTypes.condition.find((condition) => condition.slug === change.slug && condition.active)?.value) || 0;
                     const value = change.stack && now > 0 && Number.isFinite(change.value) ? Math.min(Number(change.stack.max) || Infinity, now + (Number(change.stack.by) || 1)) : change.value;
                     await setCondition(actor, change.slug, value);
-                    await saveTracker(actor, change.slug, recurring, state);
+                    // (2026-12-20, Astra's full Ability review standards 2: the tracker keeps the condition it steps — its id — and the value
+                    // the creature had before, so ending it takes back only this.)
+                    const held = actor.itemTypes.condition.find((condition) => condition.slug === change.slug && condition.active);
+                    await saveTracker(actor, change.slug, { ...recurring, conditionId: held?.id ?? null, baseline: now }, state);
                     return `${target.name} is ${change.slug}${Number.isFinite(value) ? ` ${value}` : ""}${words}`;
                 }
                 const fixed = change.duration.mode === "fixed" && TIMED_UNITS.includes(change.duration.unit);
@@ -1804,6 +1847,9 @@ export async function applyChange(change, state) {
             const update = { "system.attributes.hp.value": value + healed };
             if (excess > (Number(hp.temp) || 0)) update["system.attributes.hp.temp"] = excess;
             await actor.update(update);
+            // (2026-12-20, Astra's full Ability review spec 2: the HP read back — a write that didn't land says so, no false receipt.)
+            const after = Number(actor.system?.attributes?.hp?.value) || 0;
+            if (healed > 0 && after !== value + healed) return `${target.name}'s healing couldn't be written (still ${after} Hit Points) — the GM heals it by hand`;
             const revived = await recoverFromDying(actor, wasDying);
             return `${target.name} regains ${healed} Hit Points${excess > 0 ? ` and has ${Math.max(excess, Number(hp.temp) || 0)} temporary Hit Points` : ""}${revived ? `. ${revivedNote(revived)}` : ""}`;
         }
@@ -1953,7 +1999,7 @@ async function nativeEffect(actor, effect, state, degree = null) {
     }
     source._stats = { ...(source._stats ?? {}), compendiumSource: effect.uuid };
     source.system.context = { ...(source.system.context ?? {}), origin: { ...(source.system.context?.origin ?? {}), actor: state.source.actorUuid, token: state.source.tokenUuid ?? null, item: state.ability.uuid ?? null } };
-    source.flags = { ...(source.flags ?? {}), [MODULE_ID]: { ...(source.flags?.[MODULE_ID] ?? {}), card: true, ...(Number(extras?.escape?.dc) > 0 ? { escape: { dc: Number(extras.escape.dc) } } : {}), ...(lasting ? { whilePersistent: lasting } : {}) } };
+    source.flags = { ...(source.flags ?? {}), [MODULE_ID]: { ...(source.flags?.[MODULE_ID] ?? {}), card: true, ...(state.zone ? { zoneOrigin: state.zone } : {}), ...(Number(extras?.escape?.dc) > 0 ? { escape: { dc: Number(extras.escape.dc) } } : {}), ...(lasting ? { whilePersistent: lasting } : {}) } };
     await actor.createEmbeddedDocuments("Item", [source]);
     return lasting ? `${actor.name}'s ${label} lasts while it takes persistent ${lasting} damage` : null;
 }

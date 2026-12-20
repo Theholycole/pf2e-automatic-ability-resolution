@@ -92,7 +92,8 @@ async function chooseRegions(token) {
 
 async function resetHazard(token) {
     if (!token) return;
-    await setState(token, { status: ARMED, progress: {} });
+    // (A new generation: prompts and turn cards from before the Reset are refused.)
+    await setState(token, { status: ARMED, progress: {}, generation: (Number(stateOf(token).generation) || 0) + 1 });
     ui.notifications.info(`${token.name} is armed again.`);
 }
 
@@ -128,7 +129,7 @@ async function prompt(hazard, creature, kind) {
         return state?.card === "prompt" && state.status === "open" && state.hazard.tokenUuid === hazard.uuid && state.creature.tokenUuid === creature.uuid;
     });
     if (open) return;
-    const state = { card: "prompt", kind, hazard: { tokenUuid: hazard.uuid, actorUuid: hazard.actor.uuid, name: hazard.name }, creature: { tokenUuid: creature.uuid, name: creature.name }, status: "open", result: null };
+    const state = { card: "prompt", generation: Number(stateOf(hazard).generation) || 0, kind, hazard: { tokenUuid: hazard.uuid, actorUuid: hazard.actor.uuid, name: hazard.name }, creature: { tokenUuid: creature.uuid, name: creature.name }, status: "open", result: null };
     await ChatMessage.create({ content: promptHTML(state), speaker: ChatMessage.getSpeaker({ actor: hazard.actor, token: hazard }), whisper: ChatMessage.getWhisperRecipients("GM").map((user) => user.id), flags: { [MODULE_ID]: { [FLAG]: state } } });
 }
 
@@ -205,7 +206,7 @@ async function onTurn(combatant) {
     if (["disabled", "destroyed", "spent"].includes(status)) return;
     const strikes = (actor.system?.actions ?? []).map((strike) => ({ slug: strike.slug, label: strike.label }));
     const inRegions = inItsRegions(hazard);
-    const state = { card: "turn", hazard: { tokenUuid: hazard.uuid, actorUuid: actor.uuid, name: hazard.name }, routine: htmlToPlainText(actor.system?.details?.routine ?? "").trim(), strikes, targets: inRegions.map((token) => ({ name: token.name })), fromRegions: inRegions.length > 0, status: "open", result: null };
+    const state = { card: "turn", generation: Number(stateOf(hazard).generation) || 0, at: { combat: combatant.combat?.id ?? combatant.parent?.id ?? null, round: (combatant.combat ?? combatant.parent)?.round ?? null, combatantId: combatant.id }, hazard: { tokenUuid: hazard.uuid, actorUuid: actor.uuid, name: hazard.name }, routine: htmlToPlainText(actor.system?.details?.routine ?? "").trim(), strikes, targets: inRegions.map((token) => ({ name: token.name })), fromRegions: inRegions.length > 0, status: "open", result: null };
     await ChatMessage.create({ content: turnHTML(state), speaker: ChatMessage.getSpeaker({ actor, token: hazard }), whisper: ChatMessage.getWhisperRecipients("GM").map((user) => user.id), flags: { [MODULE_ID]: { [FLAG]: state } } });
 }
 
@@ -306,20 +307,43 @@ function wire(message, html) {
     }
 }
 
-async function press(message, action, slug) {
+// (2026-12-20, Astra's full Ability review standards 4: one press at a time per hazard on this client; the hazard's state read again inside —
+// a prompt for a hazard already fired, disabled, destroyed or Reset since is refused and closed, and a turn card only on that turn.)
+const hazardJobs = new Map();
+function press(message, action, slug) {
+    const key = message.flags?.[MODULE_ID]?.[FLAG]?.hazard?.tokenUuid ?? message.id;
+    const run = (hazardJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => pressNow(game.messages?.get?.(message.id) ?? message, action, slug));
+    hazardJobs.set(key, run);
+    run.finally(() => { if (hazardJobs.get(key) === run) hazardJobs.delete(key); }).catch(() => {});
+    return run;
+}
+async function pressNow(message, action, slug) {
     const state = foundry.utils.deepClone(message.flags[MODULE_ID][FLAG]);
     const hazard = await fromUuid(state.hazard.tokenUuid);
     if (!hazard?.actor) throw new Error("The hazard's token isn't there any more.");
     const render = state.card === "turn" ? turnHTML : promptHTML;
     const settle = (changes) => message.update({ content: render({ ...state, ...changes }), [`flags.${MODULE_ID}.${FLAG}`]: { ...state, ...changes } });
+    const now = stateOf(hazard);
+    if ((Number(now.generation) || 0) !== (Number(state.generation) || 0)) return settle({ status: "stale", result: "Reset since — this card is out of date." });
     if (state.card === "prompt") {
         if (state.status !== "open") return;
         if (action === "decline") return settle({ status: "declined", result: "Not now." });
+        if ((now.status ?? ARMED) !== ARMED) return settle({ status: "stale", result: `${hazard.name} is ${now.status} — nothing fires.` });
+        // (Marked firing before it fires, read back: another prompt or GM sees it's no longer armed.)
         const creature = await fromUuid(state.creature.tokenUuid);
         if (!creature) throw new Error(`${state.creature.name} isn't there any more.`);
-        return settle({ status: "used", result: await fire(hazard, creature) });
+        await setState(hazard, { status: "firing" });
+        if (stateOf(hazard).status !== "firing") throw new Error(`${hazard.name}'s state couldn't be saved; nothing fired.`);
+        // (A throw while firing leaves it "firing" — partway, the GM's to check and Reset — and says so.)
+        let result;
+        try { result = await fire(hazard, creature); }
+        catch (error) { await settle({ status: "failed", result: `Firing failed partway (${error.message}); check what landed, then Reset ${hazard.name}.` }).catch(() => null); throw error; }
+        return settle({ status: "used", result });
     }
-    // The turn card: a Strike at the creatures in its Regions, or the GM's targets.
+    // The turn card: a Strike at the creatures in its Regions, or the GM's targets — only while it's that turn, and the hazard active.
+    if (["disabled", "destroyed", "spent"].includes(now.status)) return settle({ status: "stale", result: `${hazard.name} is ${now.status}.` });
+    const combat = state.at?.combat ? game.combats?.get?.(state.at.combat) : null;
+    if (state.at && combat && (combat.round !== state.at.round || combat.combatant?.id !== state.at.combatantId)) return settle({ status: "stale", result: "Its turn has passed." });
     const strike = (hazard.actor.system?.actions ?? []).find((entry) => entry.slug === slug);
     if (!strike) throw new Error("No such Strike.");
     const inRegions = inItsRegions(hazard);

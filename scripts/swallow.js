@@ -188,9 +188,20 @@ async function applyTurnDamageNow(message) {
     const token = state.tokenUuid ? await fromUuid(state.tokenUuid) : null;
     const actor = token?.actor ?? (await fromUuid(state.actorUuid));
     if (!actor) throw new Error(`${state.name} isn't there any more.`);
+    // (2026-12-20, Astra's full Ability review spec 2: the claim read back before damage; a damage call that throws before it applies
+    // reopens the card; the record read back, a GM note when it didn't land.)
+    const fresh = () => (game.messages?.get?.(message.id) ?? message).flags?.[MODULE_ID]?.[FLAG]?.status;
     await message.update({ [`flags.${MODULE_ID}.${FLAG}.status`]: "applying" });
-    await actor.applyDamage({ damage: message.rolls[0], token: token ?? undefined });
-    await message.update({ [`flags.${MODULE_ID}.${FLAG}.status`]: "applied" });
+    if (fresh() !== "applying") throw new Error("the card couldn't be claimed, so no damage was applied.");
+    const hpBefore = Number(actor.system?.attributes?.hp?.value);
+    try { await actor.applyDamage({ damage: message.rolls[0], token: token ?? undefined }); }
+    catch (error) {
+        const hpNow = Number(actor.system?.attributes?.hp?.value);
+        if (hpNow === hpBefore) await message.update({ [`flags.${MODULE_ID}.${FLAG}.status`]: "open" }).catch(() => null);
+        throw error;
+    }
+    await message.update({ [`flags.${MODULE_ID}.${FLAG}.status`]: "applied" }).catch(() => null);
+    if (fresh() !== "applied") throw new Error("the damage was applied, but the card couldn't be marked. Don't apply it again.");
 }
 
 async function cutFree(message, index) {

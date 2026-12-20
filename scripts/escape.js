@@ -20,7 +20,16 @@ async function endEscaped(message) {
     if (!context || !actor) return;
     const roll = message.rolls?.[0];
     const items = [...actor.items];
-    const escaped = escapedItems(items, context, roll?.total ?? null, MODULE_ID);
+    let escaped = escapedItems(items, context, roll?.total ?? null, MODULE_ID);
+    // (2026-12-20, Astra's full Ability review standards 2: one Escape gets out of one restraint. Effects grouped by what gave them — one
+    // restraint's together —; more than one such source it could be: none ended, the GM asked which.)
+    const sourceOf = (id) => { const item = actor.items.get(id); const origin = item?.system?.context?.origin ?? {}; return origin.item ?? origin.actor ?? String(item?.name ?? id).split(":")[0]; };
+    const groups = [...new Set(escaped.map(sourceOf))];
+    if (groups.length > 1) {
+        const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+        await ChatMessage.create({ whisper: gms, content: `<p><strong>${escapeHTML(actor.name)}</strong> escapes — but from which? ${escaped.map((id) => escapeHTML(actor.items.get(id)?.name ?? id)).join(", ")} all qualify. Nothing was ended: delete the one it escaped by hand.</p>` }).catch(() => null);
+        escaped = [];
+    }
     const kept = (roll?.dice ?? []).some((die) => (die.modifiers ?? []).some((modifier) => /^k[hl]/i.test(String(modifier))));
     // (PF2e removes a RollTwice Effect after its roll itself when its setting is on.)
     const spent = game.pf2e?.settings?.automation?.removeEffects ? [] : spentOnce(items, context, kept, MODULE_ID).filter((id) => !escaped.includes(id));

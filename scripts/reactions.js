@@ -1284,7 +1284,18 @@ function wire(message, html) {
     }
 }
 
-async function use(message, action, slug) {
+// (2026-12-20, Astra's full Ability review spec 1: one use at a time per reacting creature across its offers on this client; the offer
+// marked in use and read back before anything rolls, so a second GM's view of it refuses; the reaction re-checked inside; a Strike with no
+// target or a cancelled roll leaves the offer open and the reaction unspent.)
+const reactorJobs = new Map();
+function use(message, action, slug) {
+    const key = message.flags?.[MODULE_ID]?.[FLAG]?.monster?.tokenUuid ?? message.id;
+    const run = (reactorJobs.get(key) ?? Promise.resolve()).catch(() => {}).then(() => useNow(game.messages?.get?.(message.id) ?? message, action, slug));
+    reactorJobs.set(key, run);
+    run.finally(() => { if (reactorJobs.get(key) === run) reactorJobs.delete(key); }).catch(() => {});
+    return run;
+}
+async function useNow(message, action, slug) {
     const state = foundry.utils.deepClone(message.flags[MODULE_ID][FLAG]);
     if (state.status !== "open") return;
     if (action === "decline") return settle(message, state, "declined", null);
@@ -1292,6 +1303,14 @@ async function use(message, action, slug) {
     const actor = monster?.actor;
     if (!actor) throw new Error(`${state.monster.name} isn't there any more.`);
     if (!state.attack?.free && !state.free && reactionUsed(actor, state.ability?.name ?? null)) return settle(message, state, "declined", `${state.monster.name} has already used its reaction this round.`);
+    if (["stunned", "paralyzed", "unconscious", "dead"].some((slug) => actor.hasCondition?.(slug)) || actor.isDead) return settle(message, state, "declined", `${state.monster.name} can't react now.`);
+    if (state.kind === "strike" && state.target && !(await fromUuid(state.target.tokenUuid).catch(() => null))) throw new Error(`${state.target.name} isn't there any more; nothing was rolled and the reaction isn't spent.`);
+    await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "using" } });
+    if ((game.messages?.get?.(message.id) ?? message).flags?.[MODULE_ID]?.[FLAG]?.status !== "using") throw new Error("This offer couldn't be marked in use; nothing was rolled.");
+    try { return await useClaimed(message, state, actor, monster, slug); }
+    catch (error) { await message.update({ [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "open" } }).catch(() => null); throw error; }
+}
+async function useClaimed(message, state, actor, monster, slug) {
     let result;
     if (state.kind === "strike") {
         result = await rollStrike(state, actor, slug);
@@ -1558,13 +1577,16 @@ async function use(message, action, slug) {
 async function rollStrike(state, actor, slug) {
     const strike = actor.system.actions.find((entry) => entry.slug === slug);
     if (!strike) throw new Error(`${state.monster.name} has no such Strike.`);
-    const target = state.target ? await fromUuid(state.target.tokenUuid) : null;
+    const target = state.target ? await fromUuid(state.target.tokenUuid).catch(() => null) : null;
+    // (The trigger's own creature when the offer names one — never a selection in its place; an offer with none, the GM's target.)
+    if (state.target && !target) throw new Error(`${state.target.name} isn't there any more; nothing was rolled.`);
     if (target?.object) target.object.setTarget(true, { releaseOthers: true, groupSelection: false });
-    else if (!game.user.targets.size) throw new Error("Target a creature first.");
+    else if (!state.target && !game.user.targets.size) throw new Error("Target a creature first.");
     const modifiers = state.penalty ? [new game.pf2e.Modifier({ slug: "reaction-penalty", label: state.ability.name, modifier: -state.penalty, type: "untyped" })] : [];
     // Shift skips PF2e's roll dialog when the GM shows it by default.
     // (Batch 137, Punish Flight's "This Strike doesn't have Improved Grab": a roll option the Strike's rider cards skip.)
-    await strike.variants[0].roll({ event: new PointerEvent("click", { shiftKey: !!game.user.settings?.showCheckDialogs }), modifiers, ...(state.noGrab ? { options: [NO_GRAB] } : {}) });
+    const rolled = await strike.variants[0].roll({ event: new PointerEvent("click", { shiftKey: !!game.user.settings?.showCheckDialogs }), modifiers, ...(state.noGrab ? { options: [NO_GRAB] } : {}) });
+    if (rolled === null || rolled === undefined) throw new Error("The Strike wasn't rolled (cancelled); the reaction isn't spent.");
     return `${state.monster.name} Strikes with ${strike.label}.`;
 }
 
