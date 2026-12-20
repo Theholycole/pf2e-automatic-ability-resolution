@@ -91,3 +91,32 @@ test("a way-picker with a hidden source and a hidden creature: whispered to the 
     const [card] = posted;
     assert.deepEqual({ whisper: card.whisper, alias: card.speaker.alias }, { whisper: ["gm"], alias: "GM" });
 });
+
+// (Recheck 28) A refused retarget write keeps the card and its companion; a retry then replaces the companion once.
+test("a refused retarget keeps the old companion; the retry rebuilds it once", async () => {
+    posted.length = 0;
+    const msgs = game.messages;
+    const create = ChatMessage.create;
+    let refuse = true;
+    ChatMessage.create = async (data) => {
+        const message = { id: `r${posted.length + 1}`, ...data, getFlag(id, key) { return this.flags[id][key]; }, async update(changes) { if (refuse && changes.content) return null; for (const [key, value] of Object.entries(changes)) { if (!key.includes(".")) { this[key] = value; continue; } const path = key.split("."); const last = path.pop(); path.reduce((o, k) => (o[k] ??= {}), this)[last] = value; } return this; }, async delete() { msgs.delete(this.id); } };
+        posted.push(message); msgs.set(message.id, message); return message;
+    };
+    try {
+        const lurker = { uuid: "Token.lurker", name: "Lurker", hidden: true, actor: { uuid: "Actor.lurker", name: "Lurker", level: 1 } };
+        const hero = { document: { uuid: "Token.hero" }, uuid: "Token.hero", name: "Hero", actor: heroActor };
+        const goblin = { document: { uuid: "Token.gob" }, uuid: "Token.gob", name: "Goblin", actor: { uuid: "Actor.gob", testUserPermission: () => false } };
+        await live.postCard({ plan, item: { name: "Spit", uuid: null, level: 1 }, sourceActor: lurker.actor, sourceToken: lurker, tokens: [hero, goblin] });
+        const [card, mirror] = posted;
+        globalThis.fromUuid = async (uuid) => ({ "Token.hero": hero, "Token.gob": goblin })[uuid] ?? null;
+        game.user.isSelf = true;
+        await assert.rejects(live.asGM(card, "targets", null, { targetUuids: ["Token.hero"] }), /weren't saved/);
+        assert.equal(msgs.has(mirror.id), true, "the old companion stays");
+        assert.equal(posted.length, 2);
+        refuse = false;
+        await live.asGM(card, "targets", null, { targetUuids: ["Token.hero"] });
+        assert.equal(msgs.has(mirror.id), false);
+        assert.equal(posted.length, 3, "one new companion");
+        assert.deepEqual(posted[2].flags[ID].saveMirror.targets.map((target) => target.id), card.flags[ID].card.targets.map((target) => target.id));
+    } finally { ChatMessage.create = create; globalThis.fromUuid = async () => null; }
+});

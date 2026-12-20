@@ -327,6 +327,11 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
 // companion card whispered to their owners and the GMs, with their rows only and no hidden name on it; each roll lands on the GM's card
 // by its identifier. The GMs roll from their own card: no buttons for them here.)
 const SAFE_SAVE_TRAITS = new Set(["incapacitation", "fear", "mental", "emotion", "poison", "disease", "curse", "death", "auditory", "visual", "linguistic", "olfactory", "illusion", "enchantment", "charm", "sleep", "possession", "polymorph", "magical", "arcane", "divine", "occult", "primal", "spell", "acid", "cold", "electricity", "fire", "sonic", "force", "vitality", "void", "spirit", "mental", "light", "darkness", "water", "air", "earth", "metal", "wood"]);
+// (Recheck 28: the save's safe traits — the words bonuses key on — one set for the GM's roll and the owner's.)
+const saveTraitsOf = (state) => [...new Set([...(state.plan?.traits ?? []), ...(state.ability?.item?.traits ?? []), ...(state.check?.traits ?? [])])].filter((trait) => SAFE_SAVE_TRAITS.has(trait));
+// (Recheck 27/28: a spell a hazard cast — its effect level set from the cast rank.)
+const castLevelSet = (state) => Number.isFinite(state?.castRank) && Number.isFinite(state?.check?.effectLevel);
+
 async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     const visible = new Set(tokens.filter((token) => !hiddenTokenOf(token)).map((token) => token.document?.uuid ?? token.uuid));
     const rows = state.targets.filter((target) => visible.has(target.tokenUuid));
@@ -338,7 +343,7 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     // else its source's — and carried as a number only, so the owner's roll is adjusted without naming the source.)
     const check = { ...state.check };
     // (Recheck 27: a cast card's effect level, set from its cast rank, kept.)
-    if (check.incapacitation && !(Number.isFinite(state.castRank) && Number.isFinite(check.effectLevel))) {
+    if (check.incapacitation && !castLevelSet(state)) {
         const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null);
         const sourceActor = state.source.actorUuid ? await fromUuid(state.source.actorUuid).catch(() => null) : null;
         const level = item?.isOfType?.("spell") ? 2 * Number(item.rank) : Number.isFinite(Number(item?.level)) && item?.isOfType?.("physical") ? Number(item.level) : Number.isFinite(Number(state.ability.item?.level)) ? Number(state.ability.item.level) : Number(sourceActor?.level);
@@ -346,7 +351,7 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     }
     // (Recheck 2, standards 4: the save's traits that bonuses key on — fear, mental, poison… — carried as words only, onto the owner's
     // stand-in item; nothing naming the source.)
-    const traits = [...new Set([...(state.plan?.traits ?? []), ...(state.ability.item?.traits ?? []), ...(state.check.traits ?? [])])].filter((trait) => SAFE_SAVE_TRAITS.has(trait));
+    const traits = saveTraitsOf(state);
     if (traits.length) check.traits = traits;
     // (Recheck 3: a row already rolled — kept through a retarget — is made "rolled", no button: one renderer for making and refreshing.)
     const targets = playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid, done: target.degree ? "rolled" : null }));
@@ -985,6 +990,8 @@ async function hazardCast(message, state, { rank, dc }) {
     // (Recheck 27, Cursed Metamorphosis: an incapacitation spell's effect level is twice the rank it's cast at — 14 at rank 7, not the hazard's
     // own 12 — on the GM's roll and the owner's alike.)
     if (next.check?.incapacitation) next.check = { ...next.check, effectLevel: 2 * rank };
+    // (Recheck 28: the spell's safe traits — curse, polymorph — on the card's check, so the GM's roll carries what the owner's does.)
+    if (next.check) { const traits = saveTraitsOf(next); if (traits.length) next.check = { ...next.check, traits }; }
     // (Recheck 26: a hidden creature among the targets makes it the GMs' in the same write that names it — the source still named unless
     // it is hidden; the players' visible creatures keep their own rows on a companion.)
     const privacy = await castPrivacy(state, tokens);
@@ -1664,7 +1671,7 @@ async function rollTarget(message, target) {
     const actor = await fromUuid(target.actorUuid);
     const source = state.source.actorUuid ? await fromUuid(state.source.actorUuid) : null;
     // (Recheck 27: a spell a hazard cast — its incapacitation at the cast rank's level, a stand-in, not the hazard's own action.)
-    const castLevel = Number.isFinite(state.castRank) && Number.isFinite(state.check.effectLevel);
+    const castLevel = castLevelSet(state);
     const item = (castLevel ? null : itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null)) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
@@ -1881,6 +1888,12 @@ async function press(message, action, targetId, data = {}) {
         const gmIds = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
         const wasWhispered = (message.whisper?.length ?? message.whisper?.size ?? 0) > 0;
         const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...(secretNow && !wasWhispered ? { whisper: gmIds, ...(next.sourceHidden ? { speaker: { alias: "GM" } } : {}) } : {}) });
+        // (Recheck 28: the new rows checked as saved before the old companion is touched — a refused write, or one that didn't take, keeps the
+        // card and its companion as they were; the GM picks again.)
+        // (Read back from the message as it stands — Foundry returns nothing for an update with nothing to change.)
+        const saved = stateOf(game.messages?.get?.(message.id) ?? updated ?? message);
+        const ids = (card) => JSON.stringify((card?.targets ?? []).map((target) => target.id));
+        if (!saved || ids(saved) !== ids(next)) throw new Error("the new targets weren't saved; the card and its save rows are as they were — pick them again.");
         // (Recheck 2, spec 3: new targets, a new companion — the old one deleted (its row ids are dead anyway), the rows, owners and audience
         // worked out again for the creatures now targeted.)
         const whispered = secretNow;
@@ -1889,7 +1902,7 @@ async function press(message, action, targetId, data = {}) {
             if (whispered && next.check?.kind === "save") {
                 const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
                 const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
-                await postSaveMirror(game.messages?.get?.(message.id) ?? message, next, tokens, gms, Boolean(next.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+                await postSaveMirror(game.messages?.get?.(message.id) ?? updated ?? message, saved, tokens, gms, Boolean(saved.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
             }
         }
         return updated;
