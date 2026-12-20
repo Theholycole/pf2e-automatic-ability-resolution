@@ -3837,6 +3837,65 @@ function solidifyAura(item, actor) {
     };
 }
 
+// (2026-12-20, saves audit "Position" family part 3) Moves and grabs whose save or damage the module can roll, the move the GM's:
+// - Transpose: "chooses up to two destabilized creatures it can see within 50 feet and swaps their positions, or moves one such creature … An unwilling
+//   creature can attempt a DC 33 Will save. If either target succeeds at this saving throw, both are unaffected." → the save on up to two; the move
+//   (only when no target succeeded) and who is destabilized or willing, the GM's.
+// - Ravenous Winds: "Each segment of the troop selects a different target within 20 feet; a targeted creature must succeed at a DC 28 Fortitude save or
+//   be pulled adjacent to that segment of the troop. If a target was pulled off the ground and cannot fly, it then falls as normal." → the save on one
+//   creature per segment; the pull and the fall, the GM's.
+// - Infernal Detonations: "Trigger A creature … steps on one of the 10-foot-by-10-foot patches of flame … Effect The creature and any other creatures
+//   above that patch take 1d6+2 fire damage." → that damage on the creatures on the patch, rolled once.
+// - Ripping Grab: "… If the target was Immobilized by Pin to the Sky, the wyvern first painfully rips it free of the effect, dealing 4d12 piercing
+//   damage. Regardless …, the wyvern Grabs the target until the end of the monster's next turn. …" → two ways, ripped free (the damage, Grabbed) or not
+//   (Grabbed), Grabbed until the end of its next turn; its tongue, the others' extended grabs and the Escape, notes.
+function positionThree(item, actor) {
+    const html = String(item.system?.description?.value ?? "");
+    const checks = inlineTags(html, "Check").map(readCheck).filter(Boolean);
+    const tags = inlineTags(html, "Damage");
+    const plain = htmlToPlainText(html.replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "@C").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "@D")).replace(/\s+/g, " ").trim();
+    const saveOn = (target, range, failure, notes) => ({
+        ...base(item),
+        targeting: { target, range, area: null },
+        trigger: { event: "use" },
+        resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure, criticalFailure: structuredClone(failure) } },
+        notes
+    });
+    const one = checks.length === 1 && checks[0].save && checks[0].dc && !checks[0].basic && !tags.length;
+    const transpose = one && /^(?:The )?[\w' -]+? chooses up to two destabilized creatures it can see within (\d+) feet and swaps their positions, or moves one such creature to an unoccupied space it can see within range\. If (?:the )?[\w' -]+? chooses two creatures, it can choose itself as a target, but both targets must be the same size\. An unwilling creature can attempt an? @C save\. If either target succeeds at this saving throw, both are unaffected\.$/i.exec(plain);
+    if (transpose) return saveOn("up to 2 creatures", `${transpose[1]} feet`, { ...none(), manualInstructions: ["{target} is swapped or moved (teleportation) — only if no target succeeded (move the tokens)."] }, ["Only destabilized creatures it can see; two must be the same size (it can be one of them, with no save for itself). A willing creature needn't save.", "If either target succeeds, neither is moved."]);
+    const winds = one && /^(?:The )?[\w' -]+? combines its powers over the wind to draw prey closer\. Each segment of the troop selects a different target within (\d+) feet; a targeted creature must succeed at an? @C save or be pulled adjacent to that segment of the troop\. If a target was pulled off the ground and cannot fly, it then falls as normal\.$/i.exec(plain);
+    if (winds) return saveOn("1 creature per segment", `${winds[1]} feet`, { ...none(), manualInstructions: ["{target} is pulled adjacent to its segment (move its token); pulled off the ground without a fly Speed, it falls."] }, [`A different creature for each segment of the troop, each within ${winds[1]} feet of its segment.`]);
+    const blast = item.system?.actionType?.value === "reaction" && !checks.length && tags.length === 1 && /^Trigger A creature [\w' -]+? can see steps on one of the (\d+)-foot-by-\1-foot patches of ([\w' -]+?) in [^.]+? Effect The creature and any other creatures above that patch take @D damage\.$/i.exec(plain);
+    if (blast) {
+        const formula = readDamage(tags[0]);
+        if (!formula || /@/.test(formula)) return null;
+        return {
+            ...base(item),
+            targeting: { target: `the creatures on that ${blast[1]}-foot patch`, range: null, area: null },
+            trigger: { event: "use" },
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" }, effects: [] }, failure: none(), criticalFailure: none() } },
+            notes: [`When a creature it can see steps on one of the patches of ${blast[2]}: target that creature and any others on the same patch.`]
+        };
+    }
+    const ripping = !checks.length && tags.length === 1 && /^Requirements (?:The )?[\w' -]+?['’]s last action was a success with an? ([\w' -]+?) Strike, or it has a creature Grabbed using this action\.? Effect If the target was Immobilized by ([\w' -]+?), (?:the )?[\w' -]+? first painfully rips it free of the effect, dealing @D damage\. Regardless of whether or not the target was previously immobilized, (?:the )?[\w' -]+? Grabs the target until the end of the monster['’]s next turn\. (.+)$/i.exec(plain);
+    if (ripping) {
+        const formula = readDamage(tags[0]);
+        if (!formula || /@/.test(formula)) return null;
+        const grabbed = { kind: "condition", slug: "grabbed", value: null, duration: { mode: "fixed", value: 1, unit: "rounds", expiry: "turn-end", anchor: "source-turn" } };
+        const way = (damage, extra) => ({
+            ...base(item),
+            targeting: { target: "1 creature", range: "touch", area: null },
+            trigger: { event: "use" },
+            requires: `Its last action was a success with a ${ripping[1]} Strike against it, or it has it Grabbed using this action`,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: damage ? { mode: "formulas", formulas: [{ formula }], rollScope: "outcome" } : none().damage, effects: [grabbed], ...(extra ? { manualInstructions: [extra] } : {}) }, failure: none(), criticalFailure: none() } },
+            notes: [ripping[3]]
+        });
+        return { builtin: "modes", actions: Number(item.system?.actions?.value) || 1, modes: [{ name: `Ripped free of ${ripping[2]}`, plan: way(true, `Remove {target}'s Immobilized from ${ripping[2]}.`) }, { name: "Grab only", plan: way(false) }] };
+    }
+    return null;
+}
+
 // A grab on the creature that missed it (2026-10-12, batch 246, Robe Tangle): "Trigger An adjacent creature misses the Iroran mummy with a melee Strike
 // Effect The mummy swaps positions with the attacker, and the attacker becomes Grabbed by the mummy's animated sash. The Escape DC is 29, the Force
 // Open DC is 27, and a creature can sever the sash by hitting AC 27 and dealing at least 20 slashing damage. The mummy can't use this reaction again
@@ -11088,7 +11147,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     // Results it can't apply ("The target can't use reactions for 1 round"): their text on the card, for the GM.
     if (plan?.resolution?.outcomes) noteUnread(plan.resolution.outcomes, item.system?.description?.value ?? "");
     // Nothing else read, and it casts a spell or has its effects: the spell, cast through PF2e.
-    if (!plan?.builtin && !plan?.resolution) return castAndGrab(item, actor) ?? castSpell(item, actor) ?? riderReading(item, actor) ?? deathReading(item, actor) ?? hitByReading(item, actor) ?? grabTurnReading(item, actor) ?? selfHeal(item) ?? downsHeal(item) ?? selfCondition(item) ?? readRage(item, actor) ?? readStrikeBuff(item) ?? readSelfGuard(item) ?? readShell(item, actor) ?? readRegrowth(item) ?? focusGaze(item, actor, basicActions) ?? poisonWeapon(item, actor) ?? areaExposure(item, actor) ?? escapeBite(item, actor) ?? clingBite(item, actor) ?? positionReaction(item, actor) ?? solidifyAura(item, actor) ?? grabOnMiss(item, actor) ?? linkedEffectSave(item, actor) ?? concealOther(item) ?? breathPauseSave(item, actor) ?? reactionUsesAbility(item, actor, { basicActions }) ?? actionUsesTwice(item, actor, { basicActions }) ?? areaUsesAbility(item, actor, { basicActions }) ?? moveUsesAbility(item, actor, { basicActions }) ?? betrayingTouch(item, actor, { basicActions }) ?? fling(item) ?? heldDamage(item) ?? healTouch(item) ?? areaHealing(item) ?? pullThenStrike(item, actor) ?? flightFrenzy(item, actor, { basicActions }) ?? disruptingSave(item) ?? retributiveRune(item, actor) ?? phrasedSave(item, actor) ?? passThrough(item, actor) ?? moveAndDrop(item) ?? exposedOnFail(item, actor) ?? alliesQuickened(item) ?? heldCreature(item, actor, { basicActions }) ?? reshapedBreath(item, actor, { basicActions }) ?? hurtRetreat(item) ?? downedDamage(item) ?? eyesCondition(item) ?? troopAbility(item, actor, { basicActions, actor }) ?? heldMore(item) ?? saveThenEffect(item) ?? oneOffStrikes(item, actor) ?? cursedSave(item) ?? oneOffGround(item) ?? moreOneOffs(item, actor) ?? fourthOneOffs(item, actor) ?? fifthOneOffs(item, actor) ?? sixthOneOffs(item, actor) ?? seventhOneOffs(item, actor) ?? eighthOneOffs(item, actor) ?? ownAbilitySave(item, actor, basicActions) ?? bzOneOffs(item, actor) ?? bzReactions(item, actor) ?? chunk273(item, actor, basicActions) ?? chunk274(item, actor, basicActions) ?? chunk275(item, actor, basicActions) ?? chunk276(item, actor, basicActions) ?? chunk277(item, actor, basicActions) ?? chunk278(item, actor, basicActions) ?? chunk279(item, actor, basicActions) ?? chunk280(item, actor, basicActions) ?? chunk281(item, actor, basicActions) ?? chunk282(item, actor, basicActions) ?? chunk283(item, actor, basicActions) ?? chunk284(item, actor, basicActions) ?? chunk285(item, actor, basicActions) ?? chunk286(item, actor, basicActions) ?? chunk287(item, actor, basicActions) ?? chunk288(item, actor, basicActions) ?? chunk289(item, actor, basicActions) ?? chunk290(item, actor, basicActions) ?? chunk291(item, actor, basicActions) ?? chunk292(item, actor, basicActions) ?? chunk293(item, actor, basicActions) ?? chunk294(item, actor, basicActions) ?? chunk295(item, actor) ?? trapStrike(item, actor) ?? zoneOnTrigger(item, actor, { basicActions }) ?? readZone(item, actor) ?? pilotReading(item) ?? plan;
+    if (!plan?.builtin && !plan?.resolution) return castAndGrab(item, actor) ?? castSpell(item, actor) ?? riderReading(item, actor) ?? deathReading(item, actor) ?? hitByReading(item, actor) ?? grabTurnReading(item, actor) ?? selfHeal(item) ?? downsHeal(item) ?? selfCondition(item) ?? readRage(item, actor) ?? readStrikeBuff(item) ?? readSelfGuard(item) ?? readShell(item, actor) ?? readRegrowth(item) ?? focusGaze(item, actor, basicActions) ?? poisonWeapon(item, actor) ?? areaExposure(item, actor) ?? escapeBite(item, actor) ?? clingBite(item, actor) ?? positionReaction(item, actor) ?? solidifyAura(item, actor) ?? positionThree(item, actor) ?? grabOnMiss(item, actor) ?? linkedEffectSave(item, actor) ?? concealOther(item) ?? breathPauseSave(item, actor) ?? reactionUsesAbility(item, actor, { basicActions }) ?? actionUsesTwice(item, actor, { basicActions }) ?? areaUsesAbility(item, actor, { basicActions }) ?? moveUsesAbility(item, actor, { basicActions }) ?? betrayingTouch(item, actor, { basicActions }) ?? fling(item) ?? heldDamage(item) ?? healTouch(item) ?? areaHealing(item) ?? pullThenStrike(item, actor) ?? flightFrenzy(item, actor, { basicActions }) ?? disruptingSave(item) ?? retributiveRune(item, actor) ?? phrasedSave(item, actor) ?? passThrough(item, actor) ?? moveAndDrop(item) ?? exposedOnFail(item, actor) ?? alliesQuickened(item) ?? heldCreature(item, actor, { basicActions }) ?? reshapedBreath(item, actor, { basicActions }) ?? hurtRetreat(item) ?? downedDamage(item) ?? eyesCondition(item) ?? troopAbility(item, actor, { basicActions, actor }) ?? heldMore(item) ?? saveThenEffect(item) ?? oneOffStrikes(item, actor) ?? cursedSave(item) ?? oneOffGround(item) ?? moreOneOffs(item, actor) ?? fourthOneOffs(item, actor) ?? fifthOneOffs(item, actor) ?? sixthOneOffs(item, actor) ?? seventhOneOffs(item, actor) ?? eighthOneOffs(item, actor) ?? ownAbilitySave(item, actor, basicActions) ?? bzOneOffs(item, actor) ?? bzReactions(item, actor) ?? chunk273(item, actor, basicActions) ?? chunk274(item, actor, basicActions) ?? chunk275(item, actor, basicActions) ?? chunk276(item, actor, basicActions) ?? chunk277(item, actor, basicActions) ?? chunk278(item, actor, basicActions) ?? chunk279(item, actor, basicActions) ?? chunk280(item, actor, basicActions) ?? chunk281(item, actor, basicActions) ?? chunk282(item, actor, basicActions) ?? chunk283(item, actor, basicActions) ?? chunk284(item, actor, basicActions) ?? chunk285(item, actor, basicActions) ?? chunk286(item, actor, basicActions) ?? chunk287(item, actor, basicActions) ?? chunk288(item, actor, basicActions) ?? chunk289(item, actor, basicActions) ?? chunk290(item, actor, basicActions) ?? chunk291(item, actor, basicActions) ?? chunk292(item, actor, basicActions) ?? chunk293(item, actor, basicActions) ?? chunk294(item, actor, basicActions) ?? chunk295(item, actor) ?? trapStrike(item, actor) ?? zoneOnTrigger(item, actor, { basicActions }) ?? readZone(item, actor) ?? pilotReading(item) ?? plan;
     // (Batch 256: an area save that lasts — saves again each round, or on entering it, or at a turn there: its zone, the first save in it.)
     if (plan?.resolution?.kind === "save" && plan.targeting?.area && (plan.trigger?.event ?? "use") === "use" && ZONE_LASTING.test(htmlToPlainText(item.system?.description?.value ?? ""))) {
         const zone = readZone(item, actor);
