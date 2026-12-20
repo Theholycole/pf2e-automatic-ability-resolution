@@ -2133,14 +2133,16 @@ async function boundHit(item, plan, sourceToken, prior) {
     const why = strictProblem(fresh, sourceToken);
     if (why) return say(`${why}.`);
     const victim = fresh.victim?.token ? await Promise.resolve(fromUuid(fresh.victim.token)).catch(() => null) : null;
-    const token = victim?.object ?? victim ?? fresh.target;
-    if (!token?.actor || (fresh.victim?.actor && token.actor.uuid !== fresh.victim.actor)) return say(`the creature its ${need.strike} Strike hit isn't there any more.`);
+    // (Recheck C1 2: the creature it recorded, found again — never the old object when it can't be.)
+    const token = victim?.object ?? victim;
+    if (!fresh.victim?.token || !token?.actor || (fresh.victim.actor && token.actor.uuid !== fresh.victim.actor)) return say(`the creature its ${need.strike} Strike hit isn't there any more.`);
     const source = sourceToken ?? fresh.sourceToken;
     const refused = recipientRefusal({ recipient: { count: 1, living: false, within: need.within ?? null } }, item.name, source, [token]);
     if (refused) { ui.notifications?.warn?.(refused); return null; }
-    if (need.foe && (source?.document ?? source)?.disposition === (token.document ?? token).disposition) return say(`${token.name ?? "that creature"} isn't an enemy.`);
+    // (Recheck C1 2: an enemy as PF2e's alliances have it — enemyOf, as Visceral Reap's.)
+    if (need.foe && !enemyOf({ actor: item.actor, document: source?.document ?? source }, token)) return say(`${token.name ?? "that creature"} isn't an enemy of ${item.actor.name}.`);
     const roll = fresh.message?.rolls?.[0];
-    return { token, hit: { strike: fresh.strike.name, outcome: fresh.context.outcome, total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, dc: fresh.context.dc?.value ?? null, tokenUuid: uuidOf(token), actorUuid: token.actor.uuid, name: token.name ?? token.actor.name } };
+    return { token, hit: { turn: fresh.turn ?? null, strike: fresh.strike.name, outcome: fresh.context.outcome, total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, dc: fresh.context.dc?.value ?? null, tokenUuid: uuidOf(token), actorUuid: token.actor.uuid, name: token.name ?? token.actor.name } };
 }
 
 // A follow-up's card: on the creature the monster's last Strike hit when that Strike allows it (its results by that Strike's
@@ -2695,6 +2697,8 @@ export function enemyOf(source, other) {
     // (Recheck 35: PF2e's alliance null is an explicit Neutral — never an enemy, whatever the token's disposition; undefined is missing data.)
     if (a?.alliance === null || b?.alliance === null) return false;
     if (typeof a?.isEnemyOf === "function" && a.alliance != null && b?.alliance != null) return a.isEnemyOf(b);
+    // (Recheck C1 2: both alliances known and no isEnemyOf to ask — PF2e's own rule, different alliances.)
+    if (typeof a?.alliance === "string" && typeof b?.alliance === "string") return a.alliance !== b.alliance;
     const side = (token) => { const value = Number((token?.document ?? token)?.disposition); return value === -2 ? -1 : Math.sign(value) || 0; };
     return side(source) * side(other) < 0;
 }
@@ -3227,29 +3231,42 @@ function withCritical(plan, critical, yes) {
     return { ...plan, resolution, ...(yes ? { criticalHit: critical.penalty ? { penalty: -Math.abs(critical.penalty) } : { worse: true } } : {}), notes: [...(plan.notes ?? []), said] };
 }
 
-// (Recheck C1, Eye Ray: a way's damage on the creature that Strike hit, by its degree — the Strike already rolled.)
-async function hitWayCard(state, mode, name) {
-    const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
+// (Recheck C1 2, Eye Ray: still that hit — its creature's own token and actor, the source's own token and actor, the same turn — for every way,
+// checked before anything is spent; the tokens found, for the card's audience.)
+async function hitStillHolds(state) {
     const hit = state.hit;
     const sourceDoc = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
-    const victim = hit.tokenUuid ? await fromUuid(hit.tokenUuid).catch(() => null) : null;
-    const target = victim?.object ?? victim;
-    if (!item?.actor || !target?.actor || (hit.actorUuid && target.actor.uuid !== hit.actorUuid)) throw new Error(`${state.ability.name}: the creature its ${hit.strike} Strike hit isn't there any more — nothing was picked.`);
     const sourceToken = sourceDoc?.object ?? sourceDoc;
-    const rider = activityRider(mode.plan, { strikeType: null, targetProne: Boolean(target.actor.hasCondition?.("prone")), targetTraits: [...(target.actor.traits ?? [])] });
+    if (!sourceToken?.actor || sourceToken.actor.uuid !== state.source.actorUuid) throw new Error(`${state.ability.name}: ${state.source.name} isn't on the scene as that creature any more — nothing was picked.`);
+    if (!sameTurn(hit.turn, sourceToken)) throw new Error(`${state.ability.name}: that ${hit.strike} hit was on an earlier turn — nothing was picked.`);
+    const victimDoc = hit.tokenUuid ? await fromUuid(hit.tokenUuid).catch(() => null) : null;
+    const victim = victimDoc?.object ?? victimDoc;
+    if (!victim?.actor || victim.actor.uuid !== hit.actorUuid) throw new Error(`${state.ability.name}: the creature its ${hit.strike} Strike hit isn't there as that creature any more — nothing was picked.`);
+    return { sourceToken, victim, victimDoc };
+}
+
+// (Recheck C1, Eye Ray: a way's damage on the creature that Strike hit, by its degree — the Strike already rolled. Recheck C1 2: the picker
+// itself becomes that card, read back — one card for one hit; a refused write leaves the picker to pick again — in the audience its tokens
+// give now.)
+async function hitWayCard(message, state, mode, name, { victim, victimDoc }) {
+    const hit = state.hit;
+    const rider = activityRider(mode.plan, { strikeType: null, targetProne: Boolean(victim.actor.hasCondition?.("prone")), targetTraits: [...(victim.actor.traits ?? [])] });
     if (!rider?.plan) throw new Error(`${name}: nothing to apply.`);
-    const plan = { ...rider.plan, source: { ...(rider.plan.source ?? {}), name } };
-    const message = { token: sourceToken ?? null, rolls: [{ total: hit.total, dice: [{ total: hit.natural }] }] };
-    return degreeCard(message, { name, uuid: item.uuid }, plan, { actor: item.actor, strike: { name: hit.strike }, target, targetToken: victim, context: { outcome: hit.outcome, dc: { value: hit.dc } }, sourceToken, cost: "activity" });
+    const plan = { ...rider.plan, lockTargets: true, source: { ...(rider.plan.source ?? {}), name } };
+    const made = createCard({ plan, ability: { name, uuid: state.ability.uuid }, source: state.source, targets: [{ actorUuid: hit.actorUuid, tokenUuid: hit.tokenUuid, name: hit.name, dc: hit.dc }], rider: { strikeName: hit.strike, cost: "activity" }, warning: [state.warning, ...(mode.plan.notes ?? [])].filter(Boolean).join(" ") || null });
+    if (!made) throw new Error(`${name}: nothing to apply.`);
+    const rolled = recordRoll(made, made.targets[0].id, { total: hit.total, natural: hit.natural, degree: hit.outcome });
+    const privacy = await castPrivacy(state, [victimDoc ?? victim]);
+    const next = castMarked(rolled, privacy);
+    const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next, ...castAudience(privacy) });
+    const saved = stateOf(game.messages?.get?.(message.id) ?? updated ?? message);
+    if (saved?.kind !== "resolve" || saved.targets?.[0]?.tokenUuid !== hit.tokenUuid) throw new Error(`${name} wasn't saved; nothing was posted — pick it again.`);
+    return updated ?? message;
 }
 
 async function deliverMode(message, state, mode, name) {
-    if (state.hit && mode.plan?.builtin === "strike-activity") {
-        const posted = await hitWayCard(state, mode, name);
-        if (!posted) throw new Error(`${name}'s card wasn't posted — pick it again.`);
-        const next = { ...state, status: "chosen", results: [`${name}: at ${state.hit.name ?? "the creature hit"}.`] };
-        return (await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next })) ?? posted;
-    }
+    const held = state.hit ? await hitStillHolds(state) : null;
+    if (held && mode.plan?.builtin === "strike-activity") return hitWayCard(message, state, mode, name, held);
     if (!mode.plan) {
         // (Batch 273: with what that way does, in words.)
         const lines = [`${name}: resolve it by hand.`, ...(mode.notes ?? [])];
@@ -3276,7 +3293,8 @@ async function deliverMode(message, state, mode, name) {
         // (Recheck C1, Eye Ray's Petrification: the creature that Strike hit named on its cast card.)
         // (Recheck 25/26: a way picked on a card whose source is hidden — now or before — or that is the GMs' keeps that through to the spell's
         // own post; source anonymity and the GMs' audience apart.)
-        const privacy = await castPrivacy(state);
+        // (Recheck C1 2: Eye Ray's Petrification — the creature hit, hidden, makes it the GMs' in the same write that names it.)
+        const privacy = await castPrivacy(state, held ? [held.victimDoc ?? held.victim] : []);
         const kept = castMarked(next, privacy);
         return message.update({ content: cardHTML(kept), [`flags.${MODULE_ID}.${FLAG}`]: kept, ...castAudience(privacy) });
     }

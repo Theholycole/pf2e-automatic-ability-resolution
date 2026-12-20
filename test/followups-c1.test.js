@@ -200,8 +200,10 @@ test("Eye Ray: cold, electricity or fire on the eye ray Strike's hit (doubled on
         fresh();
         assert.equal(await use(), null);
         assert.match(warns.join(" "), /roll its eye ray Strike first/);
-        await pick(0, "criticalSuccess");
-        assert.deepEqual(cards().filter((card) => card.kind === "resolve").map((card) => [card.targets.map((target) => target.name), card.targets[0].degree, card.plan.resolution.outcomes.criticalSuccess.damage.formulas.map((each) => each.formula)]), [[["RayFoe"], "criticalSuccess", ["2*(2d12+13)[cold]"]]]);
+        // (Recheck C1 2: the picker becomes the damage card — one card for the hit.)
+        const crit = await pick(0, "criticalSuccess");
+        assert.equal(cards().filter((card) => card.kind === "resolve").length, 0);
+        assert.deepEqual([crit.flags[ID].card].map((card) => [card.targets.map((target) => target.name), card.targets[0].degree, card.plan.resolution.outcomes.criticalSuccess.damage.formulas.map((each) => each.formula)]), [[["RayFoe"], "criticalSuccess", ["2*(2d12+13)[cold]"]]]);
         // (A miss: no picker, nothing spent.)
         assert.equal(await pick(1, "failure"), null);
         assert.match(warns.join(" "), /didn't hit/);
@@ -366,4 +368,58 @@ test("Recheck C1, the arrow's critical hit: asked once as the way is picked — 
             assert.equal(typeof degree === "string" ? degree : degree?.degree, name === "Love" ? "success" : "failure", name);
         }
     } finally { users[0].isSelf = undefined; foundry.applications.api.DialogV2.confirm = async () => false; game.modules.get = () => null; }
+});
+
+test("Recheck C1 2, Eye Ray: one card for one hit (a refused or failed write left to pick again, spent once), that hit's creature and source and turn for every way, PF2e's alliances, a hidden creature's card the GMs'", async () => {
+    users[0].isSelf = true;
+    try {
+        const run = async (mode) => {
+            fresh();
+            const c = creature("Eye Ray | Retriever");
+            const ray = c.weapon("Eye Ray", true);
+            const [a, b] = foes("SecretBob", "Other");
+            const own = { id: `own${round}`, started: true, round: 1, turn: 0, combatants: [{ token: c.t, initiative: 10 }] };
+            game.combats = [own];
+            game.combat = own;
+            c.t.actor.alliance = "opposition";
+            a.actor.alliance = mode === "ally" ? "opposition" : "party";
+            if (mode === "enemy") a.disposition = c.t.disposition;
+            await attack(c.t, a, ray, "success");
+            await live.playAbility(c.item, c.plan, c.t, [a]);
+            const data = posted.find((each) => each.flags?.[ID]?.card?.kind === "modes");
+            if (!data) return { c, picker: null };
+            const picker = message({ ...data, id: `${mode}${round}` });
+            if (mode === "late") own.round++;
+            if (mode === "sourceGone") scene.tokens = [a, b];
+            if (mode === "swap") a.actor = b.actor;
+            if (mode === "hide" || mode === "hideP") a.hidden = true;
+            const press = async (index) => { try { await live.asGM(picker, "mode", null, { mode: index }); return picker.flags[ID].card.kind; } catch (error) { return error.message; } };
+            return { c, picker, press };
+        };
+        for (const mode of ["veto", "throw"]) {
+            const { c, picker, press } = await run(mode);
+            const update = picker.update;
+            picker.update = async () => { if (mode === "throw") throw new Error("write failed"); return null; };
+            assert.match(await press(0), mode === "throw" ? /write failed/ : /wasn't saved/);
+            assert.equal(c.item.flags[ID]?.modeHistory, undefined, `${mode}: nothing spent`);
+            picker.update = update;
+            assert.equal(await press(0), "resolve");
+            assert.equal(await press(0), "resolve", "the picker is the card now — nothing more");
+            assert.equal(cards().filter((card) => card.kind === "resolve").length, 0, `${mode}: no second card`);
+            assert.equal(c.item.flags[ID].modeHistory.last, "Cold");
+        }
+        for (const [mode, index, said] of [["late", 0, /earlier turn/], ["swap", 0, /isn't there as that creature/], ["swap", 3, /isn't there as that creature/], ["sourceGone", 0, /isn't on the scene as that creature/]]) {
+            const { c, press } = await run(mode);
+            assert.match(await press(index), said, mode);
+            assert.equal(c.item.flags[ID]?.modeHistory, undefined, `${mode}: nothing spent`);
+        }
+        assert.equal((await run("ally")).picker, null);
+        assert.match(warns.join(" "), /isn't an enemy/);
+        assert.ok((await run("enemy")).picker, "opposite alliances, the same disposition: an enemy");
+        for (const [mode, index] of [["hide", 0], ["hideP", 3]]) {
+            const { picker, press } = await run(mode);
+            assert.ok(["resolve", "cast"].includes(await press(index)), mode);
+            assert.deepEqual([picker.whisper, picker.flags[ID].card.gmOnly], [["gm"], true], mode);
+        }
+    } finally { users[0].isSelf = undefined; game.combat = null; game.combats = null; }
 });
