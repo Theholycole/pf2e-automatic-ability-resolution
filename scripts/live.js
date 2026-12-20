@@ -71,8 +71,24 @@ export function asGM(message, action, targetId, data) {
 // (2026-12-20, Astra's Ability recheck spec 1: one writer for the other cards too — a hazard's prompt or turn, a reaction offer, a summon
 // choice. Any GM's press runs on the active GM's client, where each resource's queue holds; what's the presser's own — their targets, a
 // creature they picked — travels with it. registerGMWork(kind, (message, payload) => …); viaActiveGM(kind, message, payload).)
+// (Recheck 2, spec 1: a Strike aimed only at a token this client can target — on the scene it's viewing, drawn —, the selection set to
+// exactly it and read back, and the GM's own selection put back after. Anything else: refused before a roll or a spend.)
+export const aimable = (token) => !!(token?.object && token.parent?.id && token.parent.id === globalThis.canvas?.scene?.id);
+export async function aimedAt(token, run) {
+    if (!aimable(token)) throw new Error(`${token?.name ?? "That creature"} isn't on the scene this GM is viewing; nothing was rolled.`);
+    const before = [...(game.user.targets ?? [])].map((entry) => entry.document ?? entry);
+    token.object.setTarget(true, { releaseOthers: true, groupSelection: false });
+    const now = [...(game.user.targets ?? [])].map((entry) => entry.document ?? entry);
+    if (now.length !== 1 || (now[0]?.uuid ?? now[0]?.id) !== (token.uuid ?? token.id)) throw new Error(`${token.name} couldn't be targeted; nothing was rolled.`);
+    try { return await run(); }
+    finally {
+        token.object?.setTarget?.(false, { releaseOthers: true, groupSelection: false });
+        for (const entry of before) entry.object?.setTarget?.(true, { releaseOthers: false, groupSelection: true });
+    }
+}
 const GM_WORK = new Map();
 export const registerGMWork = (kind, run) => GM_WORK.set(kind, run);
+export const __gmWorkForTests = (kind) => GM_WORK.get(kind) ?? null;
 export function viaActiveGM(kind, message, payload = {}) {
     const run = GM_WORK.get(kind);
     if (!run) return Promise.reject(new Error(`nothing handles ${kind}`));
@@ -257,6 +273,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
 // (2026-12-20, Astra's full Ability review standards 3: a GM-only card's visible, player-owned targets still roll their own saves — a
 // companion card whispered to their owners and the GMs, with their rows only and no hidden name on it; each roll lands on the GM's card
 // by its identifier. The GMs roll from their own card: no buttons for them here.)
+const SAFE_SAVE_TRAITS = new Set(["incapacitation", "fear", "mental", "emotion", "poison", "disease", "curse", "death", "auditory", "visual", "linguistic", "olfactory", "illusion", "enchantment", "charm", "sleep", "possession", "polymorph", "magical", "arcane", "divine", "occult", "primal", "spell", "acid", "cold", "electricity", "fire", "sonic", "force", "vitality", "void", "spirit", "mental", "light", "darkness", "water", "air", "earth", "metal", "wood"]);
 async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     const visible = new Set(tokens.filter((token) => !hiddenTokenOf(token)).map((token) => token.document?.uuid ?? token.uuid));
     const rows = state.targets.filter((target) => visible.has(target.tokenUuid));
@@ -273,6 +290,10 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
         const level = item?.isOfType?.("spell") ? 2 * Number(item.rank) : Number.isFinite(Number(item?.level)) && item?.isOfType?.("physical") ? Number(item.level) : Number.isFinite(Number(state.ability.item?.level)) ? Number(state.ability.item.level) : Number(sourceActor?.level);
         if (Number.isFinite(level)) check.effectLevel = level;
     }
+    // (Recheck 2, standards 4: the save's traits that bonuses key on — fear, mental, poison… — carried as words only, onto the owner's
+    // stand-in item; nothing naming the source.)
+    const traits = [...new Set([...(state.plan?.traits ?? []), ...(state.ability.item?.traits ?? [])])].filter((trait) => SAFE_SAVE_TRAITS.has(trait));
+    if (traits.length) check.traits = traits;
     const mirror = { cardId: card.id, ability: { name: state.ability.name }, source: { name: sourceHidden ? "A hidden creature" : state.source.name }, check, targets: playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid })) };
     const label = statisticLabel(state.check.statistic);
     const content = `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(state.ability.name)}</strong> — ${htmlEscape(mirror.source.name)}: ${htmlEscape(label)} save, DC ${Number(state.check.dc) || "?"}.</p>${mirror.targets.map((target) => `<p>${htmlEscape(target.name)} <button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(target.id)}">Roll ${htmlEscape(label)}</button></p>`).join("")}</section>`;
@@ -293,11 +314,13 @@ async function refreshMirror(card) {
         const now = state.targets.find((entry) => entry.id === target.id);
         return { ...target, done: !now ? "no longer a target" : now.degree ? "rolled" : null };
     });
-    const closed = !open || rows.every((row) => row.done);
-    if (Boolean(flag.closed) === closed && rows.every((row, index) => row.done === (flag.targets[index].done ?? null))) return;
+    // (Recheck 2: one explicit phase — open, all rolled, resolved — so an Apply after every row rolled still rewrites it.)
+    const phase = !open ? "resolved" : rows.every((row) => row.done) ? "rolled" : "open";
+    const closed = phase !== "open";
+    if (flag.phase === phase && rows.every((row, index) => row.done === (flag.targets[index].done ?? null))) return;
     const label = statisticLabel(flag.check.statistic);
     const content = `<section class="pf2e-aar-card pf2e-aar-mirror"><p><strong>${htmlEscape(flag.ability.name)}</strong> — ${htmlEscape(flag.source.name)}: ${htmlEscape(label)} save, DC ${Number(flag.check.dc) || "?"}.</p>${rows.map((row) => `<p>${htmlEscape(row.name)} ${!open ? "<em>resolved</em>" : row.done ? `<em>${htmlEscape(row.done)}</em>` : `<button type="button" data-aar-mirror-roll data-target-id="${htmlEscape(row.id)}">Roll ${htmlEscape(label)}</button>`}</p>`).join("")}</section>`;
-    await Promise.resolve(mirror.update({ content, [`flags.${MODULE_ID}.saveMirror.targets`]: rows, ...(closed ? { [`flags.${MODULE_ID}.saveMirror.closed`]: true } : {}) })).catch(() => null);
+    await Promise.resolve(mirror.update({ content, [`flags.${MODULE_ID}.saveMirror.targets`]: rows, [`flags.${MODULE_ID}.saveMirror.phase`]: phase, ...(closed ? { [`flags.${MODULE_ID}.saveMirror.closed`]: true } : {}) })).catch(() => null);
 }
 
 function wireMirror(message, html) {
@@ -1289,7 +1312,7 @@ async function cardForSkillAction(message) {
 // (A companion's incapacitation save: an item at the effect level the GM's client worked out, on the roller's own actor — PF2e reads its level.)
 function levelStandIn(state, actor) {
     if (!actor) return null;
-    try { return new CONFIG.Item.documentClass({ name: state.ability.name, type: "consumable", system: { level: { value: Number(state.check.effectLevel) }, traits: { value: ["incapacitation"] } } }, { parent: actor }); } catch (error) { console.warn(`${MODULE_ID} | stand-in item`, error); return null; }
+    try { return new CONFIG.Item.documentClass({ name: state.ability.name, type: "consumable", system: { level: { value: Number.isFinite(state.check.effectLevel) ? Number(state.check.effectLevel) : 1 }, traits: { value: [...new Set([...(state.check.incapacitation ? ["incapacitation"] : []), ...(state.check.traits ?? [])])] } } }, { parent: actor }); } catch (error) { console.warn(`${MODULE_ID} | stand-in item`, error); return null; }
 }
 function standIn(state, source) {
     const data = source ? standInSource(state.ability, state.plan) : null;
@@ -1305,7 +1328,7 @@ async function rollTarget(message, target) {
     const state = stateOf(message);
     const actor = await fromUuid(target.actorUuid);
     const source = state.source.actorUuid ? await fromUuid(state.source.actorUuid) : null;
-    const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null) ?? (state.check.incapacitation ? (Number.isFinite(state.check.effectLevel) ? levelStandIn(state, actor) : standIn(state, source)) : null);
+    const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
     const secret = state.check.secret ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
@@ -1318,7 +1341,7 @@ async function rollTarget(message, target) {
         const saveBonus = state.check.bonus && game.pf2e?.Modifier ? [new game.pf2e.Modifier({ label: state.ability.name, modifier: state.check.bonus.value, type: state.check.bonus.type })] : [];
         // (2026-10-27: an incapacitation effect — PF2e improves the save of a creature above the effect's level: the item's, a spell's twice its
         // rank, otherwise the source's. 2026-10-29: an item PF2e has deleted since, the last dose, as a stand-in at its level — standIn.)
-        return statistic.roll({ dc: { value: state.check.dc, label: `${state.ability.name} DC` }, identifier, skipDialog: true, item, origin: source, ...(saveBonus.length ? { modifiers: saveBonus } : {}), ...(state.check.misfortune ? { rollTwice: "keep-lower" } : {}), ...(state.check.incapacitation ? { extraRollOptions: ["item:trait:incapacitation"] } : {}), ...secret });
+        return statistic.roll({ dc: { value: state.check.dc, label: `${state.ability.name} DC` }, identifier, skipDialog: true, item, origin: source, ...(saveBonus.length ? { modifiers: saveBonus } : {}), ...(state.check.misfortune ? { rollTwice: "keep-lower" } : {}), ...(state.check.incapacitation || state.check.traits?.length ? { extraRollOptions: [...new Set([...(state.check.incapacitation ? ["incapacitation"] : []), ...(state.check.traits ?? [])])].map((trait) => `item:trait:${trait}`) } : {}), ...secret });
     }
     // (2026-10-31, the feat module's spell attack cards, Rainbow Beam: PF2e's own spell attack roll from the source's best spellcasting
     // entry — an attack roll, so target options, attack notes and reactions see it — against the target's DC; else the set modifier below.)
@@ -1483,7 +1506,20 @@ async function press(message, action, targetId, data = {}) {
             return before?.degree ? { ...row, total: before.total, natural: before.natural, degree: before.degree } : row;
         });
         const next = { ...state, generation, targets };
-        return message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+        delete next.mirrorId;
+        const updated = await message.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
+        // (Recheck 2, spec 3: new targets, a new companion — the old one deleted (its row ids are dead anyway), the rows, owners and audience
+        // worked out again for the creatures now targeted.)
+        const whispered = (message.whisper?.length ?? message.whisper?.size ?? 0) > 0;
+        if (state.mirrorId || whispered) {
+            await Promise.resolve(game.messages?.get?.(state.mirrorId)?.delete?.()).catch(() => null);
+            if (whispered && next.check?.kind === "save") {
+                const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+                const gms = (game.users?.filter?.((user) => user.isGM) ?? []).map((user) => user.id);
+                await postSaveMirror(game.messages?.get?.(message.id) ?? message, next, tokens, gms, hiddenTokenOf(sourceToken)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+            }
+        }
+        return updated;
     }
     if (action === "apply") return applyCard(message);
     return null;
@@ -1570,6 +1606,7 @@ async function applyCardNow(message) {
         if (stateOf(game.messages?.get?.(message.id) ?? message)?.status !== "applied") throw new Error("applied, but the card still couldn't be updated. Press Apply again to record it; nothing is applied twice.");
         UNRECORDED.delete(key);
         Hooks.callAll(`${MODULE_ID}.applied`, pending.hook);
+        if (pending.next?.mirrorId) await refreshMirror(game.messages?.get?.(message.id) ?? message).catch(() => null);
         return null;
     }
     const state = stateOf(message);

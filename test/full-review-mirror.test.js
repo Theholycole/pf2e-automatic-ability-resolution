@@ -35,3 +35,29 @@ test("a hidden source: the card is whispered to the GMs, unnamed; the Player's t
     assert.equal(flag.cardId, "m1");
     assert.doesNotMatch(mirror.content + JSON.stringify(flag), /Lurker/);
 });
+
+// (Recheck 2: the save's traits that bonuses key on travel as words; a target change rebuilds the companion with the new row ids.)
+test("the companion carries the save's safe traits and is rebuilt on a target change", async () => {
+    posted.length = 0;
+    const msgs = game.messages;
+    const create = ChatMessage.create;
+    ChatMessage.create = async (data) => {
+        const message = { id: `c${posted.length + 1}`, ...data, getFlag(id, key) { return this.flags[id][key]; }, async update(changes) { for (const [key, value] of Object.entries(changes)) { const path = key.split("."); const last = path.pop(); path.reduce((o, k) => (o[k] ??= {}), this)[last] = value; } }, async delete() { msgs.delete(this.id); } };
+        posted.push(message); msgs.set(message.id, message); return message;
+    };
+    try {
+        const lurker = { uuid: "Token.lurker", name: "Lurker", hidden: true, actor: { uuid: "Actor.lurker", name: "Lurker", level: 1 } };
+        const hero = { document: { uuid: "Token.hero" }, uuid: "Token.hero", name: "Hero", actor: heroActor };
+        const scared = { ...plan, traits: ["incapacitation", "fear", "mental", "secretive-homebrew"] };
+        await live.postCard({ plan: scared, item: { name: "Spit", uuid: null, level: 1 }, sourceActor: lurker.actor, sourceToken: lurker, tokens: [hero] });
+        const [card, mirror] = posted;
+        assert.deepEqual(mirror.flags[ID].saveMirror.check.traits.sort(), ["fear", "incapacitation", "mental"]);
+        globalThis.fromUuid = async (uuid) => (uuid === "Token.hero" ? hero : null);
+        game.user.isSelf = true;
+        await live.asGM(card, "targets", null, { targetUuids: ["Token.hero"] });
+        const fresh = posted.at(-1);
+        assert.notEqual(fresh.id, mirror.id);
+        assert.equal(msgs.has(mirror.id), false, "the old companion is gone");
+        assert.deepEqual(fresh.flags[ID].saveMirror.targets.map((target) => target.id), card.flags[ID].card.targets.map((target) => target.id));
+    } finally { ChatMessage.create = create; globalThis.fromUuid = async () => null; }
+});

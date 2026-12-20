@@ -6,7 +6,8 @@
 
 import { reminderFor, reminderHTML } from "../src/live/reactions.js";
 import { htmlToPlainText } from "../../pf2e-resolution-core/src/text/plain-text.js";
-import { isActiveGM } from "./live.js";
+import { isActiveGM, registerGMWork, viaActiveGM } from "./live.js";
+import { serially as queued } from "./serial.js";
 import { markUsed, reactionAvailable, reactionsLeft } from "./reactions.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -27,6 +28,7 @@ export function registerReminderSetting() {
 }
 
 export function setUpReminders({ compileItem }) {
+    registerGMWork("reminder", (message, { key }) => useReminded(message, key));
     compile = compileItem;
     Hooks.on("pf2e.startTurn", (combatant) => {
         if (!isActiveGM()) return;
@@ -44,7 +46,10 @@ export function setUpReminders({ compileItem }) {
             button.addEventListener("click", async (event) => {
                 event.preventDefault();
                 button.disabled = true;
-                await useReminded(message, button.dataset.aarRemind).catch((error) => ui.notifications.error(`${MODULE_ID}: ${error.message}`));
+                await viaActiveGM("reminder", message, { key: button.dataset.aarRemind }).catch((error) => {
+                    ui.notifications.error(`${MODULE_ID}: ${error.message}`);
+                    button.disabled = false;
+                });
             });
         }
     });
@@ -109,14 +114,27 @@ async function remind(combatant) {
 }
 
 // Use: the ability posted as from its sheet (the module plays it), its reaction marked spent, and the card says so.
+// (Recheck 2, spec 2: on the active GM's client, in the same queue per reacting actor as its offers — one reaction budget —; the card's
+// entry, its encounter and the actor's reaction (that one's own allowance) checked again inside before anything's posted. A free action
+// has no budget to check.)
 async function useReminded(message, key) {
+    const [tokenUuid] = String(key).split("|");
+    const token = await fromUuid(tokenUuid).catch(() => null);
+    return queued(`reaction:${token?.actor?.uuid ?? tokenUuid}`, () => useRemindedNow(game.messages?.get?.(message.id) ?? message, key));
+}
+async function useRemindedNow(message, key) {
     const [tokenUuid, itemId] = String(key).split("|");
     const token = await fromUuid(tokenUuid);
     const item = token?.actor?.items?.get(itemId);
     if (!item) throw new Error("That reaction isn't there any more.");
-    await item.toMessage(undefined, { speaker: ChatMessage.getSpeaker({ token }) });
-    if (item.system?.actionType?.value === "reaction") await markUsed(token.actor, token, item.name);
     const card = message.getFlag(MODULE_ID, "reminderCard");
+    const entry = (card?.groups ?? []).flatMap((group) => group.entries).find((found) => found.key === key);
+    if (!card || !entry || entry.used) throw new Error("That reminder was already used.");
+    if (card.combatId && game.combat?.id !== card.combatId) throw new Error("That reminder is from another encounter.");
+    const reaction = item.system?.actionType?.value === "reaction";
+    if (reaction && !reactionAvailable(token.actor, item.name)) throw new Error(`${token.name} has no reaction left for ${item.name}.`);
+    await item.toMessage(undefined, { speaker: ChatMessage.getSpeaker({ token }) });
+    if (reaction) await markUsed(token.actor, token, item.name);
     // (Batch 302: its count of reactions left, after this one.)
     const groups = (card?.groups ?? []).map((group) => ({ ...group, entries: group.entries.map((entry) => (entry.key === key ? { ...entry, used: true } : entry)), ...(group.reactions && group.entries.some((entry) => entry.key === key) ? { reactions: reactionsLeft(token.actor) } : {}) }));
     await message.update({ content: reminderHTML(groups), [`flags.${MODULE_ID}.reminderCard`]: { ...card, groups } });

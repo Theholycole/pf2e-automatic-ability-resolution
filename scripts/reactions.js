@@ -36,7 +36,7 @@ import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
 import { serially as queued } from "./serial.js";
-import { isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { aimedAt, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -54,7 +54,7 @@ const serially = (label, task) => {
 };
 
 export function setUpReactions({ compileItem }) {
-    registerGMWork("reaction", (message, { action, slug, targetUuids }) => use(message, action, slug, targetUuids));
+    registerGMWork("reaction", (message, { action, slug, targetUuids, fromUser }) => use(message, action, slug, targetUuids, fromUser));
     compile = compileItem;
     Hooks.on("moveToken", (token, movement) => {
         if (isActiveGM()) serially("move", () => onMove(token, movement));
@@ -1296,12 +1296,12 @@ function wire(message, html) {
 // marked in use and read back before anything rolls, so a second GM's view of it refuses; the reaction re-checked inside; a Strike with no
 // target or a cancelled roll leaves the offer open and the reaction unspent.)
 // (Keyed by the reacting actor — its one reaction budget across its offers; recheck spec 1.)
-function use(message, action, slug, targetUuids = null) {
+function use(message, action, slug, targetUuids = null, fromUser = null) {
     const state = message.flags?.[MODULE_ID]?.[FLAG];
     const key = state?.monster?.actorUuid ?? state?.monster?.tokenUuid ?? message.id;
-    return queued(`reaction:${key}`, () => useNow(game.messages?.get?.(message.id) ?? message, action, slug, targetUuids));
+    return queued(`reaction:${key}`, () => useNow(game.messages?.get?.(message.id) ?? message, action, slug, targetUuids, fromUser));
 }
-async function useNow(message, action, slug, targetUuids = null) {
+async function useNow(message, action, slug, targetUuids = null, fromUser = null) {
     const state = foundry.utils.deepClone(message.flags[MODULE_ID][FLAG]);
     if (state.status !== "open") return;
     if (action === "decline") return settle(message, state, "declined", null);
@@ -1312,7 +1312,8 @@ async function useNow(message, action, slug, targetUuids = null) {
     const monster = await fromUuid(state.monster.tokenUuid);
     const actor = monster?.actor;
     if (!actor) throw new Error(`${state.monster.name} isn't there any more.`);
-    if (state.kind === "strike" && !state.target && targetUuids?.length) state.chosenTargets = targetUuids;
+    // (The presser's own targets — another GM's press brings its own, never this client's selection in their place.)
+    if (state.kind === "strike" && !state.target) state.chosenTargets = fromUser && fromUser !== game.user.id ? (targetUuids ?? []) : null;
     if (!state.attack?.free && !state.free && reactionUsed(actor, state.ability?.name ?? null)) return settle(message, state, "declined", `${state.monster.name} has already used its reaction this round.`);
     if (["stunned", "paralyzed", "unconscious", "dead"].some((slug) => actor.hasCondition?.(slug)) || actor.isDead) return settle(message, state, "declined", `${state.monster.name} can't react now.`);
     if (state.kind === "strike" && state.target && !(await fromUuid(state.target.tokenUuid).catch(() => null))) throw new Error(`${state.target.name} isn't there any more; nothing was rolled and the reaction isn't spent.`);
@@ -1591,14 +1592,22 @@ async function rollStrike(state, actor, slug) {
     const target = state.target ? await fromUuid(state.target.tokenUuid).catch(() => null) : null;
     // (The trigger's own creature when the offer names one — never a selection in its place; an offer with none, the GM's target.)
     if (state.target && !target) throw new Error(`${state.target.name} isn't there any more; nothing was rolled.`);
-    if (target?.object) target.object.setTarget(true, { releaseOthers: true, groupSelection: false });
-    else if (!state.target) {
-        // (The pressing GM's targets, sent with the press — on the active GM's client its own targets are set to them.)
-        const chosen = state.chosenTargets ? (await Promise.all(state.chosenTargets.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : null;
+    // (Recheck 2: the named creature, or the presser's one target — on this client's scene and targeted, or refused before rolling.)
+    let aim = target;
+    if (!state.target && state.chosenTargets) {
+        const chosen = (await Promise.all(state.chosenTargets.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean);
         delete state.chosenTargets;
-        if (chosen?.length) chosen[0].object?.setTarget?.(true, { releaseOthers: true, groupSelection: false });
-        else if (!game.user.targets.size) throw new Error("Target a creature first.");
+        if (chosen.length !== 1) throw new Error(chosen.length ? "Target just one creature; nothing was rolled." : "Target a creature first; nothing was rolled.");
+        aim = chosen[0];
+    } else if (!state.target) {
+        delete state.chosenTargets;
+        const own = [...game.user.targets].map((token) => token.document ?? token);
+        if (own.length !== 1) throw new Error(own.length ? "Target just one creature; nothing was rolled." : "Target a creature first.");
+        aim = own[0];
     }
+    return aimedAt(aim, () => rollAimed(state, strike));
+}
+async function rollAimed(state, strike) {
     const modifiers = state.penalty ? [new game.pf2e.Modifier({ slug: "reaction-penalty", label: state.ability.name, modifier: -state.penalty, type: "untyped" })] : [];
     // Shift skips PF2e's roll dialog when the GM shows it by default.
     // (Batch 137, Punish Flight's "This Strike doesn't have Improved Grab": a roll option the Strike's rider cards skip.)

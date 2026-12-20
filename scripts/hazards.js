@@ -19,7 +19,7 @@ import { mentionsStrike, parseDisable } from "../../pf2e-resolution-core/src/tex
 import { cardCheck } from "../src/live/card.js";
 import { openCard } from "./outstanding.js";
 import { ARMED, disableOption, disableProgress, entered, progressKey, promptHTML, prompts, turnHTML } from "../src/live/hazards.js";
-import { isActiveGM, postCard, registerGMWork, viaActiveGM } from "./live.js";
+import { aimable, aimedAt, isActiveGM, postCard, registerGMWork, viaActiveGM } from "./live.js";
 import { serially as queued } from "./serial.js";
 import { noteToGM } from "./recharge.js";
 
@@ -36,7 +36,7 @@ const serially = (label, task) => {
 };
 
 export function setUpHazards({ compileItem }) {
-    registerGMWork("hazard", (message, { action, slug, targetUuids }) => press(message, action, slug, targetUuids));
+    registerGMWork("hazard", (message, { action, slug, targetUuids, fromUser }) => press(message, action, slug, targetUuids, fromUser));
     compile = compileItem;
     Hooks.on("moveToken", (token, movement) => {
         if (isActiveGM()) serially("move", () => onMove(token, movement));
@@ -150,11 +150,19 @@ function inItsRegions(hazard) {
 // Shift skips PF2e's roll dialog when the GM shows it by default.
 const quietly = () => new PointerEvent("click", { shiftKey: !!game.user.settings?.showCheckDialogs });
 
+// (Recheck 2: every creature checked targetable on this client first — none rolled, nothing spent, if one isn't —, then each aimed at alone.)
 async function strikeAt(actor, strike, targets) {
-    for (const target of targets) {
-        target.object?.setTarget(true, { releaseOthers: true, groupSelection: false });
-        await strike.variants[0].roll({ event: quietly() });
-    }
+    const off = targets.filter((target) => !aimable(target));
+    if (off.length) throw new Error(`${off.map((target) => target.name).join(", ")} isn't on the scene this GM is viewing; nothing was rolled.`);
+    for (const target of targets) await aimedAt(target, () => strike.variants[0].roll({ event: quietly() }));
+}
+// (Whether firing it Strikes: as fire() decides, without its side effects.)
+function strikesWhenFired(actor) {
+    const reactions = actor.itemTypes.action.filter((item) => TRIGGER_TYPES.has(item.system?.actionType?.value));
+    const attacks = (actor.system?.actions ?? []).filter((entry) => entry.type === "strike" || entry.variants);
+    if (!attacks.length) return false;
+    if (!reactions.length) return true;
+    return reactions.some((item) => { const plan = compile(item); return !(plan?.resolution && (plan.trigger?.event ?? "use") === "use" && cardCheck(plan)) && mentionsStrike(item.system?.description?.value); });
 }
 
 // Fire: its reaction cards (public), or its Strikes at the creature; then spent, or into the encounter.
@@ -315,11 +323,11 @@ function wire(message, html) {
 
 // (2026-12-20, Astra's full Ability review standards 4: one press at a time per hazard on this client; the hazard's state read again inside —
 // a prompt for a hazard already fired, disabled, destroyed or Reset since is refused and closed, and a turn card only on that turn.)
-function press(message, action, slug, targetUuids = null) {
+function press(message, action, slug, targetUuids = null, fromUser = null) {
     const key = message.flags?.[MODULE_ID]?.[FLAG]?.hazard?.tokenUuid ?? message.id;
-    return queued(`hazard:${key}`, () => pressNow(game.messages?.get?.(message.id) ?? message, action, slug, targetUuids));
+    return queued(`hazard:${key}`, () => pressNow(game.messages?.get?.(message.id) ?? message, action, slug, targetUuids, fromUser));
 }
-async function pressNow(message, action, slug, targetUuids = null) {
+async function pressNow(message, action, slug, targetUuids = null, fromUser = null) {
     const state = foundry.utils.deepClone(message.flags[MODULE_ID][FLAG]);
     const hazard = await fromUuid(state.hazard.tokenUuid);
     if (!hazard?.actor) throw new Error("The hazard's token isn't there any more.");
@@ -334,6 +342,7 @@ async function pressNow(message, action, slug, targetUuids = null) {
         // (Marked firing before it fires, read back: another prompt or GM sees it's no longer armed.)
         const creature = await fromUuid(state.creature.tokenUuid);
         if (!creature) throw new Error(`${state.creature.name} isn't there any more.`);
+        if (strikesWhenFired(hazard.actor) && !aimable(creature)) throw new Error(`${creature.name} isn't on the scene this GM is viewing; nothing fired.`);
         await setState(hazard, { status: "firing" });
         if (stateOf(hazard).status !== "firing") throw new Error(`${hazard.name}'s state couldn't be saved; nothing fired.`);
         // (A throw while firing leaves it "firing" — partway, the GM's to check and Reset — and says so.)
@@ -349,7 +358,7 @@ async function pressNow(message, action, slug, targetUuids = null) {
     const strike = (hazard.actor.system?.actions ?? []).find((entry) => entry.slug === slug);
     if (!strike) throw new Error("No such Strike.");
     const inRegions = inItsRegions(hazard);
-    const chosen = targetUuids ? (await Promise.all(targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : [...game.user.targets].map((token) => token.document ?? token);
+    const chosen = targetUuids && fromUser && fromUser !== game.user.id ? (await Promise.all(targetUuids.map((uuid) => fromUuid(uuid).catch(() => null)))).filter(Boolean) : [...game.user.targets].map((token) => token.document ?? token);
     const targets = inRegions.length ? inRegions : chosen;
     if (!targets.length) throw new Error("Target creatures first.");
     await strikeAt(hazard.actor, strike, targets);

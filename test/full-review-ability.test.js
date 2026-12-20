@@ -9,6 +9,10 @@ const refs = new Map();
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
 const gm = { id: "gm", isGM: true, isSelf: true };
+// (The scene this GM is viewing — a Strike is aimed only at a token drawn on it.)
+const viewing = { id: "viewing" };
+globalThis.canvas = { scene: viewing };
+const drawn = (doc) => Object.assign(doc, { parent: viewing, object: { setTarget(on) { game.user.targets = new Set(on ? [{ document: doc }] : []); } } });
 Object.assign(globalThis, {
     Hooks: { on: (key, fn) => (hooks[key] = fn), callAll() {} },
     ui: { notifications: { error() {}, warn() {}, info() {} } },
@@ -57,7 +61,7 @@ test("a recurring save on a hidden creature: whispered, unnamed speaker; the end
 test("a hazard: a second prompt after it fired, and a prompt from before a Reset, fire nothing", async () => {
     let rolls = 0;
     const hazard = { name: "Trap", flags: { [ID]: { hazard: { status: "armed", generation: 0 } } }, actor: { itemTypes: { action: [] }, system: { actions: [{ label: "Dart", variants: [{ roll: async () => ++rolls }] }] } }, async update(data) { this.flags[ID].hazard = Object.values(data)[0]; } };
-    refs.set("trap", hazard); refs.set("hero", { name: "Hero", uuid: "hero" });
+    refs.set("trap", hazard); refs.set("hero", drawn({ name: "Hero", uuid: "hero" }));
     const press = async (generation) => {
         const message = { id: `p${generation}`, flags: { [ID]: { hazard: { card: "prompt", generation, status: "open", hazard: { name: "Trap", tokenUuid: "trap" }, creature: { name: "Hero", tokenUuid: "hero" } } } }, async update(data) { const value = data[`flags.${ID}.hazard`]; if (value) this.flags[ID].hazard = value; } };
         let click;
@@ -75,7 +79,7 @@ test("a hazard: a second prompt after it fired, and a prompt from before a Reset
 test("a reaction: two presses of one offer roll once; a missing trigger creature rolls nothing and spends nothing", async () => {
     let rolls = 0, spent = 0;
     const monster = { itemTypes: { effect: [] }, hasCondition: () => false, system: { actions: [{ slug: "bite", label: "Bite", variants: [{ roll: async () => { rolls++; return { total: 26 }; } }] }] }, createEmbeddedDocuments: async () => spent++ };
-    refs.set("monster", { actor: monster }); refs.set("near", { object: { setTarget() {} } });
+    refs.set("monster", { actor: monster }); refs.set("near", drawn({ uuid: "near" }));
     const offer = (target) => {
         const message = { id: `o${target}`, flags: { [ID]: { reaction: { monster: { name: "Ogre", tokenUuid: "monster" }, target: { name: target, tokenUuid: target }, status: "open", kind: "strike", ability: { name: "Reactive Strike" } } } }, async update(data) { const value = data[`flags.${ID}.reaction`]; if (value) this.flags[ID].reaction = value; } };
         const press = () => { let click; reactionRender(message, { querySelectorAll: () => [{ dataset: { aarReaction: "use", slug: "bite" }, addEventListener: (_, fn) => (click = fn) }] }); return click(); };
@@ -145,4 +149,33 @@ test("a reaction offer from an earlier round: closed, nothing rolled or spent", 
     await click();
     delete game.combat;
     assert.deepEqual({ rolls, spent, status: message.flags[ID].reaction.status }, { rolls: 0, spent: 0, status: "declined" });
+});
+
+test("another GM's untargeted Strike press: its own one target on this scene, or refused — never this client's selection", async () => {
+    let rolls = 0, spent = 0;
+    const monster = { itemTypes: { effect: [] }, hasCondition: () => false, system: { actions: [{ slug: "bite", label: "Bite", variants: [{ roll: async () => { rolls++; return { total: 26 }; } }] }] }, createEmbeddedDocuments: async () => spent++ };
+    refs.set("monster3", { actor: monster });
+    const scene = { id: "here" };
+    globalThis.canvas = { scene };
+    const mine = { uuid: "mine", parent: scene, object: { setTarget() {} } };
+    const intended = { uuid: "intended", name: "Intended", parent: scene, object: { setTarget(on) { game.user.targets = new Set(on ? [{ document: intended }] : []); } } };
+    refs.set("intended", intended); refs.set("offscene", { uuid: "offscene", name: "Far", parent: { id: "elsewhere" }, object: { setTarget() {} } });
+    const { registerGMWork } = await import(root + "live.js");
+    void registerGMWork;
+    const press = async (targetUuids) => {
+        game.user.targets = new Set([{ document: mine }]);
+        const message = { id: `r${Math.random()}`, flags: { [ID]: { reaction: { monster: { name: "Ogre", tokenUuid: "monster3", actorUuid: "monster3" }, target: null, status: "open", kind: "strike", ability: { name: "Reactive Strike" } } } }, async update(data) { const value = data[`flags.${ID}.reaction`]; if (value) this.flags[ID].reaction = value; } };
+        const live = await import(root + "live.js");
+        // (As the work listener runs it for GM2.)
+        const run = live.__gmWorkForTests?.("reaction");
+        if (!run) return "no hook";
+        return run(message, { action: "use", slug: "bite", targetUuids, fromUser: "gm2" }).then(() => message.flags[ID].reaction.status, (error) => error.message);
+    };
+    const results = [await press([]), await press(["gone"]), await press(["offscene"]), await press(["intended"])];
+    globalThis.canvas = { scene: viewing };
+    assert.match(results[0], /Target a creature/);
+    assert.match(results[1], /Target a creature/);
+    assert.match(results[2], /isn't on the scene/);
+    assert.equal(results[3], "used");
+    assert.deepEqual({ rolls, spent }, { rolls: 1, spent: 1 });
 });
