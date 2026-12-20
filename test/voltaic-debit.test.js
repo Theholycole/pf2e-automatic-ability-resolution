@@ -76,13 +76,14 @@ ok=true
 ChatMessage.getSpeaker=({actor,token})=>({alias:(actor??token).name})
 const create=ChatMessage.create
 
+let runs = 0
 async function run(id, mode) {
  const [item,p]=itemFor(id)
  warned.length=0
  return testing.withPlan(p, (rx) => scenario(rx, id, mode, item, p))
 }
 async function scenario(rx, id, mode, item, p) {
- item.uuid+='.'+mode; item.system.actionType={value:'reaction'}
+ item.uuid+='.'+mode+'.'+(++runs); item.system.actionType={value:'reaction'}
  let current=item
  src.actor.itemTypes.action=[item]
  item.system.frequency={max:1,value:1,per:'PT1M'}
@@ -123,6 +124,9 @@ for (const id of [362, 367]) {
   assert.deepEqual((await run(id,'victim')).first, ['open',0,0])
   assert.deepEqual(await run(id,'same'), {first:['used',1,1],again:[false,1]})
   assert.deepEqual(await run(id,'replace'), {first:['used',1,1],again:[false,1]})
+  for (const mode of ['same','replace']) { await run(id,mode); assert.ok(warned.some((text)=>/couldn't be recorded/.test(text)), mode) }
+  await run(id,'normal'); assert.deepEqual(warned, [], 'a recorded use warns nobody')
+  await run(id,'sync'); assert.ok(warned.some((text)=>/couldn't be recorded/.test(text)), 'sync')
   assert.deepEqual((await run(id,'sync')).first, ['used',1,1])
   assert.deepEqual((await run(id,'read')).first, ['used',1,1])
   assert.ok(warned.some((text)=>/couldn't be recorded on the sheet/.test(text)))
@@ -138,3 +142,20 @@ test("withPlan restores the compiler after its scenario", async () => {
  assert.equal(before, "ran");
  await assert.rejects(testing.withPlan({ marker: 2 }, async () => { throw new Error("inside"); }), /inside/);
 });
+
+// (Recheck 94) Nested: an inner scenario's plan is dropped on return and on throw — a later Strike in the outer scenario uses the outer plan.
+test("a nested withPlan restores the outer plan for the next Strike", async () => {
+ const [item, p] = itemFor(362)
+ item.uuid += '.nested'; item.system.actionType = { value: 'reaction' }; item.system.frequency = { max: 1, value: 1, per: 'PT1M' }
+ item.update = async () => { item.system.frequency.value = 0; return item }
+ src.actor.itemTypes.action = [item]
+ globalThis.fromUuid = async (u) => u === 'Strike' ? { name: 'Fist' } : u === item.uuid ? item : orig(u)
+ globalThis.fromUuidSync = (u) => u === item.uuid ? item : scene.tokens.find((t) => t.uuid === u)
+ const offers = async (api) => { const n = posted.length; await api.ownStrike({ outcome: 'criticalSuccess', target: { token: ally.uuid }, options: [] }, scene, combat, src); return posted.slice(n).filter((m) => m.flags?.[ID]?.reaction).length }
+ await testing.withPlan(p, async (outer) => {
+  await testing.withPlan(null, async (inner) => assert.equal(await offers(inner), 0))
+  assert.equal(await offers(outer), 1, 'after return')
+  await assert.rejects(testing.withPlan(null, async () => { throw new Error('inner') }), /inner/)
+  assert.equal(await offers(outer), 1, 'after throw')
+ })
+})
