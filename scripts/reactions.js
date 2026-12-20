@@ -341,6 +341,9 @@ async function onMessage(message) {
     // "attack-roll", with the option "item:type:spell".)
     const spellAttack = context?.type === "spell-attack-roll" || (context?.type === "attack-roll" && (context.options ?? []).includes("item:type:spell"));
     if (spellAttack && ["success", "criticalSuccess"].includes(context.outcome)) await spellAttackAnswers(message, context, scene, combat, token);
+    // (Trigger family, Redirect Magic: its own successful save against a foe's spell, or a foe's spell attack at it that missed — before the
+    // attack-roll path returns. Recheck 79.)
+    if (["saving-throw", "attack-roll", "spell-attack-roll"].includes(context?.type)) await redirectAnswer(message, context, scene, combat, token);
     if (context?.type === "attack-roll") {
         const ranged = (context.options ?? []).includes("item:ranged") || (context.domains ?? []).includes("ranged-attack-roll");
         if (ranged) await reachTrigger(scene, combat, token, "made a ranged attack in its reach", "ranged");
@@ -357,8 +360,6 @@ async function onMessage(message) {
         if (context.outcome === "criticalFailure") await mishapAnswers(scene, token, "critically failed a Strike", context.target?.token ? fromUuidSync(context.target.token)?.id ?? null : null);
         return;
     }
-    // (Trigger family, Redirect Magic: its own successful save against a foe's spell, or a foe's spell attack at it that missed.)
-    if (["saving-throw", "attack-roll", "spell-attack-roll"].includes(context?.type)) await redirectAnswer(message, context, scene, combat, token);
     // A failed saving throw (batch 53): Golden Luck, Word of Wisdom, Cat's Luck.
     if (context?.type === "saving-throw" && ["failure", "criticalFailure"].includes(context.outcome)) await saveAnswers(message, context, scene, combat, token);
     // (A skill check that's an attack, Trip or Grapple: Tail Lash's other trigger, batch 38.)
@@ -715,18 +716,25 @@ async function redirectAnswer(message, context, scene, combat, token) {
     const missed = context.type !== "saving-throw" && ["failure", "criticalFailure"].includes(context.outcome);
     if (!saved && !missed) return;
     const defender = saved ? token : context.target?.token ? fromUuidSync(context.target.token) : null;
+    // (Recheck 79: the caster's own token where the roll names it; its actor's token only when that actor has exactly one here.)
     const casterActor = origin.actor ?? message.actor?.uuid ?? null;
-    const caster = missed ? token : casterActor ? [...scene.tokens].find((entry) => entry.actor?.uuid === casterActor) ?? null : null;
+    const named = origin.token ?? context.origin?.token ?? null;
+    const sameActor = casterActor ? [...scene.tokens].filter((entry) => entry.actor?.uuid === casterActor) : [];
+    const caster = missed ? token : named ? fromUuidSync(named) ?? null : sameActor.length === 1 ? sameActor[0] : null;
     if (!defender || !caster || defender.id === caster.id) return;
     const mine = reactors(scene, combat).find((entry) => entry.token.id === defender.id);
     if (!mine || !isFoe(mine.token, caster)) return;
     const entry = mine.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "redirect-spell");
     if (!entry) return;
-    const rank = await spellRankOf(message);
-    const spell = origin.uuid ? await Promise.resolve(fromUuid(origin.uuid)).catch(() => null) : null;
+    // (Recheck 79: the cast rank first; then the spell itself — its origin's, or the message's own item.)
+    const spell = (origin.uuid ? await Promise.resolve(fromUuid(origin.uuid)).catch(() => null) : null) ?? (message.item?.type === "spell" ? message.item : null);
+    const rank = (await spellRankOf(message)) ?? (Number.isInteger(Number(spell?.rank)) && Number(spell.rank) >= 1 ? Number(spell.rank) : null);
     const damageType = Object.values(spell?.system?.damage ?? {}).map((part) => part?.type).find(Boolean) ?? null;
     const name = spell?.name ?? message.item?.name ?? "a spell";
-    await offer({ kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: caster, trigger: saved ? `cast ${name}; it saved` : `missed it with ${name}`, context: { rank, damageType }, encounter: combat });
+    const key = origin.messageId ? `cast:${origin.messageId}` : `roll:${message.id}`;
+    // (Recheck 79: that casting or roll already offered — open, used or declined — isn't offered again.)
+    if ((game.messages?.contents ?? []).some((other) => { const offered = other.flags?.[MODULE_ID]?.[FLAG]; return offered?.kind === "card" && offered.context?.key === key && offered.monster?.tokenUuid === mine.token.uuid; })) return;
+    await offer({ kind: "card", item: entry.item, monster: mine.token, actor: mine.actor, target: caster, trigger: saved ? `cast ${name}; it saved` : `missed it with ${name}`, context: { rank, damageType, key }, encounter: combat });
 }
 
 // An attack roll on a monster: Nimble Dodge when its AC bonus changes the result; Challenge Fate on a hit.
@@ -1414,6 +1422,8 @@ async function offer({ kind, item, monster, actor, target, strikes = [], penalty
         if (kind === "negate" && state.negate?.itemId !== negate?.itemId) return false;
         // (Recheck 67: a save-in-place offer for another save is its own; the one reaction is still checked as it's used.)
         if (kind === "save-skill" && state.attack?.messageId !== attack?.messageId) return false;
+        // (Recheck 79: a Redirect Magic offer for another casting or roll is its own; the same one delivered twice isn't.)
+        if (kind === "card" && (state.context?.key ?? null) !== (context?.key ?? null)) return false;
         // (Recheck 72: a Spellblock Ledger offer for another casting is its own.)
         if (kind === "flat" && (state.attack?.castKey ?? null) !== (attack?.castKey ?? null)) return false;
         return !window || !state.window || (state.window.combatId === window.combatId && state.window.round === window.round);
