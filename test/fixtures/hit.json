@@ -1,0 +1,1549 @@
+{
+  "103": {
+    "others": [
+      {
+        "_id": "H6cbKbRUjKF71Gko",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "jZUi2l7sM6u3fmPW"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 1300000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 34
+          },
+          "damageRolls": {
+            "2yaljgzbojgzwyu3s2zp": {
+              "damage": "4d4+12",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "thrown-10",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "TW4r3ip5ObjvYZMs",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "Aebmgw6Y4cwVgvM0"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Shield Spikes",
+        "sort": 1200000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 36
+          },
+          "damageRolls": {
+            "iy2wdbc74489mkttl9seme": {
+              "damage": "3d6+17",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "magical"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "k7a5PsosLu8FXsTk",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "kCTibCnGM3LjnVUm"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Speed Scimitar",
+        "sort": 1100000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 37
+          },
+          "damageRolls": {
+            "lay18lzn6gu1agxw74vc9": {
+              "damage": "4d6+17",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "forceful",
+              "magical",
+              "sweep"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "ct0XvSPn4vZOIhf3",
+      "img": "systems/pf2e/icons/actions/Reaction.webp",
+      "name": "Punish Imperfection",
+      "sort": 1700000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Trigger</strong> A creature within Uri's reach fails an attack roll, saving throw, or skill check</p>\n<hr />\n<p><strong>Effect</strong> Uri makes an unarmed Strike against the triggering creature. If the attack hits, the target must succeed at a @Check[fortitude|dc:41|options:inflicts:enfeebled] save or become @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 3} until the end of its next turn (@UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 4} on a critical failure).</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "selected": {},
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Uri Zandivar",
+    "pack": "age-of-ashes-bestiary",
+    "level": 19
+  },
+  "130": {
+    "others": [
+      {
+        "_id": "Aw7xYRs3bfeQ7fih",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fangs",
+        "sort": 4000000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 29
+          },
+          "damageRolls": {
+            "jG9Dc56nHo2MPV8Y": {
+              "damage": "3d6+16",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "H6hkoILYhK28azbC",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "tlhZIlTIzio9uf0p"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Spear",
+        "sort": 3900000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 31
+          },
+          "damageRolls": {
+            "M7Xj0kFMe0cOzXIg": {
+              "damage": "3d6+16",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "thrown-20"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "e93NF0rsNxgkFJlD",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Bat Fangs",
+        "sort": 4200000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 28
+          },
+          "damageRolls": {
+            "lpYxCL2IX92jKVkB": {
+              "damage": "3d12+16",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "qz6WlJm5c1QTYtA8",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-family-ability-glossary.Item.XHut4MN0JBgm7WaN"
+        },
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Drink Blood",
+        "sort": 5400000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirement</strong> A @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed}, @UUID[Compendium.pf2e.conditionitems.Item.6uEgoh53GbXuHpTF]{Paralyzed}, @UUID[Compendium.pf2e.conditionitems.Item.VcDeM8A5oI6VqhbM]{Restrained}, @UUID[Compendium.pf2e.conditionitems.Item.fBnFDH2MTzgFijKf]{Unconscious}, or willing creature is within the vampire's reach.</p>\n<hr />\n<p><strong>Effect</strong> The vampire sinks its fangs into that creature to drink its blood. This requires an @Check[athletics|defense:fortitude] check against the victim's Fortitude DC if the victim is grabbed and is automatic for any of the other conditions.</p>\n<p>The victim is @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 2} and the vampire regains @Damage[22[healing]] Hit Points, gaining any excess HP as temporary Hit Points. Drinking Blood from a creature that's already drained doesn't restore any HP to the vampire but increases the victim's drain value by 1. A vampire can also consume blood that's been emptied into a vessel for sustenance, but it gains no HP from doing so.</p>\n<p>A victim's drained condition decreases by 1 per week. A blood transfusion, which requires a @Check[medicine|dc:20|name:Blood Transfusion] check and sufficient blood or a blood donor, reduces the drain by 1 after 10 minutes.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "vampire-true-drink-blood",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "riNFnzpqePheDa5n",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "tlhZIlTIzio9uf0p"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Spear",
+        "sort": 4300000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 26
+          },
+          "damageRolls": {
+            "4bWlFAdozAetZtbx": {
+              "damage": "3d6+16",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "thrown-20"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "vjwSuDHynNJbLODR",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 4100000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "grab"
+            ]
+          },
+          "bonus": {
+            "value": 29
+          },
+          "damageRolls": {
+            "yE9FPJZhxVNksPtE": {
+              "damage": "3d8+16",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "2xCy48XLd52czdWX",
+      "img": "systems/pf2e/icons/actions/TwoActions.webp",
+      "name": "Gluttonous Gulp",
+      "sort": 5600000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Hyrune dislocates his jaw to open his mouth far wider than it should, growing a thicket of additional fangs as he does. He attempts a fangs Strike and deals an additional @Damage[3d6[piercing]] damage on a successful hit and can attempt to Drink Blood if he as an action remaining, gaining a +2 circumstance bonus on his Athletics check to do so.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [
+          {
+            "key": "RollOption",
+            "option": "gluttonous-gulp",
+            "toggleable": true
+          },
+          {
+            "key": "FlatModifier",
+            "predicate": [
+              "gluttonous-gulp"
+            ],
+            "selector": "athletics",
+            "type": "circumstance",
+            "value": 2
+          },
+          {
+            "damageType": "piercing",
+            "diceNumber": 3,
+            "dieSize": "d6",
+            "key": "DamageDice",
+            "predicate": [
+              "gluttonous-gulp"
+            ],
+            "selector": "fangs-damage"
+          }
+        ],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "divine"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Hyrune Loxenna",
+    "pack": "blood-lords-bestiary",
+    "level": 15
+  },
+  "207": {
+    "others": [
+      {
+        "_id": "8LsIM7FrxEAgiMdp",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "8ghqleybJ7N91NVP"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Whip",
+        "sort": 500000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 21
+          },
+          "damageRolls": {
+            "Onfs7HxPTjFEsWjH": {
+              "damage": "2d4+13",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": "whip",
+          "traits": {
+            "config": {},
+            "value": [
+              "disarm",
+              "finesse",
+              "magical",
+              "nonlethal",
+              "reach-10",
+              "trip"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "98sSuu2MEmY5jeu8",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "KYJrUBVvKkiPBaBJ"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Longsword",
+        "sort": 600000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 21
+          },
+          "damageRolls": {
+            "JNOlqdJCs6UfyhBI": {
+              "damage": "2d8+13",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": "longsword",
+          "traits": {
+            "config": {},
+            "value": [
+              "magical",
+              "versatile-p"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "m9BfChNIOXbLxD7a",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fist",
+        "sort": 700000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 20
+          },
+          "damageRolls": {
+            "SDv7jCOcqYO3mIuQ": {
+              "damage": "1d4+13",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "config": {},
+            "value": [
+              "agile",
+              "free-hand"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "TKOBWw9Pzld5ZYd1",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Silence, Heretic!",
+      "sort": 1300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Nayren makes a longsword Strike. If the attack hits, the target must succeed at a @Check[fortitude|dc:29] save or be unable to use auditory actions for 1 round. This also prevents the target from casting spells, with the exception of subtle spells or spells that don't require the use of magical words in casting. On a critical failure, the duration is instead 1 minute. Regardless of the outcome of the save, the target becomes temporarily immune to this ability for 10 minutes.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "divine"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Nayren Allurajix",
+    "pack": "hellbreakers-bestiary",
+    "level": 10
+  },
+  "256": {
+    "others": [
+      {
+        "_id": "zNJKK7fb7gXv78OV",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "UsxGNp0GLCHolNw9"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Warhammer",
+        "sort": 400000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 13
+          },
+          "damageRolls": {
+            "NMdTCgMmXEgXQ9rl": {
+              "damage": "1d8+3",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "shove"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "AtiJbhL8pY43Rvv3",
+      "img": "systems/pf2e/icons/actions/TwoActions.webp",
+      "name": "Smash Kneecaps",
+      "sort": 600000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Prazil attempts a warhammer Strike on a creature that is at least Medium sized and that has legs. He gains a +2 circumstance bonus to his attack roll and deals an extra 1d8 points of damage on a hit. The creature struck must succeed at a @Check[fortitude|dc:22] save or have its Speed reduced by 10 feet for 1 minute.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.n96DB8vpPr1Fu6GZ]{Effect: Smash Kneecaps}</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [
+          {
+            "key": "RollOption",
+            "option": "smash-kneecaps",
+            "toggleable": true
+          },
+          {
+            "diceNumber": 1,
+            "dieSize": "d8",
+            "key": "DamageDice",
+            "predicate": [
+              "smash-kneecaps"
+            ],
+            "selector": "strike-damage"
+          },
+          {
+            "key": "FlatModifier",
+            "predicate": [
+              "smash-kneecaps"
+            ],
+            "selector": "attack",
+            "type": "circumstance",
+            "value": 2
+          }
+        ],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Prazil",
+    "pack": "kingmaker-bestiary",
+    "level": 5
+  },
+  "303": {
+    "others": [
+      {
+        "_id": "SHtxoToQC3Jv4M9j",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Reinforced Stock",
+        "sort": 800000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "plant-pyronite-charge"
+            ]
+          },
+          "bonus": {
+            "value": 24
+          },
+          "damageRolls": {
+            "u2hy61y7sei11ejrsc3z": {
+              "damage": "2d4+6",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [
+            {
+              "domain": "damage",
+              "key": "RollOption",
+              "label": "PF2E.SpecificRule.TwoHanded.ReinforcedStock",
+              "option": "two-handed",
+              "toggleable": true
+            },
+            {
+              "key": "DamageAlteration",
+              "mode": "upgrade",
+              "predicate": [
+                "two-handed"
+              ],
+              "property": "dice-faces",
+              "selectors": [
+                "{item|_id}-damage"
+              ],
+              "slug": "base",
+              "value": 6
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "finesse",
+              "magical",
+              "two-hand-d6"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "Seczrz7yPKChMmz1",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "FClZfO2F9mbU7Zhy"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Redeemer's Pistol",
+        "sort": 900000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 24
+          },
+          "damageRolls": {
+            "Z1Mg2CNSCeVGEWjN": {
+              "damage": "2d6+6",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": 60,
+            "max": null
+          },
+          "rules": [],
+          "slug": "redeemers-pistol",
+          "traits": {
+            "value": [
+              "concealable",
+              "concussive",
+              "fatal-d10",
+              "magical",
+              "reload-1"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "XamScNKnQ2jSMD0O",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "D82CJHrvivp9Cf2S"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Hex Blaster",
+        "sort": 1000000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 24
+          },
+          "damageRolls": {
+            "gClKZVKbSb4Xz5QA": {
+              "damage": "2d8+6",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": 150,
+            "max": null
+          },
+          "rules": [],
+          "slug": "hex-blaster",
+          "traits": {
+            "value": [
+              "concussive",
+              "fatal-d12",
+              "kickback",
+              "magical",
+              "reload-1"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "ZG8TW5opvykJskaT",
+      "img": "systems/pf2e/icons/actions/TwoActions.webp",
+      "name": "Tormenting Shot",
+      "sort": 1700000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Anjelique makes a ranged Strike and deals an additional @Damage[2d8[piercing]] damage on a hit. If the target is frightened, it also takes @Damage[2d6[bleed]] on a hit.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [
+          {
+            "domain": "damage",
+            "key": "RollOption",
+            "option": "tormenting-shot",
+            "toggleable": true
+          },
+          {
+            "damageType": "piercing",
+            "diceNumber": 2,
+            "dieSize": "d8",
+            "key": "DamageDice",
+            "predicate": [
+              "tormenting-shot"
+            ],
+            "selector": "ranged-strike-damage"
+          },
+          {
+            "damageType": "bleed",
+            "diceNumber": 2,
+            "dieSize": "d6",
+            "key": "DamageDice",
+            "predicate": [
+              "target:condition:frightened",
+              "tormenting-shot"
+            ],
+            "selector": "ranged-strike-damage"
+          }
+        ],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Anjelique Loveless",
+    "pack": "outlaws-of-alkenstar-bestiary",
+    "level": 11
+  },
+  "462": {
+    "others": [
+      {
+        "_id": "DY2xnW20SodXTF1I",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Throwing Blade",
+        "sort": 200000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 25
+          },
+          "damageRolls": {
+            "RhtFbMruDVNWdtYl": {
+              "damage": "3d10+14",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": 20,
+            "max": null
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "of5l6dDBzPYlNwTq",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Blade",
+        "sort": 100000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": [
+              "life-sap"
+            ]
+          },
+          "bonus": {
+            "value": 28
+          },
+          "damageRolls": {
+            "Gc9ouoBukLmDaxbP": {
+              "damage": "2d8",
+              "damageType": "void"
+            },
+            "SwFLnf4krK0l2v4C": {
+              "damage": "4d10+14",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "00iNFuUnCQuVy22z",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Final Execution",
+      "sort": 800000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The scourge targets a @UUID[Compendium.pf2e.conditionitems.Item.6uEgoh53GbXuHpTF]{Paralyzed} creature with a blade melee Strike. A successful hit is automatically a critical hit and the target creature must succeed at a @Check[fortitude|dc:36] or become @UUID[Compendium.pf2e.conditionitems.Item.3uh1r86TzbQvosxv]{Doomed 1}. If the target is already doomed, they instead increased their doomed value by 1.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "The Scourge of Woodsedge",
+    "pack": "pfs-season-7-bestiary",
+    "level": 15
+  },
+  "468": {
+    "others": [
+      {
+        "_id": "D5B06PbnbQcmziJ9",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "Z6tGk6h5KuK4Oh27"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Greatsword",
+        "sort": 400000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 26
+          },
+          "damageRolls": {
+            "qHdIlh2xU2NqwJ2E": {
+              "category": "persistent",
+              "damage": "1d6",
+              "damageType": "bleed"
+            },
+            "qX9kAY69PHuZEbKw": {
+              "damage": "2d12+11",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": "greatsword",
+          "traits": {
+            "value": [
+              "magical",
+              "versatile-p"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "e5TB9RHPi9PBauy0",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "L7xInlv80byvpplZ"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Javelin",
+        "sort": 500000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 26
+          },
+          "damageRolls": {
+            "3snqKYmgm7VQdNdH": {
+              "damage": "1d6+11",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": "javelin",
+          "traits": {
+            "value": [
+              "thrown-30"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "hqannEuH2ydVss0r",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Pinning Throw",
+      "sort": 1100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The Gorumite veteran attempts a ranged Strike with their javelin, dealing @Damage[(3d6+22)[piercing]] damage. If the target is adjacent to a solid surface, they become stuck to that surface by the javelin. The target is @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized} until they [[/act escape dc=33]]. The creature doesn't become stuck if it is incorporeal, is liquid (like a water elemental or some oozes), or could otherwise escape without effort.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Gorumite Veteran",
+    "pack": "prey-for-death-bestiary",
+    "level": 12
+  }
+}

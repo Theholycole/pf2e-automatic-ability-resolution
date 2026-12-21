@@ -15,7 +15,7 @@ import { recurringNote, recurringSpec, recurringWords } from "../src/live/recurr
 import { immunityApplies, immunityEffect, isImmune } from "../src/live/auras.js";
 import { noticeImmunity, TEMPORARY } from "./immunity-notice.js";
 import { dropImmuneParts, partImmunities, partImmunityEffect, partImmuneTo, partsEarned, partWords } from "../src/live/part-immunity.js";
-import { activityRider, fitsSize, followUpAsHit, followUpFits, strikeMatches, strikeSlot, strikesFromOptions } from "../src/live/activity.js";
+import { activityRider, sizeIndex, fitsSize, followUpAsHit, followUpFits, strikeMatches, strikeSlot, strikesFromOptions } from "../src/live/activity.js";
 import { pickWays, strikesFor, withRow } from "../src/live/random.js";
 import { exposedAgain, pseudoAfflictionSource } from "../src/live/afflictions.js";
 import { startZone } from "./zones.js";
@@ -651,6 +651,11 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
+    if (plan?.hitAction) {
+        if (!isActiveGM()) return;
+        plan = await prepareHit(item, plan, sourceToken, chosenTargets);
+        if (!plan) return;
+    }
     if (plan?.objectAction) return isActiveGM() ? playObject({
         item, plan, source: sourceToken, targets: chosenTargets, refusal: recipientRefusal, post: postCard
     }) : null;
@@ -1108,7 +1113,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     // (Batch 112: what its text leaves the GM — the armor it damages, the cover it ignores.)
     if (plan?.builtin === "strike-activity" && (plan.deadly || plan.fatal || plan.countsAs > 1 || plan.targetTraits?.length || plan.attackBonus || plan.notes?.length)) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${[plan.targetTraits?.length ? `only at ${plan.targetTraits.map((trait) => (/^[aeiou]/.test(trait) ? `an ${trait}` : `a ${trait}`)).join(" or ")}` : null, plan.attackBonus ? `its Strike at ${plan.attackBonus > 0 ? "+" : "−"}${Math.abs(plan.attackBonus)} to the attack roll` : null, plan.deadly ? `its Strike gains deadly d${plan.deadly}` : null, plan.fatal ? `its Strike gains fatal d${plan.fatal}` : null, plan.countsAs > 1 ? `it counts as ${plan.countsAs} attacks for the multiple attack penalty` : null].filter(Boolean).join("; ") || (plan.strikes?.length > 1 ? `${plan.strikes.length} Strikes as usual` : "its Strike as usual")}.`, ...(plan.notes ?? [])]);
     // A Strike activity with more on a hit (Intimidating Strike): its results wait for the creature's Strike.
-    if (plan?.builtin === "strike-activity" && (plan.series || activityRider(plan, { targetProne: true, targetTraits: (plan.onHit?.vsTraits ?? []).flatMap((entry) => entry.traits) }))) {
+    if (plan?.builtin === "strike-activity" && (plan.hitAction || plan.series || activityRider(plan, { targetProne: true, targetTraits: (plan.onHit?.vsTraits ?? []).flatMap((entry) => entry.traits) }))) {
         // (Follow-up audit A2, Overhand Smash: its sheet's own toggle on for this Strike — put back after its damage, a miss, or the wait running out.)
         // (Recheck 103: the old use retired first, its own toggle back — then this one armed. Bound to its token and encounter turn whoever
         // owns the toggle.)
@@ -1126,6 +1131,10 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const earlier = seriesCounters.get(item.actor.uuid);
         if (earlier && earlier.pending !== pendingActivities.get(item.actor.uuid)) await releaseCounter(item.actor, earlier.pending);
         if (plan.series?.hitCounter && pendingActivities.get(item.actor.uuid)?.at === at) await raiseHitCounter(item.actor, pendingActivities.get(item.actor.uuid), 0, item.name);
+        if (plan.hitAction) {
+            await noteToGM(item.actor, sourceToken, [hitInstructions(item, plan)]).catch(() => ui.notifications.warn(hitInstructions(item, plan)));
+            return true;
+        }
     }
     // (Saves audit, Strike: an adventure creature's Strike activity no reader takes — its Strike from the sheet as usual, PF2e's own roll; the
     // printed words to the GMs, and the Strike's degree when it lands.)
@@ -1531,10 +1540,10 @@ async function setFlagRead(item, value, id = undefined) {
         return value ? flagOf(item)?.id === value.id && flagOf(item)?.option === value.option : !flagOf(item) || (id !== undefined && (flagOf(item)?.id ?? null) !== id);
     });
 }
-async function armToggle(item, { domain, option }, sourceToken, strikeName, strikes = 1) {
+async function armToggle(item, { domain, option }, sourceToken, strikeName, strikes = 1, hit = null) {
     const actor = item.actor;
     if (!actor?.toggleRollOption || toggleOn(actor, domain, option)) return null;
-    const record = { actor, item, domain, option, itemId: item.id, token: uuidOf(sourceToken), turn: turnKey(sourceToken) };
+    const record = { actor, item, domain, option, hit, itemId: item.id, token: uuidOf(sourceToken), turn: turnKey(sourceToken) };
     const fail = `${item.name}: its own damage bonus couldn't be switched on — add it to this Strike's damage by hand.`;
     // (Recheck 103: no toggle on without its recovery flag saved first. Recheck 105: each marker its own id; a stale one it replaces forgotten.)
     record.flagId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -2510,7 +2519,7 @@ export async function cardsForRiders(message) {
         const granted = !["weapon", "melee"].includes(strike?.type) && !(pending.plan.strikeAssist && spellRoll) ? strikesFromOptions(options).find((each) => strikeMatches(pending.plan, each)) : null;
         const used = granted ? { name: granted.name.replace(/\b\w/g, (letter) => letter.toUpperCase()), system: strike?.system ?? {}, actor } : strike;
         // (Recheck 22: an any-Strike assist takes a weapon or natural Strike, never a spell's attack roll.)
-        const spellAttack = pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
+        const spellAttack = pending.plan.hitAction ? spellRoll || !["weapon", "melee"].includes(strike?.type) : pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
         // (Recheck 105: a series takes weapon or natural Strikes only, never a spell's attack roll; a Strike with another weapon ends it.)
         const seriesStrikeRoll = pending.plan.series && !spellRoll && ["weapon", "melee"].includes(strike?.type) && strikeMatches(pending.plan, strike);
         // (Recheck 106: any other attack between — a spell's too — ends it.)
@@ -3010,7 +3019,124 @@ export function tokensAround(placed, radius, { foes = false, hidden = false } = 
 
 // A Strike activity's results on the creature its Strike hit: the activity's save to roll, or its results by the Strike's own
 // degree (recorded, as a skill action's roll is) for the GM's Apply.
+// Use the prepared action list. The printed creature need not have an unarmed attack.
+export function punishReady(source, target) {
+    const actor = source?.actor;
+    return (actor?.system?.actions ?? []).some(({ item, ready }) => ready !== false && item &&
+        strikeMatches({ hitAction: "punish", strikeRanged: false }, item) &&
+        !recipientRefusal({ recipient: { count: 1, within: hitReach(actor, item) } }, "Punish Imperfection", source, [target]));
+}
+
+function hitReach(actor, strike) {
+    const trait = strike?.system?.traits?.value?.find(t => /^reach-\d+$/.test(t));
+    return Number(trait?.slice(6)) || actor.getReach?.({ action: "attack", weapon: strike?.isOfType ? strike : null }) || actor.system?.attributes?.reach?.base || 5;
+}
+
+function hitProblem(item, plan, source, target, strike) {
+    const actor = target?.actor;
+    if (!actor?.uuid || actor.uuid !== plan.hitActor || source?.actor?.uuid !== item.actor.uuid ||
+        actor.uuid === item.actor.uuid) return "Choose another creature and use the same tokens throughout.";
+    const kind = plan.hitAction;
+    if (kind === "punish" && !punishReady(source, target)) return "No prepared unarmed Strike in reach.";
+    if (kind === "execute" && !actor.hasCondition?.("paralyzed")) return "The creature must be paralyzed.";
+    if (kind === "smash" && sizeIndex(actor.size ?? actor.system?.traits?.size?.value) < sizeIndex("med")) return "The creature must be Medium or larger.";
+    const weapon = strike ?? item.actor.items?.find?.(i => i.type === "melee" && strikeMatches(plan, i));
+    const within = plan.strikeRanged ? Infinity : hitReach(item.actor, weapon);
+    return recipientRefusal({ recipient: { count: 1, within } }, item.name, source, [target]);
+}
+
+async function prepareHit(item, plan, source, targets) {
+    const target = targets[0];
+    const bound = { ...plan, hitActor: target?.actor?.uuid };
+    const problem = targets.length !== 1 ? "Target exactly one creature." : hitProblem(item, bound, source, target);
+    if (problem) { ui.notifications.warn(problem); return null; }
+    if (plan.hitAction === "smash" && !await gmConfirms(item.name, "Does that creature have legs?")) return null;
+    if (hitProblem(item, bound, source, target)) return null;
+    return bound;
+}
+
+function hitInstructions(item, plan) {
+    const preset = option => toggleOn(item.actor, "all", option);
+    switch (plan.hitAction) {
+        case "smash": return preset("smash-kneecaps") ? "The switch already adds both bonuses. Wait for Warhammer damage, then switch it off." :
+            `Add +${plan.bonus} circumstance to this Warhammer attack. Leave the switch off. Wait for the module to open damage with ${plan.dice} extra.`;
+        case "gulp": return preset("gluttonous-gulp") ? "The switch adds the Fangs dice and Athletics bonus. Wait for Fangs damage, then switch it off." :
+            `Leave the switch off. Wait for Fangs damage with ${plan.dice} extra piercing. The Drink Blood check includes the bonus.`;
+        case "torment": return "Make a ranged Strike. Wait for the damage switch before rolling damage.";
+        case "pin": return "Throw the javelin. Use the card instead of its normal damage.";
+        case "execute": return "Make the melee Blade Strike. On any hit, wait for the module to open Critical Damage or tell you to roll it.";
+        case "punish": return "Make an unarmed Strike against the triggering creature.";
+        case "silence": return "Make a Longsword Strike against that creature.";
+    }
+}
+
+// PF2e createDamageRollFunctions takes a placeable target and per-roll options.
+// Never let it fall back to the GM's selection or open a public roll for a hidden token.
+async function nativeHitDamage(actor, source, target, strike, item, plan, context) {
+    const option = { gulp: "gluttonous-gulp", smash: "smash-kneecaps" }[plan.hitAction];
+    const action = actor.system?.actions?.find(a => strike.uuid && a.item?.uuid === strike.uuid);
+    const method = plan.hitAction === "execute" || context.outcome === "criticalSuccess" ? "critical" : "damage";
+    if (!target.document || hiddenTokenOf(source) || hiddenTokenOf(target) || !action?.[method]) return false;
+    if (option && !item.system?.rules?.some(r => r.key === "DamageDice" && r.predicate?.includes(option))) return false;
+    try {
+        const rolled = await action[method]({ target, options: option ? [option] : [], mapIncreases: context.mapIncreases });
+        if (!rolled) ui.notifications.warn("Damage wasn't confirmed. Check chat before rolling by hand.");
+    } catch {
+        ui.notifications.warn("Check chat before rolling damage by hand. The damage dialog failed.");
+    }
+    return true;
+}
+
+async function resolveHit(message, pending, { actor, strike, target, targetToken, context }) {
+    const { item, plan } = pending;
+    const sourceToken = message.token ?? pending.token;
+    const check = () => hitProblem(item, plan, sourceToken, target, strike);
+    const problem = check();
+    if (problem) return ui.notifications.warn(problem);
+    const post = save => postCard({ plan: save, item, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "activity" } });
+    const stillHere = async () => await sameCreature({ victim: pending.boundTarget, actor: plan.hitActor }) &&
+        (await tokenActor(uuidOf(sourceToken)))?.uuid === actor.uuid && !check();
+    const native = ["execute", "gulp", "smash"].includes(plan.hitAction)
+        && await nativeHitDamage(actor, sourceToken, target, strike, item, plan, context);
+    if (native && !await stillHere()) return;
+    if (plan.hitAction === "torment") {
+        // PF2e beforeRoll deletes an injected option for an off switch in the damage domain.
+        // Unlike the all-domain options above, this one needs the sheet switch itself.
+        if (toggleOn(actor, plan.hitToggle.domain, plan.hitToggle.option)) return noteToGM(actor, sourceToken, ["Tormenting Shot is already on. Switch it off after damage."]);
+        return armToggle(item, plan.hitToggle, sourceToken, strike.name, 1, { strike: strike.uuid, token: uuidOf(sourceToken), target: pending.boundTarget });
+    }
+    if (!native && ["gulp", "smash"].includes(plan.hitAction)) {
+        const on = toggleOn(actor, "all", plan.hitAction === "gulp" ? "gluttonous-gulp" : "smash-kneecaps");
+        await noteToGM(actor, sourceToken, [on ? "Roll damage with the existing sheet bonus." : `Roll damage with ${plan.dice} extra in its dialog.`]);
+    }
+    if (plan.hitAction === "gulp") {
+        if (!await gmConfirms(item.name, "Does he have an action left and want to Drink Blood from this creature?")) return;
+        if (!plan.blood) return ui.notifications.warn("Resolve Drink Blood by hand.");
+        const has = slug => target.actor.hasCondition?.(slug);
+        const automatic = ["paralyzed", "restrained", "unconscious"].some(has) || await gmConfirms(item.name, "Is the creature willing?");
+        if (!automatic && !has("grabbed")) return ui.notifications.warn("Drink Blood needs a grabbed, paralyzed, restrained, unconscious or willing victim.");
+        if (!await stillHere()) return;
+        const blood = structuredClone(plan.blood);
+        blood.lockTargets = true;
+        blood.increment = "drained";
+        if (automatic) blood.resolution.check = { roll: "automatic", statistic: "automatic" };
+        else blood.gulpBonus = plan.bonus;
+        return post(blood);
+    }
+    if (plan.hitAction === "pin") {
+        const rider = activityRider({ ...plan, onHit: { damage: [`${plan.dice}[piercing]`] } });
+        await degreeCard(message, item, rider.plan, { actor, strike, target, targetToken, context, sourceToken, cost: "activity" });
+        if (target.actor.traits?.has("incorporeal") || !await gmConfirms(item.name,
+            "Is it adjacent to a solid surface, corporeal, not liquid, and unable to escape without effort?") || !await stillHere()) return;
+    }
+    if (!native && plan.hitAction === "execute") {
+        await noteToGM(actor, sourceToken, ["Final Execution makes this hit critical. Use PF2e's Critical Damage once."]);
+    }
+    return post(plan.onHit.save);
+}
+
 async function activityCard(message, pending, { actor, strike, target, targetToken, context }) {
+    if (pending.plan.hitAction) return resolveHit(message, pending, { actor, strike, target, targetToken, context });
     // (Astra's C3 review, Running Poison Strike: "no effect on a Strike that already deals poison damage" — its Strike's own damage read.)
     const unless = pending.plan.onHit?.unlessType;
     if (unless && Object.values(strike.system?.damageRolls ?? {}).some((roll) => roll?.damageType === unless)) {
@@ -3214,7 +3340,9 @@ async function rollTarget(message, target) {
     if (!statistic) throw new Error(`${state.source.name} has no ${statisticLabel(state.check.statistic)}.`);
     if (!Number.isFinite(target.dc)) throw new Error(`${target.name}'s ${statisticLabel(state.check.against)} DC is unknown.`);
     // (Its own bonus, batch 36: "They gain a +4 status bonus to the Athletics check".)
-    const bonus = state.check.bonus && game.pf2e?.Modifier ? [new game.pf2e.Modifier({ label: state.ability.name, modifier: state.check.bonus.value, type: state.check.bonus.type })] : [];
+    const adjustment = state.plan?.gulpBonus && !toggleOn(source, "all", "gluttonous-gulp")
+        ? { value: state.plan.gulpBonus, type: "circumstance" } : state.check.bonus;
+    const bonus = adjustment && game.pf2e?.Modifier ? [new game.pf2e.Modifier({ label: state.ability.name, modifier: adjustment.value, type: adjustment.type })] : [];
     return statistic.roll({ dc: { value: target.dc, label: dcLabel }, identifier, skipDialog: true, item, ...(bonus.length ? { modifiers: bonus } : {}), ...secret });
 }
 
@@ -4198,6 +4326,16 @@ export async function applyChange(change, state) {
             return null;
         }
         case "condition": {
+            if (state.plan?.increment === change.slug && ["drained", "doomed"].includes(change.slug)) {
+                return serially(`increment:${actor.uuid}:${change.slug}`, async () => {
+                    const current = () => actor.itemTypes.condition.find(c => c.active && c.slug === change.slug)?.value ?? 0;
+                    const before = current();
+                    change.value = before ? before + 1 : change.value;
+                    await setCondition(actor, change.slug, change.value);
+                    if (current() < change.value) throw notMade(`Check ${change.slug} by hand. It should be ${change.value}.`);
+                    return null;
+                });
+            }
             if (change.slug === "persistent-damage") {
                 const DamageRoll = damageRollClass();
                 // Its dice ("1d4 bleed" rolls each round), unless a basic save halved or doubled the rolled amount.

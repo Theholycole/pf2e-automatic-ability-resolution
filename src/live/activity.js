@@ -103,6 +103,8 @@ export function strikeMatches(activity, strike) {
     if (typeof activity?.strikeRanged === "boolean" && strike) {
         const ranged = typeof strike.isRanged === "boolean" ? strike.isRanged : (strike.system?.traits?.value ?? []).some((trait) => /^(?:range|thrown)/.test(trait)) || Number(strike.system?.range?.increment ?? strike.system?.range?.max) > 0;
         if (ranged !== activity.strikeRanged) return false;
+        if (activity.hitAction === "punish") return Boolean(strike.isUnarmed || strike.category === "unarmed" || strike.system?.traits?.value?.includes("unarmed"));
+        if (activity.hitAction) return wanted === "ranged" || wanted === name;
         if (!wanted) return true;
     }
     if (!wanted) return !strike?.isRanged;

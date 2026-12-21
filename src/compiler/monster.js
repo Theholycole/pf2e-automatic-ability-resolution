@@ -13,6 +13,7 @@
 import { multiSave } from "./multi-save.js";
 import { gmFallback } from "./gm-fallback.js";
 import { gmDecided } from "./gm-decided.js";
+import { hitReading } from "./hit-actions.js";
 import { objectReading } from "./object-actions.js";
 import { secretCheck } from "./secret-checks.js";
 import { curseReading } from "./curses.js";
@@ -12141,6 +12142,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     if (decided) return { builtin: "no-effect", gm: decided };
     const objectPlan = source.type === "action" && objectReading(source, options.actor ?? source.actor ?? source.parent, base, none);
     if (objectPlan) return objectPlan;
+    const hitPlan = source.type === "action" && hitReading(source, options.actor ?? source.actor ?? source.parent, { base, none, drinkBlood });
+    if (hitPlan) return hitPlan;
     const secret = source.type === "action" && secretCheck(source);
     if (secret) return secret;
     const linked = source.type === "action" && linkedReading(source, base, none);

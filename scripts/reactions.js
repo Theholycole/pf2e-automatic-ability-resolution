@@ -36,7 +36,7 @@ import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
 import { serially as queued } from "./serial.js";
-import { aimedAt, areaRecipients, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postModeCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
+import { playAbility, punishReady, aimedAt, areaRecipients, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postModeCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "reaction";
@@ -417,6 +417,14 @@ async function onMessage(message) {
     const scene = token?.parent;
     const combat = scene && runningCombat(scene);
     if (!combat || !inEncounter(combat).has(token.id)) return;
+    if (["failure", "criticalFailure"].includes(context?.outcome) &&
+        ["attack-roll", "spell-attack-roll", "saving-throw", "skill-check"].includes(context.type)) {
+        for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
+            const punish = reactions.find(entry => entry.plan.hitAction === "punish");
+            if (punish && actor.uuid !== token.actor?.uuid && punishReady(monster, token))
+                await offer({ kind: "card", item: punish.item, monster, actor, target: token, trigger: "failed a roll within its reach" });
+        }
+    }
     // A mental effect aimed at it (Entropic Feedback; 2026-10-10, batch 17): its card on the creature that aimed it, on Use.
     const event = await targetedEvent(message);
     if (event) {
@@ -1903,7 +1911,10 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
         // (Recheck 58: a way-picker on the creature that set it off — posted with that creature, the GM's own targets untouched; gone, or no
         // picker posted, nothing is spent.)
         const builtPlan = item ? compile(item) : null;
-        if (builtPlan?.builtin === "modes") {
+        if (builtPlan?.hitAction === "punish") {
+            if (!target || target.actor?.uuid !== state.target.actorUuid || !await playAbility(item, builtPlan, monster, [target])) throw new Error("No eligible unarmed Strike. The reaction isn't spent.");
+            result = "Make an unarmed Strike against the triggering creature.";
+        } else if (builtPlan?.builtin === "modes") {
             if (state.target && !target) throw new Error(`${state.target.name} isn't on the scene any more; the reaction isn't spent.`);
             const picker = await postModeCard({ plan: builtPlan, item, sourceToken: monster.object ?? monster, tokens: target ? [target.object ?? target] : [] });
             if (!picker) throw new Error(`${state.ability.name}: its card couldn't be posted; the reaction isn't spent.`);
