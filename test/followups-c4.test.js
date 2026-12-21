@@ -221,3 +221,72 @@ test("what comes before the Strike, what a hit brings, and the 24-hour immunity 
         }
     } finally { users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; }
 });
+
+test("Astra's C4 review: bound to the creature it's used against, the right Strike, and a before-Strike use cut short", async () => {
+    users[0].isSelf = true;
+    asked.answer = true;
+    useCore();
+    const realCreate = ChatMessage.create;
+    try {
+        // Gruesome Strike used at A: a hit or miss on B brings nothing, B not made immune; a veto of the immunity, the GM told, the hit's cards kept.
+        for (const outcome of ["success", "failure"]) {
+            fresh();
+            const c = creature("Gruesome Strike | Hellknight Paralictor");
+            const [a, b] = foes("A", "B");
+            await live.playAbility(c.item, c.plan, c.t, [a]);
+            fresh();
+            await attack(c.t, b, c.weapon("Mace"), outcome);
+            assert.deepEqual([cards().length, a.actor.itemTypes.effect.length, b.actor.itemTypes.effect.length], [0, 0, 0], outcome);
+            assert.match(gmLines(), /wasn't at the creature it was used against/);
+        }
+        fresh();
+        let c = creature("Gruesome Strike | Hellknight Paralictor");
+        let [a] = foes("A");
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        a.actor.createEmbeddedDocuments = async () => [];
+        fresh();
+        await attack(c.t, a, c.weapon("Mace"), "success");
+        assert.equal(cards().length, 2);
+        assert.match(gmLines(), /by hand — the effect wasn't saved/);
+        // Gut Shot: once per round; a card that doesn't post stops it, and the retry posts only the missing part.
+        for (const veto of [0, 1, 2]) {
+            fresh();
+            c = creature("Gut Shot | Powderkeg Punk Gunner");
+            [a] = foes("A");
+            game.combat = { started: true, id: `C${veto}`, round: 1, turn: 0, combatants: [{ token: c.t }] };
+            game.combats = [game.combat];
+            let index = 0;
+            ChatMessage.create = async (data) => (data.flags?.[ID]?.card && ++index === veto ? null : realCreate(data));
+            for (let use = 0; use < 2; use++) await live.playAbility(c.item, c.plan, c.t, [a]);
+            assert.deepEqual(cards().map((card) => card.targets[0].name), ["A", c.t.name], `veto ${veto}`);
+            if (veto) assert.match(gmLines(), /didn't post, and its Strike isn't armed\. By hand: /);
+            else assert.match(warns.join(" "), /already used this round/);
+            ChatMessage.create = realCreate;
+        }
+        game.combat = null;
+        game.combats = null;
+        // Sudden Throw with a bow, My Fight!'s void bolt at a creature in reach: nothing.
+        fresh();
+        c = creature("Sudden Throw | Carman Rajani");
+        [a] = foes("A");
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        fresh();
+        await attack(c.t, a, c.weapon("Longbow", true), "success");
+        assert.equal(gmLines(), "");
+        fresh();
+        c = creature("My Fight! | Exthenios");
+        [a] = foes("A");
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        fresh();
+        await attack(c.t, a, c.weapon("Void Bolt", true), "success");
+        assert.equal(cards().length, 0);
+        assert.match(gmLines(), /within its reach — a melee Strike/);
+        // Felling Ambush: the mover farther than 10 feet refused at use.
+        fresh();
+        c = creature("Felling Ambush | Ambush Copse");
+        [a] = foes("Far");
+        a.x = 1200;
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        assert.match(warns.join(" "), /within 10 feet/);
+    } finally { ChatMessage.create = realCreate; users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; game.combat = null; game.combats = null; }
+});

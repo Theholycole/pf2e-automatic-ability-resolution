@@ -67,3 +67,19 @@ test("Counter-Charge: a critically failed Strike at it from within reach — off
     hero.x = 1000;
     assert.equal(await attack({ target: rhino, outcome: "criticalFailure", total: 5 }), 0);
 });
+
+test("Astra's C4 review: Retaliate not on an attack on itself; Glyphs on an unchanged hit, not an unarmed one; the Glare's own question", async () => {
+    const guard = monster("Retaliate | Thorn Guardian");
+    hero.x = 1000;
+    placed(guard, hero);
+    assert.equal(await attack({ target: guard, outcome: "success" }), 0);
+    const lord = monster("Nauseating Glyphs | Lord Pandelay");
+    hero.x = 100;
+    placed(lord, hero);
+    assert.equal(await attack({ target: lord, outcome: "success", total: 30 }), 1);
+    assert.equal(await attack({ target: lord, outcome: "success", options: ["item:trait:unarmed"] }), 0);
+    const viro = monster("Retributive Glare | Fiendish Viro Ahala");
+    placed(viro, hero);
+    assert.equal(await attack({ target: viro, outcome: "success" }), 1);
+    assert.match(JSON.stringify(posts), /Did that creature damage it/);
+});

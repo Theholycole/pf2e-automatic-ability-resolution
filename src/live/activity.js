@@ -93,6 +93,8 @@ export function strikeMatches(activity, strike) {
     const name = String(strike?.name ?? "").toLowerCase();
     // (2026-10-30, the feat module: a character's feat that says only "Make a Strike" — any of its Strikes.)
     if (activity?.anyStrike) return true;
+    // (Astra's C4 review, Sudden Throw: "draws a thrown weapon" — a Strike with the thrown trait, not a bow.)
+    if (activity?.thrown && strike?.system?.traits && !(strike.system.traits.value ?? []).some((trait) => /^thrown/.test(trait))) return false;
     // (Follow-up audit B1: a series' allowed Strikes — "any combination of claw or icicle Strikes", "an unarmed Strike or temple bell Strike" —
     // melee or thrown alike.)
     const allowed = activity?.series?.strikes ?? activity?.strikes;

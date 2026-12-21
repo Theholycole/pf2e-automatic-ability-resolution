@@ -902,7 +902,8 @@ async function defend(message, context, scene, combat, attacker) {
         // Hypnotic Tattoos, Venom Spit: targeted by the attack (batch 18). PF2e has rolled it already: the GM sets it aside when
         // the reaction's result stops it.
         const trigger = plan.trigger;
-        if (trigger?.reaction && trigger.event === "attacked" && (!trigger.melee || !ranged) && !(trigger.within && distance > trigger.within)) {
+        // (Astra's C4 review, Retaliate: a trigger for its ward alone isn't set off by an attack on itself.)
+        if (trigger?.reaction && trigger.event === "attacked" && !trigger.allies && (!trigger.melee || !ranged) && !(trigger.within && distance > withinFeet(mine.actor, trigger.within))) {
             // (Position family, Tangling Kelp: "with a bludgeoning or slashing weapon" — not an unarmed attack; a weapon known to deal neither type
             // doesn't set it off; one of unknown type, the GM confirms.)
             let confirm = null;
@@ -926,14 +927,17 @@ async function defend(message, context, scene, combat, attacker) {
             // (Recheck 10, Internal Furnace: "hits it with a physical attack" — the hit is known; only its kind may need asking, and a known physical one needs no question.)
             const physicalHit = plan.trigger.touchToo;
             const confirm = physicalHit ? (dealt.length ? null : `Was ${attacker.name}'s attack a physical one (bludgeoning, piercing or slashing)?`) : wanted.length ? `Did ${attacker.name}'s attack deal ${wanted.length > 1 ? `${wanted.slice(0, -1).join(", ")} or ${wanted.at(-1)}` : wanted[0]} damage to ${mine.token.name}?` : null;
-            return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(context.outcome)} against it`, note: damageNote(plan.trigger), free: !!plan.trigger.free, confirm });
+            // (Astra's C4 review, Retributive Glare: its own question — did that creature damage it — kept.)
+            const asked = [confirm, plan.trigger.confirm].filter(Boolean).join(" ") || null;
+            return offer({ kind: "card", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(context.outcome)} against it`, note: damageNote(plan.trigger), free: !!plan.trigger.free, confirm: asked });
         }
         // Only a hit it could undo (turning a miss into a critical miss rarely matters).
         // (Only melee or only ranged attacks when the trigger says so; what else it does, a note: "then Strides up to half its Speed".)
         // (Batch 248: a spell attack only, spellOnly.)
         // (Follow-up audit C4, Nauseating Glyphs: "hit by a weapon Strike" — not a spell attack, strikeOnly.)
-        if (plan.builtin === "ac-reaction" && Number.isFinite(dc) && hit && (!plan.against || (plan.against === "ranged") === ranged) && (!plan.spellOnly || spellAttack) && !(plan.strikeOnly && spellAttack)) {
-            const change = higherAC({ total: roll?.total, dc, natural: roll?.dice?.[0]?.total ?? null, outcome: context.outcome }, plan.value);
+        // (Astra's C4 review: nor an unarmed attack; and its glare comes whether or not the +2 changes the hit.)
+        if (plan.builtin === "ac-reaction" && Number.isFinite(dc) && hit && (!plan.against || (plan.against === "ranged") === ranged) && (!plan.spellOnly || spellAttack) && !(plan.strikeOnly && (spellAttack || unarmed))) {
+            const change = higherAC({ total: roll?.total, dc, natural: roll?.dice?.[0]?.total ?? null, outcome: context.outcome }, plan.value) ?? (plan.afterUse ? { before: context.outcome, after: context.outcome, unchanged: true } : null);
             if (change) return offer({ kind: "ac", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(change.before)} against it`, note: plan.notes?.join(" ") || null, attack: { messageId: message.id, value: plan.value, ...change } });
         }
         if (plan.builtin === "attack-misfortune" && !plan.spell && hit) return offer({ kind: "misfortune", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(context.outcome)} against it`, attack: { messageId: message.id } });
@@ -2109,18 +2113,22 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             : state.attack.what === "to the save"
                 // (Batch 87, Occult Ward: the save's result, for the GM to apply.)
                 ? `${state.ability.name}: +${state.attack.value} to the save makes it ${degreeWords(state.attack.after, true)}. Apply that result instead.`
-                : `${state.ability.name}: +${state.attack.value} AC makes it ${degreeWords(state.attack.after)}. Apply its damage (if any) for that result.`;
+                : state.attack.unchanged ? `${state.ability.name}: +${state.attack.value} AC doesn't change it — still ${degreeWords(state.attack.after)}.`
+                    : `${state.ability.name}: +${state.attack.value} AC makes it ${degreeWords(state.attack.after)}. Apply its damage (if any) for that result.`;
         // (Follow-up audit C4, Nauseating Glyphs: then its glare "on any adjacent creature" — the attacker when it's beside it; with none beside it,
         // on itself; otherwise the GM targets the one, the card refusing any farther.)
+        // (Astra's C4 review: every creature beside it, hidden ones too — one, its glare locked on it; several, the GM's pick, never itself; none,
+        // on itself. A card that didn't post: the save said for the GM by hand. Hidden ones never named here.)
         const after = state.attack.what ? null : compile(await fromUuid(state.ability.uuid))?.afterUse;
         if (after?.resolution) {
-            const attacker = state.target ? await fromUuid(state.target.tokenUuid).catch(() => null) : null;
-            const beside = tokensAround(monster, 5).filter((token) => (token.document ?? token).id !== monster.id);
-            const nextTo = attacker && beside.some((token) => (token.document ?? token).id === attacker.id);
-            const tokens = nextTo ? [attacker.object ?? attacker] : beside.length ? [] : [monster.object ?? monster];
+            const beside = tokensAround(monster, 5, { hidden: true }).filter((token) => (token.document ?? token).id !== monster.id);
+            const tokens = beside.length === 1 ? [beside[0]] : beside.length ? [] : [monster.object ?? monster];
             const item = await fromUuid(state.ability.uuid);
-            await postCard({ plan: tokens.length ? { ...after, lockTargets: true } : after, item, sourceActor: actor, sourceToken: monster, tokens, warning: tokens.length ? null : "Target the one adjacent creature it glares at, then Use my targets." });
-            result += nextTo ? ` Its glare is on ${attacker.name}.` : beside.length ? " Target the adjacent creature for its glare." : ` No creature beside it: the glare is on ${state.monster.name}.`;
+            const posted = await postCard({ plan: tokens.length ? { ...after, lockTargets: true } : after, item, sourceActor: actor, sourceToken: monster, tokens, warning: tokens.length ? null : "Target the adjacent creature it glares at, then Use my targets." }).catch(() => null);
+            const shown = (token) => ((token.document ?? token).hidden ? "the creature beside it" : token.name);
+            const check = after.resolution.check;
+            if (!posted) result += ` Its glare's card didn't post: ${tokens.length ? shown(tokens[0]) : "the adjacent creature it glares at"} rolls a DC ${check.against.value} ${check.statistic === "will" ? "Will" : check.statistic} save by hand (${["failure", "criticalFailure"].map((degree) => (after.resolution.outcomes[degree]?.effects ?? []).map((effect) => `${effect.slug}${effect.value ? ` ${effect.value}` : ""}`).join(", ") || "nothing").join(" on a failure, ")} on a critical failure).`;
+            else result += beside.length === 1 ? ` Its glare is on ${shown(beside[0])}.` : beside.length ? " Target the adjacent creature for its glare." : ` No creature beside it: the glare is on ${state.monster.name}.`;
         }
     } else if (state.kind === "misfortune") {
         const attack = game.messages.get(state.attack.messageId);

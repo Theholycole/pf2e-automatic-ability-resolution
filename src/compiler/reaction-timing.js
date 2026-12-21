@@ -44,10 +44,11 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
     if (type === "action" && /^[\w' -]+? quickly draws a thrown weapon and makes a ranged Strike with it\. (?:His|Her|Its|Their) target must succeed at a CHECK check or be caught Off-Guard by the attack\.$/.test(words) && checks.length === 1 && checks[0].statistic === "perception" && checks[0].dc) {
         const caught = row([condition("off-guard", null, THIS_TURN_END, { scope: { against: "actor", attacks: "any", uses: 1 } })]);
         return activity({
-            strike: "ranged", strikeRanged: true, thrown: true, strikeAssist: true,
+            strike: "ranged", strikeRanged: true, thrown: true, strikeAssist: true, bindTarget: true, recipient: { count: 1 },
             atUse: [card({ kind: "save", check: saveCheck(checks[0]), sharedDamage: null, outcomes: outcomes({ failure: caught, criticalFailure: structuredClone(caught) }) }, {
                 targeting: { target: "the creature it throws at", range: null, area: null }, recipient: { count: 1 },
-                notes: ["Its Perception check first; on a failure it's off-guard to this Strike."]
+                notes: ["Its Perception check first; on a failure it's off-guard to this Strike."],
+                manual: `the target rolls a DC ${checks[0].dc} Perception check; on a failure it's off-guard to this Strike`
             })],
             notes: ["It draws a thrown weapon as part of this.", "Target the creature first; then its thrown Strike from the sheet."]
         });
@@ -60,16 +61,16 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
         const exposed = row([condition("off-guard", null, THIS_TURN_END, { scope: { against: "actor", attacks: "any", uses: 1 } })]);
         const hurt = { ...none(), damage: { mode: "formulas", formulas: [{ formula: damages[0] }], rollScope: "outcome" }, effects: [] };
         return activity({
-            strike: gut[2].toLowerCase(), oncePerRound: true, strikeAssist: true,
+            strike: gut[2].toLowerCase(), oncePerRound: true, strikeAssist: true, bindTarget: true, recipient: { count: 1, within: 5 },
             ...requirement(gut[1]),
             atUse: [
                 card({ kind: "check", check: automatic, sharedDamage: null, outcomes: outcomes({ success: exposed }) }, {
                     targeting: { target: "an adjacent creature", range: "touch", area: null }, recipient: { count: 1, within: 5 },
-                    notes: ["Off-guard to this Strike."]
+                    notes: ["Off-guard to this Strike."], manual: "the target is off-guard to this Strike"
                 }),
                 card({ kind: "check", check: automatic, sharedDamage: null, outcomes: outcomes({ success: hurt }) }, {
                     targeting: { target: "self", range: null, area: null }, self: true,
-                    notes: ["Its own damage, hit or miss."]
+                    notes: ["Its own damage, hit or miss."], manual: `it takes ${damages[0].replace(/\[(\w+)\]$/, " $1")} damage`
                 })
             ],
             notes: ["Once per round.", `Target the adjacent creature first; then its ${gut[2].toLowerCase()} Strike from the sheet.`]
@@ -87,7 +88,7 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
         if (extras.length !== 1) return null;
         const drained = row([condition("drained", Number(gruesome[2]))]);
         return activity({
-            strike: null, anyStrike: true,
+            strike: null, anyStrike: true, bindTarget: true, recipient: { count: 1 },
             ...requirement("Its Strikes deal extra damage from its champion's reaction — at the creature that triggered that reaction"),
             onHit: {
                 damage: [`${extras[0][1]}[${extras[0][2].toLowerCase()}]`],
@@ -104,7 +105,7 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
         // This ranged attack doesn't trigger reactions, and if it's a critical hit, the target also takes 1d8 persistent fire damage."
         const glare = /^.*? makes an? ([\w' -]+?) Strike against the triggering creature\. This ranged attack doesn't trigger reactions, and if it's a critical hit, the target also takes DMG damage\.$/.exec(effect);
         if (glare && damages.length === 1 && has(glare[1].toLowerCase())) return activity({
-            strike: glare[1].toLowerCase(),
+            strike: glare[1].toLowerCase(), bindTarget: true, recipient: { count: 1, within: 60 },
             trigger: { event: "hit-by", reaction: true, melee: false, within: 60, confirm: "Did that creature damage it?" },
             onHit: { criticalDamage: [damages[0]] },
             notes: ["This ranged attack doesn't trigger reactions."]
@@ -117,7 +118,7 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
             const flat = (dc) => card({ kind: "save", check: { roll: "save", statistic: "flat", basic: false, against: { dc: "fixed", value: dc } }, sharedDamage: null, outcomes: outcomes({ failure: row([], { manualInstructions: ["The triggering action is disrupted."] }), criticalFailure: row([], { manualInstructions: ["The triggering action is disrupted."] }) }) }, { targeting: { target: "the creature the Strike hit", range: "touch", area: null } });
             const melee = strikeNames.filter((name) => name !== fight[1].toLowerCase());
             return activity({
-                strike: null, strikes: [...melee, fight[1].toLowerCase()],
+                strike: null, strikes: [...melee, fight[1].toLowerCase()], farStrike: fight[1].toLowerCase(), bindTarget: true, recipient: { count: 1 },
                 ...requirement(trigger[2]),
                 onHit: { save: flat(checks[0].dc), saveOn: "success", criticalSave: flat(checks[1].dc) },
                 notes: [`Trigger (the GM's call): ${trigger[1]}.`, `A melee Strike if the creature is within its reach, otherwise its ${fight[1].toLowerCase()} Strike.`]
@@ -129,7 +130,8 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
         if (ambush && checks.length === 1 && checks[0].save && checks[0].dc && has(ambush[1].toLowerCase())) {
             const prone = row([condition("prone")]);
             return activity({
-                strike: ambush[1].toLowerCase(),
+                strike: ambush[1].toLowerCase(), bindTarget: true,
+                ...(/^A creature moves within (\d+) feet\b/.test(trigger[1]) ? { recipient: { count: 1, within: Number(/^A creature moves within (\d+) feet\b/.exec(trigger[1])[1]) } } : { recipient: { count: 1 } }),
                 ...requirement(trigger[2]),
                 onHit: { save: card({ kind: "save", check: saveCheck(checks[0]), sharedDamage: null, outcomes: outcomes({ failure: prone, criticalFailure: structuredClone(prone) }) }, { targeting: { target: "the creature the Strike hit", range: "touch", area: null }, saveOptions: checks[0].options?.length ? [...checks[0].options] : ["inflicts:prone"] }) },
                 notes: [`Trigger (the GM's call): ${trigger[1]} — its Strike at that creature.`]
@@ -143,7 +145,7 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
             const strike = retaliate[1].toLowerCase();
             const native = nativeToggleFor ? nativeToggleFor(item, [{ dice: Number(bleed[1]), die: Number(bleed[2]), type: "bleed" }], (selector) => selector === `${strike.replace(/\s+/g, "-")}-damage`) : null;
             return activity({
-                strike,
+                strike, bindTarget: true, recipient: { count: 1 },
                 trigger: { event: "attacked", reaction: true, allies: true, within: "reach", confirm: "Is that creature its ward?" },
                 onHit: { damage: native ? [] : [`${bleed[1]}d${bleed[2]}[persistent,bleed]`] },
                 ...(native ? { nativeToggle: native } : {}),

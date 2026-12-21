@@ -50,7 +50,7 @@ export function immunityEffect(moduleId, immunity, { ability, source, time }) {
         img: ability.img ?? "icons/svg/shield.svg",
         flags: { [moduleId]: { immunity: { slug: ability.slug, source: all ? null : source.actorUuid } } },
         system: {
-            description: { value: `<p>Temporarily immune to ${all ? `every ${ability.name}` : `${source.name}'s ${ability.name}`}.</p>${immunity.raw ? `<p><em>${immunity.raw}</em></p>` : ""}` },
+            description: { value: `<p>${unit === "unlimited" ? "Permanently" : "Temporarily"} immune to ${all ? `every ${ability.name}` : `${source.name}'s ${ability.name}`}.</p>${immunity.raw ? `<p><em>${immunity.raw}</em></p>` : ""}` },
             duration: unit === "unlimited" ? { value: -1, unit, expiry: null, sustained: false } : { value: immunity.duration.value, unit, expiry: "turn-start", sustained: false },
             start: { value: time.worldTime, initiative: time.initiative ?? null },
             tokenIcon: { show: false },

@@ -1045,6 +1045,13 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (plan?.builtin === "multi-strike" && plan.secondOffGuard) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${plan.secondOffGuard === "hit" ? "if the first Strike hits, " : ""}the target is off-guard against the second Strike (−2 AC for that roll).`]);
     // (Follow-up audit C4: what comes before its Strike — Sudden Throw's Perception check, Gut Shot's off-guard and its own 1d4 — each its card,
     // at the creature it Strikes (one, checked first) or on itself; one refused, nothing posted or armed.)
+    // (Astra's C4 review: the creature it's used against first — one, within its distance — before anything's posted or armed; once per round
+    // counted from the last card posted, so a use cut short isn't counted; a part that didn't post stops it, the rest said for the GM, and a
+    // retry posts only what's missing.)
+    if (plan?.builtin === "strike-activity" && plan.bindTarget && plan.recipient) {
+        const refused = recipientRefusal(plan, item.name, sourceToken, [...chosenTargets]);
+        if (refused) { ui.notifications?.warn?.(refused); return; }
+    }
     if (plan?.builtin === "strike-activity" && plan.atUse?.length) {
         const own = sourceToken ? [sourceToken.object ?? sourceToken] : [];
         const at = (card) => (card.self ? own : [...chosenTargets]);
@@ -1053,7 +1060,32 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
             const refused = card.recipient ? recipientRefusal(card, item.name, sourceToken, at(card)) : null;
             if (refused) { ui.notifications?.warn?.(refused); return; }
         }
-        for (const card of plan.atUse) await postCard({ plan: card, item, sourceActor: item.actor, sourceToken, tokens: at(card), warning: (card.notes ?? []).join(" ") || null });
+        const useKey = `${item.actor.uuid}:before:${item.id ?? item.name}`;
+        if (atUseBusy.has(useKey)) { ui.notifications?.warn?.(`${item.name}: its last use is still posting.`); return; }
+        atUseBusy.add(useKey);
+        try {
+            const combat = encounterOf(sourceToken);
+            const count = plan.oncePerRound && combat ? { key: useKey, combatId: combat.id, round: combat.round } : null;
+            const usedNow = atUseUsed.get(useKey);
+            if (count && (usesThisRound(useKey, { id: count.combatId, round: count.round }) || (usedNow?.combatId === count.combatId && usedNow?.round === count.round))) { ui.notifications?.warn?.(`${item.name} was already used this round.`); return; }
+            const targetId = uuidOf(chosenTargets[0]);
+            const earlier = atUseDelivered.get(useKey);
+            const done = earlier && earlier.target === targetId && (count ? earlier.combatId === count.combatId && earlier.round === count.round : Date.now() - earlier.at < 60000) ? earlier.done : new Set();
+            atUseDelivered.set(useKey, { target: targetId, combatId: count?.combatId ?? null, round: count?.round ?? null, at: Date.now(), done });
+            for (const [index, card] of plan.atUse.entries()) {
+                if (done.has(index)) continue;
+                const last = index === plan.atUse.length - 1;
+                const posted = await postCard({ plan: last && count ? { ...card, useCount: count } : card, item, sourceActor: item.actor, sourceToken, tokens: at(card), warning: (card.notes ?? []).join(" ") || null }).catch(() => null);
+                if (!posted) {
+                    const missing = plan.atUse.filter((_, other) => other >= index && !done.has(other)).map((part) => part.manual).filter(Boolean);
+                    await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: a card didn't post, and its Strike isn't armed.${missing.length ? ` By hand: ${htmlEscape(missing.join("; "))}.` : ""} Using it again posts only what's missing.`]);
+                    return;
+                }
+                done.add(index);
+            }
+            atUseDelivered.delete(useKey);
+            if (count) atUseUsed.set(useKey, { combatId: count.combatId, round: count.round });
+        } finally { atUseBusy.delete(useKey); }
     }
     // (Batch 108: what its Strike gains for the roll — deadly or fatal, counting as more attacks — a note for the GM.)
     // (Batch 109: only at an animal or humanoid, Flay's.)
@@ -1071,7 +1103,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         closeSweep(item.actor.uuid);
         const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike, plan.series?.count ?? 1) : null;
         const at = Date.now();
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]) } : {}), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
         if (plan.series && (plan.series.count > 2 || plan.series.maneuvers)) await seriesEndNote(item, sourceToken, at);
         // (Recheck B2: an earlier use's counter, still waiting for its last damage, gone before this use's first Strike; and any other module
         // counter from an earlier use.)
@@ -1086,7 +1118,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const safe = htmlEscape;
         const which = plan.anyStrike ? "any of its Strikes (weapon or natural)" : plan.strike === "ranged" ? "a ranged Strike" : plan.strike ? `its ${plan.strikeRanged === true ? "ranged " : plan.strikeRanged === false ? "melee " : ""}${safe(plan.strike)} Strike` : "a melee Strike";
         await noteToGM(item.actor, sourceToken, [plan.before ? `<strong>${safe(item.name)}</strong>, before the Strike: ${safe(plan.before)}` : null, `<strong>${safe(item.name)}</strong>: make ${which} from its sheet as usual; its result is noted here.`, `As printed — for the GM: ${safe(plan.gmText)}`].filter(Boolean));
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now() });
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now(), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]) } : {}) });
     }
     // It casts a spell or has its effects (Dominate, Turn to Mist): a card to cast it through PF2e, at the ability's rank and DC.
     if (plan?.builtin === "cast-spell") {
@@ -2120,6 +2152,10 @@ function wireSeriesEnd(message, html) {
 }
 // A poisoned weapon's poison (batch 41), until its next weapon Strike that hits.
 const pendingPoisons = new Map();
+// (Astra's C4 review: a before-the-Strike use being posted, and the parts a cut-short use already posted.)
+const atUseBusy = new Set();
+const atUseDelivered = new Map();
+const atUseUsed = new Map();
 // (Recheck 12: Heat Beam's uses this round, from the cards in chat.)
 function usesThisRound(key, combat) {
     let used = 0;
@@ -2153,6 +2189,8 @@ function recipientRefusal(plan, name, source, tokens) {
         const mode = actor?.modeOfBeing;
         const traits = actor?.system?.traits?.value ?? [];
         if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
+        // (Astra's C4 review, Nauseating Glyphs: "any adjacent creature" — itself only when nothing is beside it.)
+        if (plan.adjacentElseSelf && from && to.id === from.id && tokensAround(from, 5, { hidden: true }).length) return `${name}: a creature is beside it — its glare goes on one of them, not on itself.`;
         // (Position family, Solidify Mist: "a single Medium or smaller creature" — a known bigger one refused.)
         // (Follow-up audit C2, Whispers of Superiority: "a non-frightened target" — one that has the condition refused.)
         if (rule.without && (actor.hasCondition?.(rule.without) || (actor.conditions?.active ?? []).some((condition) => condition?.slug === rule.without))) return `${name}: ${token.name ?? to.name} is ${rule.without}.`;
@@ -2464,6 +2502,15 @@ export async function cardsForRiders(message) {
         if (pending.plan.series && !seriesStrikeRoll) { pendingActivities.delete(actor.uuid); if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle); await releaseCounter(actor, pending); seriesAfterAttack(actor); if (pending.plan.series.perVictim) await finishSeries(pending, actor, message.token ?? pending.token ?? null); }
         if (seriesStrikeRoll && !spellAttack) await seriesStrike(message, pending, { actor, strike: used, target, targetToken, context, hit });
         else if (pending.plan.series) { /* not one of its Strikes */ }
+        // (Astra's C4 review: used against one creature — a Strike at another gets nothing from it, and the use waits for its own Strike.)
+        else if (!spellAttack && pending.boundTarget && (granted || strikeMatches(pending.plan, strike)) && context.target?.token !== pending.boundTarget) {
+            await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(pending.item.name)}</strong>: that Strike wasn't at the creature it was used against — nothing from ${htmlEscape(pending.item.name)}.`]);
+        }
+        // (Astra's C4 review, My Fight!: its void bolt only when the creature is beyond its melee reach.)
+        else if (!spellAttack && pending.plan.farStrike && String(used?.name ?? "").toLowerCase() === pending.plan.farStrike && target && withinMeleeReach(message.token ?? pending.token, target, actor)) {
+            pendingActivities.delete(actor.uuid);
+            await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(pending.item.name)}</strong>: ${htmlEscape(target.name)} is within its reach — a melee Strike, not ${htmlEscape(used.name)}; nothing from ${htmlEscape(pending.item.name)}.`]);
+        }
         else if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {
             // (Batch 152, Fan of Daggers: each of its Strikes, a card on a critical hit only.)
             if (pending.left > 1) pending.left--;
@@ -2904,6 +2951,16 @@ function enemyInReach(source, target, strike) {
     const reach = Number(reachTrait) || Number(strike?.actor?.system?.attributes?.reach?.base) || 5;
     return sameLevel(from, to) && distanceFeet(box(from, grid.size), box(to, grid.size), grid) <= reach;
 }
+// (Astra's C4 review, My Fight!: within its longest melee reach.)
+function withinMeleeReach(source, target, actor) {
+    const from = source?.document ?? source;
+    const to = target?.document ?? target;
+    const grid = from?.parent ? gridOf(from.parent) : null;
+    if (!from || !to || !grid || !sameLevel(from, to)) return false;
+    const reaches = (actor?.items?.filter?.((entry) => entry.type === "melee" && !(entry.system?.traits?.value ?? []).some((trait) => /^(?:range|thrown)/.test(trait))) ?? [])
+        .map((entry) => Number((entry.system?.traits?.value ?? []).map((trait) => /^reach-(\d+)$/.exec(trait)?.[1]).find(Boolean)) || Number(actor?.system?.attributes?.reach?.base) || 5);
+    return distanceFeet(box(from, grid.size), box(to, grid.size), grid) <= Math.max(5, ...reaches);
+}
 export function enemyOf(source, other) {
     const a = source?.actor, b = other?.actor;
     // (Recheck 35: PF2e's alliance null is an explicit Neutral — never an enemy, whatever the token's disposition; undefined is missing data.)
@@ -2943,26 +3000,32 @@ async function activityCard(message, pending, { actor, strike, target, targetTok
         await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: that ${htmlEscape(strike.name)} Strike already deals ${htmlEscape(unless)} damage — nothing more.`]);
         return;
     }
-    // (Follow-up audit C4, Gruesome Strike: "Regardless of the result, the creature is temporarily immune … for 24 hours" — a creature already immune
-    // gets nothing; otherwise its immunity whatever the Strike's degree, then what a hit brings.)
-    const strikeImmunity = pending.plan.strikeImmunity;
-    if (strikeImmunity && target?.actor) {
-        const slug = immunityKey(pending.plan, pending.item?.name);
-        if (isImmune(immunityFlags(target.actor), { slug, source: actor.uuid })) {
-            await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: ${htmlEscape(target.name ?? "that creature")} is immune to it — nothing more.`]);
-            return;
-        }
-        await target.actor.createEmbeddedDocuments("Item", [immunityEffect(MODULE_ID, strikeImmunity, {
-            ability: { name: pending.item?.name ?? "Strike", slug, img: pending.item?.img },
-            source: { actorUuid: actor.uuid, name: (message.token ?? pending.token)?.name ?? actor.name },
-            time: { worldTime: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null }
-        })]);
-        if (!["success", "criticalSuccess"].includes(context.outcome)) return;
-    }
     // (Blazing-Talon Surge: "within melee reach of at least one enemy … against that enemy" — an enemy, within that Strike's reach of its token.)
     if (pending.plan.hitGate === "enemy-in-reach" && !enemyInReach(message.token ?? pending.token ?? null, target, strike)) {
         await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: ${htmlEscape(target?.name ?? "that creature")} isn't an enemy within its melee reach — no extra damage or Grab from it.`]);
         return;
+    }
+    // (Follow-up audit C4, Gruesome Strike: "Regardless of the result, the creature is temporarily immune … for 24 hours" — a creature already immune
+    // gets nothing; otherwise its immunity whatever the Strike's degree, then what a hit brings. Astra's C4 review: one write at a time for that
+    // creature and source, read back; a write that didn't hold, a line for the GM — a hit's results still come.)
+    const strikeImmunity = pending.plan.strikeImmunity;
+    if (strikeImmunity && target?.actor) {
+        const slug = immunityKey(pending.plan, pending.item?.name);
+        const said = (text) => noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: ${text}`]);
+        const already = await serially(`${target.actor.uuid}:immunity:${slug}:${actor.uuid}`, async () => {
+            if (isImmune(immunityFlags(target.actor), { slug, source: actor.uuid })) return true;
+            try {
+                await target.actor.createEmbeddedDocuments("Item", [immunityEffect(MODULE_ID, strikeImmunity, {
+                    ability: { name: pending.item?.name ?? "Strike", slug, img: pending.item?.img },
+                    source: { actorUuid: actor.uuid, name: (message.token ?? pending.token)?.name ?? actor.name },
+                    time: { worldTime: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null }
+                })]);
+            } catch { /* Read back below. */ }
+            if (!isImmune(immunityFlags(target.actor), { slug, source: actor.uuid })) await said(`mark ${htmlEscape(target.name ?? "that creature")}'s 24-hour immunity to it by hand — the effect wasn't saved.`);
+            return false;
+        });
+        if (already) { await said(`${htmlEscape(target.name ?? "that creature")} is immune to it — nothing more.`); return; }
+        if (!["success", "criticalSuccess"].includes(context.outcome)) return;
     }
     // (Extra dice of the Strike's own type: the type of the Strike that hit, batch 27.)
     const strikeType = Object.values(strike.system?.damageRolls ?? {})[0]?.damageType ?? null;
