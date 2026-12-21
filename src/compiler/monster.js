@@ -3157,7 +3157,7 @@ function movingStrikes(item, actor) {
     const dice = (formula) => /^(\d+)d(\d+)\[(\w+)\]$/.exec(String(formula ?? ""));
     const sheetDice = (formula, strikeName) => {
         const m = dice(formula);
-        return m && strikeName ? nativeToggleFor(item, [{ dice: Number(m[1]), die: Number(m[2]), type: m[3] }], (selector) => selector === `${strikeName.replace(/\s+/g, "-")}-damage`) : null;
+        return m ? nativeToggleFor(item, [{ dice: Number(m[1]), die: Number(m[2]), type: m[3] }], (selector) => selector === `${strikeName.replace(/\s+/g, "-")}-damage`) : null;
     };
     const sheetRule = () => {
         const rule = rules.find((entry) => entry?.key === "DamageDice" || entry?.key === "FlatModifier");
@@ -3167,12 +3167,11 @@ function movingStrikes(item, actor) {
     let match;
     // Running Poison Strike.
     if ((match = new RegExp(`^Frequency (once|twice|three times) per day Effect ${NAME} Strides, poisoning ${PRO} weapon as (?:they|it|he|she) moves?\\. ${NAME} moves up to ${PRO} Speed and makes a melee Strike that deals DMG damage\\. This has no effect on a Strike that already deals poison damage\\.$`, "i").exec(words)) && damages[0]) {
-        const native = sheetDice(damages[0], null);
+        // (Its sheet's 2d6 on every melee Strike isn't the printed 2d8: never armed. Astra's C3 review: a Strike that deals poison already gets none.)
         return activity({
             strike: null, strikeRanged: false, strides: 1,
-            onHit: { damage: native ? [] : [damages[0]] },
-            ...(native ? { nativeToggle: native } : {}),
-            notes: ["Move its token first: it Strides up to its Speed.", `${match[1][0].toUpperCase()}${match[1].slice(1)} per day.`, "No extra poison on a Strike that already deals poison damage.", ...(native ? [] : mismatch(sheetRule()))]
+            onHit: { damage: [damages[0]], unlessType: "poison" },
+            notes: ["Move its token first: it Strides up to its Speed.", `${match[1][0].toUpperCase()}${match[1].slice(1)} per day.`, "No extra poison on a Strike that already deals poison damage.", ...mismatch(sheetRule())]
         });
     }
     // Amondi's Cruel Shiv.
@@ -3200,8 +3199,9 @@ function movingStrikes(item, actor) {
         // (Its sheet's +8 sits on every Strike's damage while on — never switched; a GM who has it on already has the bonus.)
         const sheet = flat ? nativeToggleFor(item, [{ value: Number(flat[1]) }], (selector) => selector === "strike-damage", { broad: true }) : null;
         const leapNote = `Move its token first: it Leaps either up to ${match[1]} feet horizontally and ${match[2]} feet vertically, or up to ${match[3]} feet vertically and ${match[4]} feet horizontally; its Strike can come at any point of the Leap.`;
+        // (Astra's C3 review: "a Strike" — any of its Strikes, its bow too.)
         return activity({
-            strike: null, strides: 1,
+            strike: null, anyStrike: true, strides: 1,
             onHit: { damage: [damages[0]] },
             ...(sheet ? { sheetToggle: sheet } : {}),
             notes: [leapNote]
@@ -3209,23 +3209,32 @@ function movingStrikes(item, actor) {
     }
     // Knuckle Knock.
     if ((match = new RegExp(`^${NAME} Strides, Climbs, or Leaps once, then Strikes with ${PRO} ([\\w' -]+?)\\. As long as this Strike is a success, (?:he|she|it|they) unleashes? [^.]*? explosion afterward that deals DMG damage to both (?:him|her|it|them) and the target of the Strike\\. (?:He|She|It|They) then (Strides or Leaps) once more, propelled by the blast\\.$`, "i").exec(words)) && damages[0]) {
+        // (The blast's own damage, not the Strike's — never doubled; Astra's C3 review: one roll, the same amount to the creature hit and to itself, on
+        // its own card after a hit.)
+        const blast = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "the creature the Strike hit and itself", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: { rollOnce: true, components: [{ id: "0", formula: damages[0], type: null, category: null }] }, outcomes: { criticalSuccess: none(), success: { damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0"] }, effects: [] }, failure: none(), criticalFailure: none() } }
+        };
         return activity({
             strike: sheetStrikeName(owner, match[1].toLowerCase()), strides: 1,
-            // (The blast's own damage — not the Strike's: never doubled on a critical hit.)
-            onHit: { damage: [damages[0]], criticalUndoubled: true },
-            notes: ["Move its token first: it Strides, Climbs or Leaps once.", `On a hit the blast deals ${damages[0].replace(/\[(\w+)\]$/, " $1")} to it as well — roll that on it. On a miss, no blast.`, `Then it ${match[2].toLowerCase()} once more (move its token).`]
+            onHit: { save: blast, withSource: true },
+            notes: ["Move its token first: it Strides, Climbs or Leaps once.", "On a hit, its blast card: one roll, to the creature hit and to itself. On a miss, no blast.", `Then it ${match[2].toLowerCase()} once more (move its token).`]
         });
     }
     // Phalanx Charge, Puncturing Charge: a troop's move, then its area attack at the printed damage, with prone.
-    const troopArea = (abilityName, area, statistic, dc, damage, prone, notes, need) => ({
+    // (Astra's C3 review: its enemies actually within the emanation around the troop's token — not the GM's selection.)
+    const troopArea = ({ area, statistic, dc }, damage, notes, need) => ({
         ...base(item),
-        targeting: { target: "each enemy in the area", range: null, area: { type: "emanation", value: area } },
+        targeting: { target: `each enemy within ${area} feet`, range: null, area: { type: "emanation", value: area }, around: true, foes: true },
         trigger: { event: "use" },
         resolution: { kind: "save", check: { roll: "save", statistic, basic: true, against: { dc: "fixed", value: dc } }, sharedDamage: { rollOnce: true, components: [{ id: "0", formula: damage, type: null, category: null }] }, outcomes: {
             criticalSuccess: { damage: { mode: "shared", multiplier: 0, sourceComponentIds: [] }, effects: [] },
             success: { damage: { mode: "shared", multiplier: 0.5, sourceComponentIds: ["0"] }, effects: [] },
-            failure: { damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0"] }, effects: prone ? [{ kind: "condition", slug: "prone", value: null, duration: null }] : [] },
-            criticalFailure: { damage: { mode: "shared", multiplier: 2, sourceComponentIds: ["0"] }, effects: prone ? [{ kind: "condition", slug: "prone", value: null, duration: null }] : [] }
+            failure: { damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0"] }, effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] },
+            criticalFailure: { damage: { mode: "shared", multiplier: 2, sourceComponentIds: ["0"] }, effects: [{ kind: "condition", slug: "prone", value: null, duration: null }] }
         } },
         saveOptions: ["area-effect"], damageOptions: ["area-damage"], showNotes: true, notes, ...requirement(need)
     });
@@ -3238,20 +3247,31 @@ function movingStrikes(item, actor) {
     };
     if ((match = new RegExp(`^Requirements (${NAME} is in a phalanx) Effect [^.]+\\. ${NAME} Strides in a straight line until (?:they['’]re|it['’]s) adjacent to an enemy then uses? (Lower Spears!?), dealing DMG damage\\. Any creature that fails its save is also knocked Prone\\.$`, "i").exec(words)) && damages[0]) {
         const spears = troopAttack(match[2]);
-        if (spears) return troopArea(item.name, spears.area, spears.statistic, spears.dc, damages[0], true, ["Move the troop first: it Strides in a straight line until it's adjacent to an enemy.", `Then its ${match[2]} at each enemy within ${spears.area} feet, at this damage.`, ...(spears.once ? [`${match[2]} is once per round — this use counts.`] : [])], match[1].replace(/^(?:The )?[\w' -]+? (is|has) /, "It $1 "));
+        if (spears) return troopArea(spears, damages[0], ["Move the troop first: it Strides in a straight line until it's adjacent to an enemy.", `Then its ${match[2]} at each enemy within ${spears.area} feet, at this damage.`, ...(spears.once ? [`${match[2]} is once per round — this use counts.`] : [])], match[1].replace(/^(?:The )?[\w' -]+? (is|has) /, "It $1 "));
     }
     if ((match = new RegExp(`^Requirements (${NAME} has formed a Circle of Horns) Effect ${NAME} Strides to an enemy and makes a ([\\w' -]+?) Strike, dealing DMG damage plus Improved Knockdown\\.$`, "i").exec(words)) && damages[0]) {
         const horn = troopAttack(match[2]);
-        if (horn) return troopArea(item.name, horn.area, horn.statistic, horn.dc, damages[0], true, ["Move the troop first: it Strides to an enemy.", `Its ${match[2]} attack at each enemy within ${horn.area} feet, at this damage; a creature that fails is knocked prone (Improved Knockdown).`, ...(horn.once ? [`${match[2]} is once per round — this use counts.`] : [])], match[1].replace(/^(?:The )?[\w' -]+? (is|has) /, "It $1 "));
+        if (horn) return troopArea(horn, damages[0], ["Move the troop first: it Strides to an enemy.", `Its ${match[2]} attack at each enemy within ${horn.area} feet, at this damage; a creature that fails is knocked prone (Improved Knockdown).`, ...(horn.once ? [`${match[2]} is once per round — this use counts.`] : [])], match[1].replace(/^(?:The )?[\w' -]+? (is|has) /, "It $1 "));
     }
     // Blazing-Talon Surge.
     if ((match = new RegExp(`^Requirements (${NAME} is in [\\w' -]+? Stance) Effect ${NAME} Strides twice\\. If (?:she|he|it|they) ends? (?:her|his|its|their) movement within melee reach of at least one enemy, (?:she|he|it|they) can make an? ([\\w' -]+?) Strike against that enemy that deals an additional DMG damage\\. If (?:she|he|it|they) hits? the target enemy, (?:she|he|it|they) can immediately Grab them as a free action\\.$`, "i").exec(words)) && damages[0]) {
         // (Its sheet's die needs the stance's own roll option too — never armed: the card adds the printed die, the switch left off.)
+        // (Astra's C3 review: only at an enemy within that Strike's melee reach — hitGate; on a hit its Grab offered on a card of its own, the GM's
+        // to apply or not: grabbed until the end of its next turn, PF2e's Grab.)
+        const grab = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "the creature the Strike hit", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { ...none(), effects: [{ kind: "condition", slug: "grabbed", value: null, duration: { mode: "fixed", value: 1, unit: "rounds", expiry: "turn-end", anchor: "source-turn" } }] }, failure: none(), criticalFailure: none() } },
+            showNotes: true,
+            notes: ["Grab, a free action: apply only if it chooses to. The creature can Escape against its Athletics DC."]
+        };
         return activity({
-            strike: sheetStrikeName(owner, match[2].toLowerCase()), strides: 2,
-            onHit: { damage: [damages[0]] },
+            strike: sheetStrikeName(owner, match[2].toLowerCase()), strides: 2, hitGate: "enemy-in-reach",
+            onHit: { damage: [damages[0]], save: grab },
             ...requirement(match[1].replace(/^[\w' -]+? is/, "It is")),
-            notes: ["Move its token first: it Strides twice; the Strike only if it ends within melee reach of an enemy.", "On a hit it can Grab that creature as a free action — the GM's choice, applied by hand.", ...(toggle ? [`Leave its sheet's ${item.name} switch off: the card adds the printed die.`] : [])]
+            notes: ["Move its token first: it Strides twice; the Strike only if it ends within melee reach of an enemy.", "On a hit, its Grab card — apply it only if it Grabs.", ...(toggle ? [`Leave its sheet's ${item.name} switch off: the card adds the printed die.`] : [])]
         });
     }
     // Dirty Trick.
@@ -3262,9 +3282,10 @@ function movingStrikes(item, actor) {
             ...base(item),
             targeting: { target: "an enemy adjacent to it", range: "touch", area: null },
             trigger: { event: "use" },
-            recipient: { count: 1, living: false, within: 5 },
+            recipient: { count: 1, living: false, within: 5, enemy: true },
             resolution: { kind: "check", check: { roll: "skill", statistic: checks[0].statistic, against: { dc: "target", statistic: "perception" } }, sharedDamage: null, outcomes: {
-                criticalSuccess: hurt([damages[0], `${match[2]}[precision]`]),
+                // (Astra's C3 review: the precision is of the damage's own type — "1[precision,fire]", grouped inside that instance at Apply.)
+                criticalSuccess: hurt([damages[0], `${match[2]}[precision,${/\[(\w+)\]$/.exec(damages[0])?.[1] ?? "untyped"}]`]),
                 success: hurt([damages[0]]),
                 failure: none(),
                 criticalFailure: { ...none(), manualInstructions: [`${match[5].replace(/\.$/, "")} — it can't use ${item.name} again until it has more.`] }

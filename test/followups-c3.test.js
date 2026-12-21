@@ -95,7 +95,7 @@ const rows = (plan) => Object.fromEntries(Object.entries(plan.resolution.outcome
 test("the movement readings: the Strike or check after the move, its extras, and what's left to the GM", () => {
     const c = (key) => creature(key).plan;
     const poison = c("Running Poison Strike | Scarlet Triad Poisoner");
-    assert.deepEqual([poison.builtin, poison.strike, poison.strikeRanged, poison.onHit.damage, poison.nativeToggle], ["strike-activity", null, false, ["2d8[poison]"], undefined]);
+    assert.deepEqual([poison.builtin, poison.strike, poison.strikeRanged, poison.onHit.damage, poison.onHit.unlessType, poison.nativeToggle], ["strike-activity", null, false, ["2d8[poison]"], "poison", undefined]);
     assert.match(poison.notes.join(" "), /Three times per day\..*switch adds 2d6 poison — not what's printed; leave it off/);
     const shiv = c("Amondi's Cruel Shiv | Amondi");
     assert.deepEqual([shiv.strike, shiv.onHit.damage, shiv.onHit.conditions], ["ghostly weapon", ["3d6[persistent,bleed]"], [{ slug: "sickened", value: 1, duration: null }]]);
@@ -103,21 +103,20 @@ test("the movement readings: the Strike or check after the move, its extras, and
     const smash = c("Gaseous Smash | Rotbomber");
     assert.deepEqual([smash.strike, smash.onHit.damage, smash.nativeToggle, smash.countsAs], ["necrotic pustule", [], { domain: "all", option: "gaseous-smash" }, 2]);
     const leap = c("Powerful Leap | Akila Stormheel");
-    assert.deepEqual([leap.strike, leap.onHit.damage, leap.sheetToggle], [null, ["8[bludgeoning]"], { domain: "damage", option: "powerful-leap" }]);
+    assert.deepEqual([leap.strike, leap.anyStrike, leap.onHit.damage, leap.sheetToggle], [null, true, ["8[bludgeoning]"], { domain: "damage", option: "powerful-leap" }]);
     const knock = c("Knuckle Knock | Glaz Nixbrix");
-    assert.deepEqual([knock.strike, knock.onHit.damage, knock.onHit.criticalUndoubled], ["buzz-saw knuckles", ["1d6[fire]"], true]);
-    assert.match(knock.notes.join(" "), /deals 1d6 fire to it as well/);
+    assert.deepEqual([knock.strike, knock.onHit.damage, knock.onHit.withSource, knock.onHit.save.resolution.sharedDamage, knock.onHit.save.resolution.outcomes.success.damage.multiplier], ["buzz-saw knuckles", [], true, { rollOnce: true, components: [{ id: "0", formula: "1d6[fire]", type: null, category: null }] }, 1]);
     for (const key of ["Blazing-Talon Surge | Meleeka Sanvara (1-2)", "Blazing-Talon Surge | Meleeka Sanvara (3-4)"]) {
         const surge = c(key);
-        assert.deepEqual([surge.strike, surge.onHit.damage, surge.nativeToggle, surge.requires, surge.gateRequires], ["fire talon", ["1d4[fire]"], undefined, "It is in Mastered Rain of Embers Stance", true], key);
+        assert.deepEqual([surge.strike, surge.onHit.damage, surge.nativeToggle, surge.requires, surge.gateRequires, surge.hitGate, surge.onHit.save.resolution.outcomes.success.effects[0].slug], ["fire talon", ["1d4[fire]"], undefined, "It is in Mastered Rain of Embers Stance", true, "enemy-in-reach", "grabbed"], key);
     }
     for (const [key, type, precision] of [["Dirty Trick | Bandit Disciple (1-2)", "fire", 1], ["Dirty Trick | Bandit Disciple (3-4)", "piercing", 2]]) {
         const trick = c(key);
         assert.deepEqual(trick.resolution.check, { roll: "skill", statistic: "deception", against: { dc: "target", statistic: "perception" } }, key);
-        assert.deepEqual(rows(trick), { criticalSuccess: [[`1d4[${type}]`, `${precision}[precision]`], "blinded"], success: [[`1d4[${type}]`], "blinded"], failure: [0], criticalFailure: [0] }, key);
+        assert.deepEqual(rows(trick), { criticalSuccess: [[`1d4[${type}]`, `${precision}[precision,${type}]`], "blinded"], success: [[`1d4[${type}]`], "blinded"], failure: [0], criticalFailure: [0] }, key);
         assert.equal(trick.resolution.outcomes.success.effects[0].duration.value, 1);
         assert.match(trick.resolution.outcomes.criticalFailure.manualInstructions[0], /drops their pouch of fine sand/);
-        assert.deepEqual([trick.requires, trick.gateRequires, trick.recipient], ["It is holding a pouch of fine sand", true, { count: 1, living: false, within: 5 }], key);
+        assert.deepEqual([trick.requires, trick.gateRequires, trick.recipient], ["It is holding a pouch of fine sand", true, { count: 1, living: false, within: 5, enemy: true }], key);
     }
     const torch = c("Torch and Go | Burnbearer");
     assert.deepEqual([torch.strike, torch.series.count, torch.series.perVictim.gate, torch.series.perVictim.plan.resolution.outcomes.success.damage.formulas, torch.requires], ["torch", 1, "damaged", [{ formula: "1[persistent,fire]" }], "It is flanking a creature"]);
@@ -129,12 +128,13 @@ test("the movement readings: the Strike or check after the move, its extras, and
     }
     for (const [key, area, dc, damage, need] of [["Phalanx Charge | Skeleton Infantry", 10, 27, "(3d8+7)[piercing]", "It is in a phalanx"], ["Puncturing Charge | Aurochs Herd", 5, 22, "(3d8+8)[piercing]", "It has formed a Circle of Horns"]]) {
         const charge = c(key);
+        assert.deepEqual([charge.targeting.around, charge.targeting.foes], [true, true], key);
         assert.deepEqual([charge.targeting.area, charge.resolution.check.statistic, charge.resolution.check.basic, charge.resolution.check.against.value, charge.resolution.sharedDamage.components[0].formula, charge.requires, charge.gateRequires], [{ type: "emanation", value: area }, "reflex", true, dc, damage, need, true], key);
         assert.deepEqual(rows(charge), { criticalSuccess: [0], success: [0.5], failure: [1, "prone"], criticalFailure: [2, "prone"] }, key);
     }
 });
 
-test("at the table: Running Poison Strike's 2d8 poison on a melee hit, not the crossbow; Knuckle Knock's blast undoubled on a critical hit; Torch and Go's fire only on a hit that damaged", async () => {
+test("at the table: Running Poison Strike's 2d8 poison on a melee hit, not the crossbow; Knuckle Knock's blast its own card on a critical hit, undoubled; Torch and Go's fire only on a hit that damaged", async () => {
     users[0].isSelf = true;
     useCore();
     try {
@@ -158,7 +158,8 @@ test("at the table: Running Poison Strike's 2d8 poison on a melee hit, not the c
         fresh();
         await attack(c.t, a, c.weapon("Buzz-Saw Knuckles"), "criticalSuccess");
         const crit = cards()[0];
-        assert.deepEqual([crit?.plan.resolution.outcomes.criticalSuccess.damage.formulas.map((each) => each.formula), crit?.plan.resolution.outcomes.criticalSuccess.damage.doubled ?? crit?.plan.resolution.outcomes.criticalSuccess.damage.double ?? false], [["1d6[fire]"], false]);
+        // (Its blast card, automatic: the one shared 1d6 fire, never doubled by the Strike's critical hit.)
+        assert.deepEqual([crit?.plan.resolution.check.roll, crit?.plan.resolution.sharedDamage.components[0].formula, crit?.plan.resolution.outcomes.success.damage.multiplier], ["automatic", "1d6[fire]", 1]);
         fresh();
         c = creature("Torch and Go | Burnbearer");
         const [d, e] = foes("Damaged", "Resisted");
@@ -210,5 +211,72 @@ test("at the table: what it needs first, confirmed by the GM (no card on a no); 
         await live.playAbility(c.item, c.plan, c.t, [m]);
         const card = cards()[0];
         assert.deepEqual([card?.targets.map((target) => target.name), card?.plan.resolution.check.against.value], [["Mover"], 46]);
+    } finally { users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; }
+});
+
+test("Astra's C3 review: precision inside its type's instance; a poison Strike gets no more poison; any Strike for Powerful Leap; Dirty Trick only at an enemy; Blazing-Talon Surge only at an enemy in reach, then its Grab card; Knuckle Knock's one blast at both; the troops' area its own enemies around it", async () => {
+    assert.deepEqual(live.damageParts([{ amount: 3, type: "fire" }, { amount: 1, type: "fire", category: "precision" }]), ["(3 + 1[precision])[fire]"]);
+    assert.deepEqual(live.damageParts([{ amount: 2, type: "piercing", category: "precision" }]), ["(2[precision])[piercing]"]);
+    assert.deepEqual(live.damageParts([{ amount: 4, type: "fire", category: "persistent" }, { amount: 1, type: "fire", category: "precision" }]), ["4[persistent,fire]", "(1[precision])[fire]"]);
+    users[0].isSelf = true;
+    useCore();
+    try {
+        fresh();
+        let c = creature("Running Poison Strike | Scarlet Triad Poisoner");
+        let [a] = foes("A");
+        const venom = c.weapon("Shortsword");
+        venom.system.damageRolls = { one: { damage: "1d6", damageType: "poison" } };
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        fresh();
+        await attack(c.t, a, venom, "success");
+        assert.equal(cards().length, 0);
+        assert.match(gmLines(), /already deals poison damage/);
+        fresh();
+        c = creature("Powerful Leap | Akila Stormheel");
+        [a] = foes("L");
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        fresh();
+        await attack(c.t, a, c.weapon("Composite Longbow", true), "success");
+        assert.equal(cards().length, 1, "its bow's hit too");
+        fresh();
+        c = creature("Dirty Trick | Bandit Disciple (1-2)");
+        const friend = tokenOf("Friend", 100);
+        scene.tokens.push(friend);
+        asked.answer = true;
+        await live.playAbility(c.item, c.plan, c.t, [friend]);
+        assert.equal(cards().length, 0);
+        assert.match(warns.join(" "), /Friend isn't an enemy/);
+        for (const [x, expected] of [[2400, 0], [100, 2]]) {
+            fresh();
+            c = creature("Blazing-Talon Surge | Meleeka Sanvara (1-2)");
+            const foe = tokenOf(`Foe${x}`, x);
+            foe.disposition = 1;
+            scene.tokens.push(foe);
+            await live.playAbility(c.item, c.plan, c.t, [foe]);
+            fresh();
+            await attack(c.t, foe, c.weapon("Fire Talon"), "success");
+            assert.equal(cards().length, expected, `at ${x}`);
+            if (expected) assert.deepEqual(cards().map((card) => card.plan.resolution.outcomes.success.effects?.[0]?.slug ?? card.plan.resolution.outcomes.success.damage?.formulas?.[0]?.formula), ["1d4[fire]", "grabbed"]);
+            else assert.match(gmLines(), /isn't an enemy within its melee reach/);
+        }
+        fresh();
+        c = creature("Knuckle Knock | Glaz Nixbrix");
+        [a] = foes("Knocked");
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        fresh();
+        await attack(c.t, a, c.weapon("Buzz-Saw Knuckles"), "criticalSuccess");
+        assert.deepEqual(cards().map((card) => card.targets.map((target) => target.name)), [["Knocked", c.t.name]]);
+        for (const key of ["Phalanx Charge | Skeleton Infantry", "Puncturing Charge | Aurochs Herd"]) {
+            fresh();
+            c = creature(key);
+            const ally = tokenOf(`Ally-${key}`, 100);
+            const far = tokenOf(`Far-${key}`, 2400);
+            const near = tokenOf(`Near-${key}`, 100);
+            far.disposition = 1;
+            near.disposition = 1;
+            scene.tokens.push(ally, far, near);
+            await live.playAbility(c.item, c.plan, c.t, [ally, far]);
+            assert.deepEqual(cards().map((card) => card.targets.map((target) => target.name)), [[`Near-${key}`]], key);
+        }
     } finally { users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; }
 });

@@ -2080,6 +2080,8 @@ function recipientRefusal(plan, name, source, tokens) {
         // (Position family, Solidify Mist: "a single Medium or smaller creature" — a known bigger one refused.)
         // (Follow-up audit C2, Whispers of Superiority: "a non-frightened target" — one that has the condition refused.)
         if (rule.without && (actor.hasCondition?.(rule.without) || (actor.conditions?.active ?? []).some((condition) => condition?.slug === rule.without))) return `${name}: ${token.name ?? to.name} is ${rule.without}.`;
+        // (Astra's C3 review, Dirty Trick: "adjacent to an enemy" — its foe, by PF2e's own sides.)
+        if (rule.enemy && from && !enemyOf(from, to)) return `${name}: ${token.name ?? to.name} isn't an enemy of it.`;
         if (rule.maxSize && !fitsSize(actor.system?.traits?.size?.value, rule.maxSize)) return `${name}: ${token.name ?? to.name} is bigger than ${rule.maxSize}.`;
         if (rule.within != null && (!grid || (to.parent !== from.parent && to.parent?.id !== from.parent?.id) || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > rule.within)) return `${name}: ${token.name ?? to.name} isn't ${what.replace(/^an? (living )?creature /, "")} of ${source?.name ?? "it"}, on its Level.`;
     }
@@ -2809,6 +2811,16 @@ export function areaRecipients(plan, sourceToken) {
 
 // (Recheck 34: "enemy" as PF2e has it — the actors' alliances when both have one; otherwise hostile against friendly by disposition, a
 // neutral never an enemy.)
+// (Astra's C3 review) An enemy of the token, within the Strike's melee reach of it: "reach-N" on the Strike, else its creature's reach, else 5 feet.
+function enemyInReach(source, target, strike) {
+    const from = source?.document ?? source;
+    const to = target?.document ?? target;
+    const grid = from?.parent ? gridOf(from.parent) : null;
+    if (!from || !to || !grid || !enemyOf(from, to)) return false;
+    const reachTrait = (strike?.system?.traits?.value ?? []).map((trait) => /^reach-(\d+)$/.exec(trait)?.[1]).find(Boolean);
+    const reach = Number(reachTrait) || Number(strike?.actor?.system?.attributes?.reach?.base) || 5;
+    return sameLevel(from, to) && distanceFeet(box(from, grid.size), box(to, grid.size), grid) <= reach;
+}
 export function enemyOf(source, other) {
     const a = source?.actor, b = other?.actor;
     // (Recheck 35: PF2e's alliance null is an explicit Neutral — never an enemy, whatever the token's disposition; undefined is missing data.)
@@ -2842,6 +2854,17 @@ export function tokensAround(placed, radius, { foes = false, hidden = false } = 
 // A Strike activity's results on the creature its Strike hit: the activity's save to roll, or its results by the Strike's own
 // degree (recorded, as a skill action's roll is) for the GM's Apply.
 async function activityCard(message, pending, { actor, strike, target, targetToken, context }) {
+    // (Astra's C3 review, Running Poison Strike: "no effect on a Strike that already deals poison damage" — its Strike's own damage read.)
+    const unless = pending.plan.onHit?.unlessType;
+    if (unless && Object.values(strike.system?.damageRolls ?? {}).some((roll) => roll?.damageType === unless)) {
+        await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: that ${htmlEscape(strike.name)} Strike already deals ${htmlEscape(unless)} damage — nothing more.`]);
+        return;
+    }
+    // (Blazing-Talon Surge: "within melee reach of at least one enemy … against that enemy" — an enemy, within that Strike's reach of its token.)
+    if (pending.plan.hitGate === "enemy-in-reach" && !enemyInReach(message.token ?? pending.token ?? null, target, strike)) {
+        await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: ${htmlEscape(target?.name ?? "that creature")} isn't an enemy within its melee reach — no extra damage or Grab from it.`]);
+        return;
+    }
     // (Extra dice of the Strike's own type: the type of the Strike that hit, batch 27.)
     const strikeType = Object.values(strike.system?.damageRolls ?? {})[0]?.damageType ?? null;
     const rider = activityRider(pending.plan, { strikeType, targetProne: Boolean(target?.actor?.hasCondition?.("prone")), targetTraits: [...(target?.actor?.traits ?? [])] });
@@ -2856,7 +2879,8 @@ async function activityCard(message, pending, { actor, strike, target, targetTok
     const landed = ["success", "criticalSuccess"].includes(context.outcome);
     if (!landed) return;
     if (rider.save && rider.saveOn && rider.saveOn !== context.outcome) return;
-    if (rider.save && fitsSize(target.actor.size, rider.size)) await postCard({ plan: rider.save, item: pending.item, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "activity" }, ...(rider.saveIf === "off-guard" ? { warning: "Only if the target is off-guard." } : {}) });
+    // (Knuckle Knock: its blast at the creature hit and itself, one roll for both — onHit.withSource.)
+    if (rider.save && fitsSize(target.actor.size, rider.size)) await postCard({ plan: rider.save, item: pending.item, sourceActor: actor, sourceToken, tokens: pending.plan.onHit?.withSource && sourceToken ? [target, sourceToken.object ?? sourceToken] : [target], rider: { strikeName: strike.name, cost: "activity" }, ...(rider.saveIf === "off-guard" ? { warning: "Only if the target is off-guard." } : {}) });
     // A skill action after the hit (batch 35: Terrifying Charge's Demoralize): PF2e's basic action, its card on the creature hit.
     const follow = rider.follow ? basics()[rider.follow] : null;
     if (follow && target?.actor) await postCard({ plan: follow, item: pending.item, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "activity" } });
@@ -3878,6 +3902,21 @@ async function withRolledValue(change, state, name, actor) {
     return { ...rest, value: Math.max(1, Number(roll.total) || 0), rolled: valueRoll };
 }
 
+// The parts of a damage roll from a change's instances, as PF2e writes them (Recheck 47's splash; Astra's C3 review, Dirty Trick: precision damage
+// inside an instance of its type — "(3 + 1[precision])[fire]" — so precision immunity and the type's IWR both see it; alone, "(1[precision])[fire]").
+export function damageParts(instances) {
+    const flavorOf = (instance) => [...(instance.category === "persistent" ? ["persistent"] : []), instance.type ?? "untyped", ...(instance.materials ?? [])].join(",");
+    const landed = instances.filter((instance) => instance.amount > 0);
+    const precise = landed.filter((instance) => instance.category === "precision");
+    return landed.filter((instance) => instance.category !== "precision").map((instance) => {
+        const flavor = flavorOf(instance);
+        const extra = instance.category ? [] : precise.filter((each) => flavorOf(each) === flavor);
+        for (const each of extra) precise.splice(precise.indexOf(each), 1);
+        // (Recheck 47, Blood Storm: splash kept as PF2e writes it — "(1[splash])[electricity]" — so its splash rules and IWR see it.)
+        if (instance.category === "splash") return `(${instance.amount}[splash])[${flavor}]`;
+        return extra.length ? `(${instance.amount} + ${extra.map((each) => `${each.amount}[precision]`).join(" + ")})[${flavor}]` : `${instance.amount}[${flavor}]`;
+    }).concat(precise.map((instance) => `(${instance.amount}[precision])[${flavorOf(instance)}]`));
+}
 export const damageRollClass = () => (CONFIG.Dice?.rolls ?? []).find((roll) => roll?.name === "DamageRoll");
 
 // (2026-10-26, for the item module's Exsanguinate: what each target actually took — after its resistances, from its Hit Points and temporary
@@ -3908,11 +3947,7 @@ export async function applyChange(change, state) {
         case "damage": {
             // (2026-10-16: a material the damage carries — "3d8[fire,silver]", the core's instance.materials — back in its flavor, which PF2e's
             // DamageRoll reads, so a weakness to silver applies.)
-            const parts = change.instances.filter((instance) => instance.amount > 0).map((instance) => {
-                const flavor = [...(instance.category === "persistent" ? ["persistent"] : []), instance.type ?? "untyped", ...(instance.materials ?? [])].join(",");
-                // (Recheck 47, Blood Storm: splash kept as PF2e writes it — "(1[splash])[electricity]" — so its splash rules and IWR see it.)
-                return instance.category === "splash" ? `(${instance.amount}[splash])[${flavor}]` : `${instance.amount}[${flavor}]`;
-            });
+            const parts = damageParts(change.instances);
             if (!parts.length) return null;
             const DamageRoll = damageRollClass();
             const roll = await new DamageRoll(parts.length === 1 ? parts[0] : `{${parts.join(",")}}`).evaluate();
