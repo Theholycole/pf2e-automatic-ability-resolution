@@ -516,6 +516,321 @@
    }
   ]
  },
+ "255": {
+  "pack": "kingmaker-bestiary",
+  "creature": "Defaced Naiad Queen",
+  "level": 15,
+  "item": {
+   "_id": "sCOLNwAp0vM1QRy9",
+   "name": "Baleful Gaze",
+   "type": "action",
+   "system": {
+    "description": {
+     "value": "<p>When a defaced naiad queen fixes her gaze upon a foe within range of her nymph's tragedy aura, the creature must attempt a Will save. On a failure, it is affected as if by nymph's tragedy; if it was already affected by that aura, it also takes @Damage[8d6[mental]] damage (16d6 on a critical failure). A defaced naiad queen can use Baleful Gaze on a given creature only once per turn.</p>"
+    },
+    "rules": [],
+    "actions": {
+     "value": 1
+    },
+    "actionType": {
+     "value": "action"
+    },
+    "traits": {
+     "value": [
+      "emotion",
+      "incapacitation",
+      "mental",
+      "primal",
+      "visual"
+     ]
+    }
+   }
+  },
+  "others": [
+   {
+    "_id": "73DVUYU49Oqo474k",
+    "name": "Nymph's Tragedy",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>30 feet. Creatures that start their turn in this aura must succeed at a @Check[will|dc:33|options:area-effect,inflicts:dazzled] save or become @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled} as their eyes cloud with blood, darkening their vision. This effect persists as long as the creature continues to begin its turn within the aura, even if it can't see the defaced naiad on subsequent turns.</p>"
+     },
+     "rules": [
+      {
+       "key": "Aura",
+       "radius": 30,
+       "slug": "nymphs-tragedy",
+       "traits": [
+        "emotion",
+        "mental",
+        "primal",
+        "visual"
+       ]
+      }
+     ],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "passive"
+     },
+     "traits": {
+      "value": [
+       "aura",
+       "emotion",
+       "mental",
+       "primal",
+       "visual"
+      ]
+     }
+    }
+   },
+   {
+    "_id": "AFz5oCbdGYZQVrDD",
+    "name": "Agonized Wail",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>The defaced naiad queen unleashes an agonized wail. Each creature within 60 feet must succeed at a @Check[will|dc:33] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} (or, on a critical failure, @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} and @UUID[Compendium.pf2e.conditionitems.Item.sDPxOjQ9kx2RZE8D]{Fleeing} until the end of its next turn). The creature is then temporarily immune to Agonized Wail for 1 hour.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": 1
+     },
+     "actionType": {
+      "value": "action"
+     },
+     "traits": {
+      "value": [
+       "auditory",
+       "emotion",
+       "fear",
+       "mental",
+       "primal"
+      ]
+     }
+    }
+   },
+   {
+    "_id": "Y9nkyrHVb6qQd6hs",
+    "name": "Shame",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>A defaced naiad queen suffers from shame when it attacks any target that can cast primal spells, any fey creature, or any creature that can cast divine spells and worships a deity or faith associated with nature or the First World (such as Gozreh, one of the Eldest, or the Green Faith). @UUID[Compendium.pf2e.adventure-specific-actions.Item.764EVGVADrDSbdqu]{Forgive Foe} can be attempted against a defaced naiad queen with a @Check[diplomacy|dc:36] check or Nature check. If a defaced naiad queen is affected by a critical success from Forgive Foe, its eyes are restored and it cries out in relief an instant before it vanishes, returning to the First World as a chaotic neutral naiad queen. As it does so, a wave of emotional thanks and inspiration infuse the character who used Forgive Foe, granting them a +3 status bonus to Lore checks and saves against fear effects for 24 hours.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.SLVQVIE1AjOc73jU]{Effect: Forgiven Defaced Naiad Queen's Thanks}</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "passive"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "ttXiy5Zys3PzCa8f",
+    "name": "Tortuous Touch",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>A creature struck by the defaced naiad queen's painful caress Strike must attempt a @Check[fortitude|dc:36] save. On a failure, painful, jagged wounds open on the creature's body, the pain of which makes it @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} (@UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} and fall @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} on a critical failure). The clumsy condition is permanent until it is removed via an effect like @UUID[Compendium.pf2e.spells-srd.Item.SnaLVgxZ9ryUFmUr]{Restoration}.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "passive"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "xqRgagTvArv2abwD",
+    "name": "Constant Spells",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ConstantSpells]</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "passive"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "xxUW9YkqVCI57nCo",
+    "name": "Painful Caress",
+    "type": "melee",
+    "system": {
+     "bonus": {
+      "value": 30
+     },
+     "traits": {
+      "value": [
+       "agile",
+       "finesse",
+       "magical"
+      ]
+     },
+     "damageRolls": {
+      "eqgwsjafcjstpbslb1ya": {
+       "damage": "3d10 + 14",
+       "damageType": "mental"
+      }
+     }
+    }
+   }
+  ]
+ },
+ "348": {
+  "pack": "pathfinder-monster-core-2",
+  "creature": "Blood Painter",
+  "level": 9,
+  "item": {
+   "_id": "oX5mS0nonoT9j23k",
+   "name": "Paint",
+   "type": "action",
+   "system": {
+    "description": {
+     "value": "<p><strong>Requirements</strong> The blood painter has fresh blood applied to a claw using Dab</p><hr /><p><strong>Effect</strong> The blood painter expends the blood on one claw to paint an illusion with the efects of one of the following spells: @UUID[Compendium.pf2e.spells-srd.Item.f8SBoXiXQjlCKqly]{Illusory Creature}, @UUID[Compendium.pf2e.spells-srd.Item.i35dpZFI7jZcRoBo]{Illusory Disguise}, or @UUID[Compendium.pf2e.spells-srd.Item.2oH5IufzdESuYxat]{Illusory Object}. The Paint action gains the traits of the spell it's reproducing, and the blood painter can Sustain these efects. They use a spell attack modifer of @Check[blood-painter-paint|against:ac]{+20} and DC 28 for these efects, which are heightened to 5th rank.</p>\n<p>If they have fresh blood applied to two or more claws, the blood painter can expend the blood on all of them to instead produce the effects of @UUID[Compendium.pf2e.spells-srd.Item.TCk2MDwf5L5OYjFC]{Cloak of Colors} or @UUID[Compendium.pf2e.spells-srd.Item.RQjSQVZRG497cJhX]{Vibrant Pattern}.</p>\n<p>Any effects produced by this ability have a +2 status bonus to attack rolls, damage rolls, saving throws, skill checks, and AC against the creature whose blood was used to Paint. That creature also takes a –2 status penalty to Perception checks and saves against them.</p>"
+    },
+    "rules": [
+     {
+      "key": "SpecialStatistic",
+      "label": "Blood Painter Paint Spell",
+      "slug": "blood-painter-paint",
+      "type": "attack-roll"
+     },
+     {
+      "key": "FlatModifier",
+      "selector": "blood-painter-paint",
+      "value": 20
+     }
+    ],
+    "actions": {
+     "value": 1
+    },
+    "actionType": {
+     "value": "action"
+    },
+    "traits": {
+     "value": [
+      "concentrate",
+      "illusion",
+      "manipulate",
+      "occult"
+     ]
+    }
+   }
+  },
+  "others": [
+   {
+    "_id": "KbRk42Ska9TyPynC",
+    "name": "Dab",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p><strong>Requirements</strong> The blood painter is within reach of an enemy taking @UUID[Compendium.pf2e.conditionitems.Item.lDVqvLKA6eF3Df60]{Persistent Bleed Damage}.</p>\n<hr />\n<p><strong>Effect</strong> The blood painter touches the creature and applies blood to one of their four claws; the blood remains fresh for 1 minute. The target must succeed at a @Check[will|dc:28] save or become @UUID[Compendium.pf2e.conditionitems.Item.AdPVz7rbaVSRxHFg]{Fascinated} with the blood painter.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": 1
+     },
+     "actionType": {
+      "value": "action"
+     },
+     "traits": {
+      "value": [
+       "manipulate",
+       "mental",
+       "occult"
+      ]
+     }
+    }
+   },
+   {
+    "_id": "QeGks9jOjqzdzWci",
+    "name": "Bloodsense (Imprecise) 60 feet",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>A blood painter can detect exposed blood as an imprecise sense at the listed range, including from creatures taking @UUID[Compendium.pf2e.conditionitems.Item.lDVqvLKA6eF3Df60]{Persistent Bleed Damage}.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "passive"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "RcHSgAM2xaq0Lve5",
+    "name": "Easily Fascinated",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>When subject to a visual illusion with the incapacitation trait, the blood painter doesn't adjust their degree of success due to the incapacitation trait.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "passive"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "Vsv36iP3BjY1rHBr",
+    "name": "Claw",
+    "type": "melee",
+    "system": {
+     "bonus": {
+      "value": 20
+     },
+     "traits": {
+      "value": [
+       "agile",
+       "reach-10",
+       "unarmed"
+      ]
+     },
+     "damageRolls": {
+      "0": {
+       "damage": "3d8+8",
+       "damageType": "slashing"
+      },
+      "1": {
+       "damage": "1d8",
+       "damageType": "bleed"
+      }
+     }
+    }
+   }
+  ]
+ },
  "412": {
   "pack": "pfs-season-3-bestiary",
   "creature": "Raseri Kanton Skeleton",
@@ -635,6 +950,179 @@
        "damage": "2d8+7",
        "damageType": "slashing"
       }
+     }
+    }
+   }
+  ]
+ },
+ "585": {
+  "pack": "triumph-of-the-tusk-bestiary",
+  "creature": "Palpares",
+  "level": 11,
+  "item": {
+   "_id": "FhYbX75YNf0P8pgI",
+   "name": "Venomous Bite",
+   "type": "action",
+   "system": {
+    "description": {
+     "value": "<p><strong>Requirements</strong> The palpares has a creature @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed}</p><hr /><p><strong>Effect</strong> The palpares uses its mandibles to inject venom, dealing @Damage[3d8[acid]] damage and exposes the creature to palpares venom.</p>"
+    },
+    "rules": [],
+    "actions": {
+     "value": 1
+    },
+    "actionType": {
+     "value": "action"
+    },
+    "traits": {
+     "value": []
+    }
+   }
+  },
+  "others": [
+   {
+    "_id": "4yyaRiAYCD9AIqH3",
+    "name": "Palpares Venom",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p><strong>Saving Throw</strong> @Check[fortitude|dc:30]</p>\n<p><strong>Maximum Duration</strong> 6 rounds</p>\n<p><strong>Stage 1</strong> @Damage[3d6[poison]] damage and @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1} (1 round)</p>\n<p><strong>Stage 2</strong> @Damage[3d8[poison]] damage and @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 2} (1 round)</p>\n<p><strong>Stage 3</strong> @Damage[3d10[poison]] damage and @UUID[Compendium.pf2e.conditionitems.Item.6uEgoh53GbXuHpTF]{Paralyzed} (1 minute)</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "passive"
+     },
+     "traits": {
+      "value": [
+       "incapacitation",
+       "poison"
+      ]
+     }
+    }
+   },
+   {
+    "_id": "E5wLxAWIlEmFTNoA",
+    "name": "Breaching Ambush",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p><strong>Requirements</strong> The palpares is underground</p><hr /><p><strong>Effect</strong> The palpares Burrows up to twice its Speed underneath a creature, then Strikes upward with its pincers, ending aboveground.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": 2
+     },
+     "actionType": {
+      "value": "action"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "KG9HKqfGO6nji0ON",
+    "name": "Body",
+    "type": "melee",
+    "system": {
+     "bonus": {
+      "value": 24
+     },
+     "traits": {
+      "value": [
+       "reach-15"
+      ]
+     },
+     "damageRolls": {
+      "T78j51vn6qGV7tso": {
+       "damage": "2d8+12",
+       "damageType": "bludgeoning"
+      }
+     }
+    }
+   },
+   {
+    "_id": "YiuxiCewKk8lbNCt",
+    "name": "Pincers",
+    "type": "melee",
+    "system": {
+     "bonus": {
+      "value": 24
+     },
+     "traits": {
+      "value": [
+       "agile",
+       "reach-15"
+      ]
+     },
+     "damageRolls": {
+      "JrJ68qHduNhdkgiw": {
+       "damage": "2d8+10",
+       "damageType": "piercing"
+      }
+     }
+    }
+   },
+   {
+    "_id": "f1cREB2JWNA9HOcc",
+    "name": "Grab",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Grab]</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": 1
+     },
+     "actionType": {
+      "value": "action"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "kE9m7tz6Q4IYJMQB",
+    "name": "Pit Trap",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p>The palpares Burrows to create a @Template[emanation|distance:30]{30-foot radius} sloping pit centered on itself that's 10 feet deep at the center. All creatures in the area must attempt a @Check[reflex|dc:30] save.</p><hr /><p><strong>Critical Success</strong> The creature is moved by tremors to a square outside the edge of the pit.</p>\n<p><strong>Success</strong> As critical success, but the creature is also @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} for 1 round.</p>\n<p><strong>Failure</strong> The creature falls 10 feet into the pit and is knocked @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}.</p>\n<p><strong>Critical Failure</strong> As failure, and the creature is @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1}.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": 3
+     },
+     "actionType": {
+      "value": "action"
+     },
+     "traits": {
+      "value": []
+     }
+    }
+   },
+   {
+    "_id": "uwYbvlEm723BX5S9",
+    "name": "Dig In",
+    "type": "action",
+    "system": {
+     "description": {
+      "value": "<p><strong>Trigger</strong> The palpares is aboveground and would take damage</p><hr /><p><strong>Effect</strong> The palpares Burrows up to its Speed, throwing up a shield of dirt that reduces the damage by 11.</p>"
+     },
+     "rules": [],
+     "actions": {
+      "value": null
+     },
+     "actionType": {
+      "value": "reaction"
+     },
+     "traits": {
+      "value": []
      }
     }
    }

@@ -3613,6 +3613,17 @@ async function rollTarget(message, target) {
             const rule = state.plan.attackRoll;
             const targetToken = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
             const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+            // (Astra's review of 0895c10: both creatures checked again as it's rolled — the same tokens and actors, one scene and Level, in range.)
+            if (!targetToken?.actor || targetToken.actor.uuid !== target.actorUuid || !sourceToken?.actor || sourceToken.actor.uuid !== state.source.actorUuid || sourceToken.parent?.id !== targetToken.parent?.id || !sameLevel(sourceToken, targetToken))
+                throw new Error("The attacker or the target changed. Check them before rolling.");
+            const range = state.plan.recipient?.within;
+            if (Number.isFinite(range)) {
+                const grid = gridOf(sourceToken.parent);
+                if (distanceFeet(box(sourceToken, grid.size), box(targetToken, grid.size), grid) > range) throw new Error(`${target.name} is no longer within ${range} feet.`);
+            }
+            // (A hidden creature — when the card was posted or since —: the roll the GM's alone, its DC unnamed.)
+            const hiddenNow = state.gmOnly || hiddenTokenOf(sourceToken) || hiddenTokenOf(targetToken);
+            const quiet = hiddenNow ? { messageMode: "gm", rollMode: "gmroll" } : secret;
             if (rule.increment && sourceToken?.parent && targetToken) {
                 const grid = gridOf(sourceToken.parent);
                 const feet = distanceFeet(box(sourceToken, grid.size), box(targetToken, grid.size), grid);
@@ -3620,7 +3631,7 @@ async function rollTarget(message, target) {
                 if (steps) check.push(new Modifier({ slug: "range-penalty", label: "Range increment", modifier: -2 * steps, type: "untyped" }));
             }
             const traits = ["attack", ...(state.plan.traits ?? [])].filter((trait, index, all) => all.indexOf(trait) === index);
-            return Check.roll(check, { actor: source, type: "attack-roll", identifier, item, target: targetToken?.actor ? { actor: targetToken.actor, token: targetToken } : null, dc: { value: target.dc, label: `${target.name}'s AC` }, options: new Set(rule.strike ? ["action:strike"] : []), domains: ["attack-roll", ...(rule.strike ? ["ranged-attack-roll"] : [])], traits, skipDialog: !rule.map });
+            return Check.roll(check, { actor: source, type: "attack-roll", identifier, item, target: targetToken?.actor ? { actor: targetToken.actor, token: targetToken } : null, dc: { value: target.dc, label: hiddenNow ? "AC" : `${target.name}'s AC` }, options: new Set(rule.strike ? ["action:strike"] : []), domains: ["attack-roll", ...(rule.strike ? ["ranged-attack-roll"] : [])], traits, skipDialog: !rule.map, ...quiet });
         }
         if (state.plan?.bodyStrike) {
             await bodyParticipants(state);
@@ -4138,17 +4149,27 @@ function applyCard(message) {
     return run;
 }
 // A creature the card's degrees make, beside or in place of each such target; its maker's side, its time "until dismissed". Lines for the card.
+// (Astra's review of 0895c10: the maker, the target and its Level checked just before; Wake the Dead's corpse still dead; a cap counted over
+// every scene and the GM's to keep — nothing of theirs deleted; each spawn tagged and read back, so a throw after placing isn't a second one.)
 async function spawnFrom(state) {
     const spawn = state.plan.spawn;
     const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
     const maker = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
-    if (!item || !maker?.parent) return [`Place ${spawn.name} by hand: its maker's token isn't on the scene.`];
+    if (!item || !maker?.parent || maker.actor?.uuid !== state.source.actorUuid) return [`Place ${spawn.name} by hand: its maker's token isn't on the scene.`];
     const lines = [];
+    const tagged = (tag) => (maker.parent.tokens?.contents ?? [...(maker.parent.tokens ?? [])]).some((each) => each.actor?.flags?.[MODULE_ID]?.conjured?.tag === tag);
     for (const target of state.targets.filter((entry) => spawn.degrees.includes(entry.degree))) {
         const anchor = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
-        if (!anchor?.parent || anchor.parent.id !== maker.parent.id) { lines.push(`Place ${spawn.name} by ${target.name} by hand.`); continue; }
-        const made = await conjureNow({ item, token: maker, plan: { creatures: [{ name: spawn.name, count: 1, from: { uuid: spawn.uuid }, initiative: spawn.initiative ?? null }], lasts: null, besideToken: anchor, ...(spawn.at === "target" ? { at: "anchor" } : {}), ...(Number.isFinite(spawn.max) ? { max: spawn.max, oldest: true } : {}), notes: [] } }).catch((error) => { console.warn(`${MODULE_ID} | spawn`, error); return []; });
-        lines.push(made.length ? `${spawn.name} placed ${spawn.at === "target" ? `where ${target.name} lay` : `beside ${target.name}`}.` : `${spawn.name} wasn't placed for ${target.name}: place it by hand.`);
+        if (!anchor?.parent || anchor.parent.id !== maker.parent.id || anchor.actor?.uuid !== target.actorUuid || (spawn.at !== "target" && !sameLevel(maker, anchor))) { lines.push(`Place ${spawn.name} by ${target.name} by hand.`); continue; }
+        if (spawn.at === "target" && !anchor.actor?.isDead) { lines.push(`${target.name} isn't dead now: no ${spawn.name} placed.`); continue; }
+        if (Number.isFinite(spawn.max)) {
+            const held = (game.actors?.contents ?? [...(game.actors ?? [])]).filter((each) => each.flags?.[MODULE_ID]?.conjured?.itemUuid === item.uuid && !each.isDead).length;
+            if (held >= spawn.max && !(await gmConfirms(item.name, `It already controls ${held} (at most ${spawn.max}). Place another anyway? Release one yourself.`))) { lines.push(`${spawn.name} not placed: it controls ${held} already.`); continue; }
+        }
+        const tag = `${state.applicationId ?? "card"}:${target.id}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        const made = await conjureNow({ item, token: maker, plan: { tag, creatures: [{ name: spawn.name, count: 1, from: { uuid: spawn.uuid }, initiative: spawn.initiative ?? null }], lasts: null, besideToken: anchor, ...(spawn.at === "target" ? { at: "anchor" } : { adjacentOnly: true }), notes: [] } }).catch((error) => { console.warn(`${MODULE_ID} | spawn`, error); return null; });
+        const placed = made?.length || tagged(tag);
+        lines.push(placed ? `${spawn.name} placed ${spawn.at === "target" ? `where ${target.name} lay` : `beside ${target.name}`}.` : `${spawn.name} wasn't placed for ${target.name}: place it by hand.`);
     }
     return lines;
 }

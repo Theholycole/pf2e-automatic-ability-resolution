@@ -124,3 +124,50 @@ test("Steal Soul: the dying roll; the dead give up one soul at a time", async ()
     assert.equal(made.length, 1);
     assert.equal(made[0].flags[ID].stolenSoul.name, u.foe.name);
 });
+
+test("Bone Missile needs its full cost and an exact payment", async () => {
+    const t = setup(412); t.actor.system.attributes.hp.value = 3;
+    t.actor.update = async () => { throw new Error("should not pay"); };
+    await t.use();
+    assert.equal(cards().length, 0);
+    assert.match(warns.join(" "), /needs 4 Hit Points/);
+    const u = setup(412);
+    u.actor.update = async () => { u.actor.system.attributes.hp.value = 20; };
+    await u.use();
+    assert.equal(cards().length, 0);
+    assert.match(warns.join(" "), /not 26/);
+    const v = setup(412);
+    v.actor.update = async (data) => { v.actor.system.attributes.hp.value = data["system.attributes.hp.value"]; throw new Error("late"); };
+    await v.use();
+    assert.equal(cards().length, 1);
+});
+
+test("Baleful Gaze, Paint and Venomous Bite readings", () => {
+    const gaze = setup(255).plan, paint = setup(348).plan, bite = setup(585).plan;
+    assert.deepEqual([gaze.fieldAction, gaze.resolution.check.against.value, gaze.recipient.within, gaze.aura], ["gaze", 33, 30, "Nymph's Tragedy"]);
+    assert.equal(gaze.resolution.outcomes.failure.damage.mode, "none");
+    assert.deepEqual(gaze.resolution.outcomes.failure.effects.map((e) => e.slug), ["dazzled"]);
+    assert.deepEqual([gaze.affectedOutcomes.failure.damage.formulas[0].formula, gaze.affectedOutcomes.criticalFailure.damage.formulas[0].formula], ["8d6[mental]", "16d6[mental]"]);
+    assert.equal(paint.builtin, "modes");
+    assert.deepEqual(paint.modes.map((m) => [m.plan.spell.name, m.plan.rank, m.plan.dc, m.plan.attack]), [["Illusory Creature", 5, 28, 20], ["Illusory Disguise", 5, 28, 20], ["Illusory Object", 5, 28, 20], ["Cloak of Colors", 5, 28, 20], ["Vibrant Pattern", 5, 28, 20]]);
+    assert.equal(paint.gateRequires, true);
+    assert.equal(bite.targeting.held, true);
+    assert.deepEqual([bite.resolution.check.statistic, bite.resolution.check.against.value], ["fortitude", 30]);
+    assert.deepEqual(Object.values(bite.resolution.outcomes).map((row) => row.damage.formulas[0].formula), Array(4).fill("3d8[acid]"));
+    assert.match(setup(104).plan.gmText, /adds that to the hand's damage/);
+});
+
+test("Baleful Gaze: once per turn on a creature; mental damage only when the aura already affects it", async () => {
+    const t = setup(255); t.foe.x = 300; t.foe.actor.hasCondition = (slug) => slug === "dazzled";
+    game.combats = [{ id: "fight", started: true, scene, round: 1, turn: 0, turns: [], combatants: [] }];
+    await t.use();
+    assert.equal(cards().at(-1).plan.resolution.outcomes.failure.damage.formulas[0].formula, "8d6[mental]");
+    await t.use();
+    assert.equal(cards().length, 1);
+    assert.match(warns.join(" "), /already used on/);
+    const u = setup(255); u.foe.x = 300;
+    game.combats = [{ id: "fight", started: true, scene, round: 1, turn: 0, turns: [], combatants: [] }];
+    await u.use();
+    assert.equal(cards().at(-1).plan.resolution.outcomes.failure.damage.mode, "none");
+    game.combats = [];
+});

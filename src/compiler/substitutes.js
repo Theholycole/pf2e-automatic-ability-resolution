@@ -8,7 +8,7 @@ const plainOf = (html) => String(html ?? "").replace(/<[^>]+>/g, " ").replace(/\
 
 export function substituteReading(item, actor, base, none) {
     const html = String(item.system?.description?.value ?? "");
-    if (!/flings the debris|yanks a rib|giant skeletal arm made of jagged stone|flings a @UUID\[[^\]]+\]\{Symbiotic Amoeba\}|animates the dead with a touch|touches a dying creature or a creature that died|casts his spirit into a nearby animal/i.test(html)) return null;
+    if (!/fixes her gaze upon a foe within range of her ([\w' -]+?) aura|expends the blood on one claw to paint an illusion|flings the debris|yanks a rib|giant skeletal arm made of jagged stone|flings a @UUID\[[^\]]+\]\{Symbiotic Amoeba\}|animates the dead with a touch|touches a dying creature or a creature that died|casts his spirit into a nearby animal/i.test(html)) return null;
     const text = plainOf(html);
     const card = (kind, check, outcomes, extra = {}) => ({
         ...base(item), targeting: { target: "1 creature", area: null, range: null }, lockTargets: true, showNotes: true, trigger: { event: "use" },
@@ -53,6 +53,7 @@ export function substituteReading(item, actor, base, none) {
             onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null },
             nativeToggle: { domain: toggle.domain ?? "all", option: toggle.option },
             gateRequires: true, requires: `${match[1]}, within 60 feet; ${match[2]}`,
+            gmText: `Requirement: ${match[1]}, within 60 feet; ${match[2]}. As printed, a hit deals ${match[4]}d${match[5]} ${match[6]}; PF2e's own switch adds that to the hand's damage instead. Adjust the damage if you rule it replaces it.`,
             notes: ["Through a stone arm beside a creature within 60 feet — its own reach doesn't limit it."]
         };
     }
@@ -100,6 +101,39 @@ export function substituteReading(item, actor, base, none) {
             question: "Was it just reduced to 0 Hit Points?",
             notes: ["No animal within range also destroys it. Its burial, paralysis and rebirth are yours to run."]
         });
+    }
+    // Baleful Gaze: a foe within its aura's range; Will at the aura's DC; failure as the aura (Dazzled), and mental damage only for a creature
+    // the aura already affects — the GM says which as it's used.
+    if ((match = /fixes her gaze upon a foe within range of her ([\w' -]+?) aura, the creature must attempt a Will save\. On a failure, it is affected as if by \1; if it was already affected by that aura, it also takes @Damage\[(\d+d\d+)\[(\w+)\]\] damage \((\d+d\d+) on a critical failure\)\. .*? can use Baleful Gaze on a given creature only once per turn\./i.exec(text))) {
+        const aura = [...(actor?.items ?? [])].find((entry) => String(entry?.name ?? "").toLowerCase() === match[1].toLowerCase());
+        const auraText = String(aura?.system?.description?.value ?? "");
+        const range = /^\s*(?:<p>)?\s*(\d+) feet\./i.exec(auraText);
+        const dc = /@Check\[will\|dc:(\d+)/i.exec(auraText);
+        const condition = /must succeed at a @Check\[will\|[^\]]*\] save or become @UUID\[[^\]]+\]\{(Dazzled)\}/i.exec(auraText);
+        if (!range || !dc || !condition) return null;
+        const as = () => ({ ...none(), effects: [{ kind: "condition", slug: condition[1].toLowerCase(), value: null, duration: null }] });
+        const hurt = (dice) => ({ ...as(), damage: { mode: "formulas", formulas: [{ formula: `${dice}[${match[3]}]` }], rollScope: "target" } });
+        return card("save", save("will", dc[1]), { failure: as(), criticalFailure: as() }, {
+            fieldAction: "gaze", aura: aura.name, recipient: { count: 1, within: Number(range[1]) },
+            affectedOutcomes: { criticalSuccess: none(), success: none(), failure: hurt(match[2]), criticalFailure: hurt(match[4]) },
+            notes: [`The dazzled lasts as the aura's does: as long as the creature keeps beginning its turn within ${range[1]} feet of it.`]
+        });
+    }
+    // Paint: one claw's blood for one of three illusions, all claws' (two or more) for one of two; the paint statistic's +20 and DC 28, 5th rank.
+    if ((match = /Requirements (The [\w' -]+? has fresh blood applied to a claw using Dab) Effect .*? expends the blood on one claw to paint an illusion with the efects of one of the following spells: (.+?)\. The Paint action gains the traits of the spell it's reproducing, .*? spell attack modifer of @Check\[([\w-]+)\|against:ac\]\{\+(\d+)\} and DC (\d+) for these efects, which are heightened to (\d+)(?:st|nd|rd|th) rank\. If they have fresh blood applied to two or more claws, .*? to instead produce the effects of (.+?)\. (Any effects produced by this ability .+)$/i.exec(text))) {
+        const links = (words) => [...words.matchAll(/@UUID\[(Compendium\.pf2e\.spells-srd\.Item\.\w{16})\]\{([^}]+)\}/g)];
+        const one = links(match[2]), all = links(match[7]);
+        const special = (item.system?.rules ?? []).find((rule) => rule?.key === "SpecialStatistic" && rule.slug === match[3]);
+        const bonus = (item.system?.rules ?? []).find((rule) => rule?.key === "FlatModifier" && [rule.selector].flat().includes(match[3]));
+        if (one.length !== 3 || all.length !== 2 || !special || Number(bonus?.value) !== Number(match[4])) return null;
+        const cast = ([, uuid, name], claws) => ({ name: `${name} (${claws})`, plan: { builtin: "cast-spell", source: { name: `${item.name} (${name})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null },
+            spell: { uuid, name }, rank: Number(match[6]), dc: Number(match[5]), attack: Number(match[4]), tradition: null, self: false, notes: [] } });
+        return {
+            builtin: "modes", actions: Number(item.system?.actions?.value) || 1, showNotes: true,
+            modes: [...one.map((link) => cast(link, "one claw's blood")), ...all.map((link) => cast(link, "every bloodied claw — two or more"))],
+            gateRequires: true, requires: `${match[1]}; Cloak of Colors and Vibrant Pattern need two or more, and spend them all`,
+            notes: [match[8].replace(/\befects\b/g, "effects"), "Paint spends the blood: Dab again before the next one."]
+        };
     }
     return null;
 }

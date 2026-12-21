@@ -44,15 +44,15 @@ function assistOrGM(item, options) {
     if (!fallback || !["adventure", "state"].includes(fallback.gm) || compileDepth > 1) return fallback;
     if (item?.type === "action" && gmDecided((options.actor ?? item.actor ?? item.parent)?.name, item.name)) return fallback;
     // (State family: a requirement the module can't see — "state" — is the GM's confirmation at use; only the native switch takes it.)
-    if (fallback.gm === "state") return nativeToggle(item) ?? heldAssist(item) ?? rolloutTrample(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
-    return nativeToggle(item) ?? selfPetrify(item) ?? heldAssist(item) ?? saveAssist(item) ?? selfRecovery(item) ?? strikeAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
+    if (fallback.gm === "state") return nativeToggle(item) ?? heldAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? rolloutTrample(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
+    return nativeToggle(item) ?? selfPetrify(item) ?? heldAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? saveAssist(item) ?? selfRecovery(item) ?? strikeAssist(item, options.actor ?? item?.actor ?? item?.parent) ?? fallback;
 }
 
 // (Saves audit, Position family: an action on the creature it holds — "Requirements The bergworm has a creature Grabbed from its jaws Strike.
 // Effect … This deals 1d10 piercing damage and 1d6 cold damage." — on one creature that's Grabbed or Restrained (checked as it's used); its
 // damage applied, or its one save rolled with the results the GM's. A requirement the module can't see (holding its breath), the GM confirms.
 // What else it says, the GMs' from the printed words.)
-function heldAssist(item) {
+function heldAssist(item, actor = null) {
     if (item?.type !== "action" || item.system?.actionType?.value !== "action") return null;
     const html = String(item.system?.description?.value ?? "");
     const text = htmlToPlainText(html.replace(/@Damage\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]\{([^}]*)\}/g, "$1").replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Check\[(\w+)\|dc:(\d+)[^\]]*\]/g, (_, stat, dc) => `DC ${dc} ${stat[0].toUpperCase()}${stat.slice(1)}`)
@@ -70,6 +70,18 @@ function heldAssist(item) {
     const traits = [...(item.system?.traits?.value ?? [])];
     // (Recheck 37: its one creature, fixed — the card's creature can't be swapped; the requirement's words for the GM when who holds it isn't known.)
     const common = { ...base(item), targeting: { target: "the creature it has grabbed", range: "touch", area: null, held: true }, lockTargets: true, trigger: { event: "use" }, requires: parts[1].replace(/\.$/, ""), ...(breath ? { confirmRequires: true, gmText: text } : {}) };
+    // (Follow-up audit, Held: Venomous Bite — "… uses its mandibles to inject venom, dealing 3d8 acid damage and exposes the creature to
+    // palpares venom." — its own poison's card on the creature it holds, the damage whatever the save; no Strike rolled.)
+    const venom = /^(?:The [\w' -]+?|It) uses (?:its|their) [\w' -]+? to inject venom, dealing @Damage\[[^\]]*\]\] damage and exposes the creature to ([\w' -]+?)\.$/i.exec(effect);
+    if (venom && components.length === 1 && inlineTags(html, "Damage").length === 1) {
+        const poison = ownAffliction(item, actor, venom[1].toLowerCase().replace(/^[\w' -]+?['’]s /, ""));
+        const formula = readDamage(inlineTags(html, "Damage")[0]);
+        if (poison?.resolution?.outcomes && formula && !/@/.test(formula)) {
+            for (const row of Object.values(poison.resolution.outcomes)) row.damage = { mode: "formulas", formulas: [{ formula }], rollScope: "target" };
+            return { ...poison, source: base(item).source, activation: { time: "action", traits: poison.activation?.traits ?? [] }, targeting: common.targeting, lockTargets: true, trigger: { event: "use" }, requires: common.requires,
+                notes: [...(poison.notes ?? []), `It deals ${formula.replace(/\[(\w+)\]/g, " $1").replace(/[()]/g, "")} damage whatever the save.`] };
+        }
+    }
     // (Its damage, no save: "This deals …" — and Clumsy for a creature that took cold damage "until it receives any kind or amount of healing",
     // the GM's.)
     if (!checks.length && components.length && inlineTags(html, "Damage").length === 1) {

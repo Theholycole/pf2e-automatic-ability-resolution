@@ -374,13 +374,14 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
     const target = targetUuid ? (await fromUuid(targetUuid).catch(() => null)) : forwarded ? null : [...(game.user.targets ?? [])][0] ?? null;
     // (2026-12-20, Astra's full review: hidden creatures' spaces too — a summon dropped onto one gives it away —, only those on the maker's
     // Level; spots behind a wall from the maker left out; and none free: the GM told, nothing placed on the maker.)
-    const occupied = scene.tokens.filter((other) => sameLevel(token, other)).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height }));
+    const occupied = scene.tokens.filter((other) => sameLevel(plan.besideToken ?? token, other)).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height }));
     const center = (x, y, wide = 1, tall = 1) => ({ x: x + wide * grid.size / 2, y: y + tall * grid.size / 2 });
     const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
     // (Follow-up audit: beside another token — Lob Amoeba's target, a corpse that rises — not its maker.)
     const anchor = plan.besideToken ?? token;
     const blocked = backend?.testCollision && globalThis.canvas?.scene?.id === scene.id ? (x, y) => { try { return Boolean(backend.testCollision(center(anchor.x, anchor.y, anchor.width, anchor.height), center(x, y), { type: "move", mode: "any" })); } catch { return false; } } : null;
-    const levelData = token.level !== undefined ? { level: token._source?.level ?? token.level?.id ?? token.level } : {};
+    // (Astra's review of 0895c10: beside another token, on its Level and at its elevation.)
+    const levelData = anchor.level !== undefined ? { level: anchor._source?.level ?? anchor.level?.id ?? anchor.level } : {};
     const drops = [];
     const bounds = scene.dimensions?.sceneRect ? { x: scene.dimensions.sceneRect.x, y: scene.dimensions.sceneRect.y, width: scene.dimensions.sceneRect.width, height: scene.dimensions.sceneRect.height } : null;
     for (const creature of plan.creatures ?? []) {
@@ -392,7 +393,7 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
             // (The earlier ones go only once the new ones are made — a failed summon keeps them.)
             if (drop.length) drops.push(...drop);
         }
-        const flags = { itemUuid: item.uuid, itemName: item.name, sourceTokenUuid: token.uuid, sceneId: scene.id, endsAt, combatId: combat?.id ?? null, made: Date.now(), ...(plan.vanishAtZero ? { vanishAtZero: true } : {}), ...(plan.endsWithMaker ? { endsWithMaker: true } : {}), ...(plan.makerDamage ? { makerDamage: plan.makerDamage } : {}), ...(merged.length ? { merged: merged.filter((entry) => entry.id !== token.id).concat(token).map((entry) => entry.id), turns } : {}) };
+        const flags = { ...(plan.tag ? { tag: plan.tag } : {}), itemUuid: item.uuid, itemName: item.name, sourceTokenUuid: token.uuid, sceneId: scene.id, endsAt, combatId: combat?.id ?? null, made: Date.now(), ...(plan.vanishAtZero ? { vanishAtZero: true } : {}), ...(plan.endsWithMaker ? { endsWithMaker: true } : {}), ...(plan.makerDamage ? { makerDamage: plan.makerDamage } : {}), ...(merged.length ? { merged: merged.filter((entry) => entry.id !== token.id).concat(token).map((entry) => entry.id), turns } : {}) };
         // Its creature: the GM's pick, the one the text links or names, another of its maker, or one with the text's numbers.
         const uuid = picked?.uuid ?? creature.from?.uuid ?? (creature.from?.name ? await findCreature(creature.from.name) : null);
         let source = uuid ? (await fromUuid(uuid).catch(() => null))?.toObject?.() ?? null : null;
@@ -421,14 +422,20 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
             if (creature.adjust && typeof actor.applyAdjustment === "function") await actor.applyAdjustment(creature.adjust);
             const tokenDocument = await actor.getTokenDocument({ disposition: token.disposition, hidden: token.hidden });
             const squares = { width: Math.max(1, Number(tokenDocument.width) || 1), height: Math.max(1, Number(tokenDocument.height) || 1) };
-            const spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : plan.at === "anchor" ? { x: anchor.x, y: anchor.y } : placements({ token: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height }, grid, count: 1, squares, occupied, bounds, blocked })[0] ?? null;
+            let spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : plan.at === "anchor" ? { x: anchor.x, y: anchor.y } : placements({ token: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height }, grid, count: 1, squares, occupied, bounds, blocked })[0] ?? null;
+            // (Lob Amoeba: "lands in a square adjacent to the target" — only a square touching it, else the GM places it.)
+            if (spot && plan.adjacentOnly) {
+                const size = grid.size, wide = (Number(anchor.width) || 1) * size, tall = (Number(anchor.height) || 1) * size;
+                const touching = spot.x >= anchor.x - squares.width * size && spot.x <= anchor.x + wide && spot.y >= anchor.y - squares.height * size && spot.y <= anchor.y + tall;
+                if (!touching) spot = null;
+            }
             if (!spot) {
                 await actor.delete?.().catch?.(() => null);
                 await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: no free space beside ${escape(token.name)} for ${escape(name)}${made.length ? ` (${made.length} placed)` : ""}. Place the rest by hand.`]);
                 break;
             }
             occupied.push({ x: spot.x, y: spot.y, width: squares.width, height: squares.height });
-            const tokenData = foundry.utils.mergeObject(tokenDocument.toObject(), { x: spot.x, y: spot.y, elevation: Number(token.elevation) || 0, ...levelData });
+            const tokenData = foundry.utils.mergeObject(tokenDocument.toObject(), { x: spot.x, y: spot.y, elevation: Number(anchor.elevation) || 0, ...levelData });
             // (Recheck spec 3: the token checked on the scene before it counts; none — or a throw —, the new actor removed and the GM told.)
             let placed = null;
             try { [placed] = await scene.createEmbeddedDocuments("Token", [tokenData]); }

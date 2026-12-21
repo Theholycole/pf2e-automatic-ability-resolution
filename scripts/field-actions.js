@@ -134,7 +134,9 @@ async function control({ item, plan, source, targets, refusal, post }) {
 
 // (Follow-up audit, Substitute and Death: Bone Missile's 4 HP paid first, read back — no attack on a failed payment; Steal Soul on the dying
 // (a save card) or the dead (the GM's ruling, one soul held); Feral Corruption only into an animal.)
-const isDead = actor => typeof actor?.isDead === "boolean" ? actor.isDead : Number(actor?.system?.attributes?.hp?.value) <= 0 && !actor?.hasCondition?.("dying");
+// (As recipientRefusal reads it: PF2e's isDead where it says; else 0 Hit Points and neither dying nor unconscious.)
+const isDead = actor => typeof actor?.isDead === "boolean" ? actor.isDead : Number(actor?.system?.attributes?.hp?.max) > 0 && Number(actor?.system?.attributes?.hp?.value) <= 0 && !["dying", "unconscious"].some(slug => actor?.hasCondition?.(slug));
+const gazes = new Map();
 const soulEffects = actor => (actor?.itemTypes?.effect ?? []).filter(e => e.flags?.["pf2e-automatic-ability-resolution"]?.stolenSoul);
 
 async function substitute({ item, plan, source, targets, refusal, post, tell }) {
@@ -145,12 +147,33 @@ async function substitute({ item, plan, source, targets, refusal, post, tell }) 
     if (plan.fieldAction === "bone") {
         const hp = () => Number(item.actor.system?.attributes?.hp?.value);
         const before = hp();
-        if (!(before > 0)) return warn("It has no Hit Points to pay.");
-        try { await item.actor.update({ "system.attributes.hp.value": Math.max(0, before - plan.hpCost) }); } catch { /* read back */ }
-        if (!(hp() <= before - Math.min(before, plan.hpCost))) return warn("Its " + plan.hpCost + " Hit Points weren't paid, so there is no attack.");
+        // (Astra's review: the full cost or no attack; the payment read back exactly; a throw after it, the GM's to reconcile.)
+        if (!(before >= plan.hpCost)) return warn("It needs " + plan.hpCost + " Hit Points to pay for " + item.name + ".");
+        try { await item.actor.update({ "system.attributes.hp.value": before - plan.hpCost }); } catch { /* read back */ }
+        const after = hp();
+        if (after === before) return warn("Its " + plan.hpCost + " Hit Points weren't paid, so there is no attack.");
+        if (after !== before - plan.hpCost) return warn("Its Hit Points went from " + before + " to " + after + ", not " + (before - plan.hpCost) + ". Check them, then resolve the Strike by hand.");
         if (!await again()) return warn("It paid " + plan.hpCost + " HP but the target changed. Resolve the Strike by hand.");
-        const made = await post({ plan, item, sourceActor: item.actor, sourceToken: source, tokens: [target] });
-        if (!made) warn("It paid " + plan.hpCost + " HP but the attack card wasn't posted. Resolve the Strike by hand.");
+        let made = null;
+        try { made = await post({ plan, item, sourceActor: item.actor, sourceToken: source, tokens: [target] }); } catch { /* reconciled below */ }
+        if (!made) warn("It paid " + plan.hpCost + " HP. Check chat: if no attack card was posted, resolve the Strike by hand.");
+        return made;
+    }
+    if (plan.fieldAction === "gaze") {
+        // Once per turn on each creature; mental damage only when its aura already affects it (the GM says, for a creature already dazzled).
+        const combat = game.combats?.find?.(c => c.started && c.scene?.id === source.parent.id) ?? null;
+        const useKey = item.uuid + "|" + id, now = combat ? combat.id + ":" + combat.round + ":" + combat.turn : null;
+        if (now && gazes.get(useKey) === now) return warn(item.name + ": already used on " + target.name + " this turn.");
+        if (!now && !await choose("Has it not used " + item.name + " on " + target.name + " this turn?")) return;
+        let affected = false;
+        if (target.actor?.hasCondition?.("dazzled")) {
+            affected = await choose("Is " + target.name + " dazzled by its " + plan.aura + " aura already?");
+            if (affected == null) return;
+        }
+        if (!await again()) return warn("The participants changed.");
+        const used = affected ? { ...plan, resolution: { ...plan.resolution, outcomes: plan.affectedOutcomes } } : plan;
+        const made = await post({ plan: used, item, sourceActor: item.actor, sourceToken: source, tokens: [target] });
+        if (made && now) gazes.set(useKey, now);
         return made;
     }
     if (plan.fieldAction === "feral") {
@@ -167,7 +190,8 @@ async function substitute({ item, plan, source, targets, refusal, post, tell }) 
     if (!await choose("Did " + target.name + " die within the past " + plan.days + " days?")) return;
     const held = soulEffects(item.actor);
     if (held.length && !await choose("It already holds " + held.map(e => e.name.replace(/^Imprisoned soul: /, "")).join(", ") + ". Release that soul to take this one?")) return;
-    if (!await again()) return warn("The participants changed.");
+    // (Astra's review: still dead as the old soul goes and the new one is taken.)
+    if (!await again() || !isDead((await fromUuid(target.uuid).catch(() => null))?.actor)) return warn("The participants changed.");
     for (const old of held) await old.delete().catch(() => null);
     if (soulEffects(item.actor).length) return warn("Its earlier soul is still held. Release it by hand first.");
     const [effect] = await item.actor.createEmbeddedDocuments("Item", [{ type: "effect", name: "Imprisoned soul: " + target.name, img: item.img,
@@ -184,7 +208,7 @@ async function useField(args) {
     if (!source?.parent || source.actor?.uuid !== item.actor.uuid) return warn("Use this from the acting token.");
     if (plan.builtin === "end-stare") return endStare(args);
     if (kind === "command" || kind === "possess") return control(args);
-    if (["bone", "soul", "feral"].includes(kind)) return substitute(args);
+    if (["bone", "soul", "feral", "gaze"].includes(kind)) return substitute(args);
     let tokens = targets;
     if (kind === "toss") {
         if (!await choose("Is the gunner holding a loaded firearm?")) return;
