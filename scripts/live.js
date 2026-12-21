@@ -29,7 +29,7 @@ import { attachPrevious, followShadow, together, wirePrevious } from "./previous
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
 import { playObject, exitObject } from "./object-actions.js";
-import { postMoves, pressMove, pressTeleport } from "./placement.js";
+import { postMoves, pressMove, pressTeleport, requiredMovesMade } from "./placement.js";
 import { playCurse, applyCurse, curseEvent } from "./curses.js";
 import { playExposure, plagueReturn } from "./exposure.js";
 import { playCapsize } from "./vessel.js";
@@ -2350,7 +2350,7 @@ const lastStrikes = new Map();
 // (Astra's move review: a move card's Strike — the creature's last Strike since the card, its degree and the creature it was at.)
 export function strikeSince(actorUuid, at) {
     const last = lastStrikes.get(actorUuid);
-    return last && last.at >= at ? { outcome: last.context?.outcome ?? null, target: last.victim?.actor ?? null } : null;
+    return last && last.at >= at ? { outcome: last.context?.outcome ?? null, target: last.victim?.actor ?? null, weapon: last.strike?.name ?? null, from: last.from ?? null } : null;
 }
 // (Recheck 102) A strict follow-up's hit while its card is being posted — a second press doesn't take it too.
 const reservedHits = new Set();
@@ -3230,6 +3230,11 @@ async function resolveHit(message, pending, { actor, strike, target, targetToken
 
 async function activityCard(message, pending, { actor, strike, target, targetToken, context }) {
     if (pending.plan.hitAction) return resolveHit(message, pending, { actor, strike, target, targetToken, context });
+    // (Astra's move recheck: Impaling Strike "Steps and then makes" its Strike — its rider only after that Step, or the GM's word it moved.)
+    if (pending.plan.moves?.some((group) => group.required && group.when === "before") && !requiredMovesMade(actor.uuid, pending.at)
+        && !await gmConfirms(pending.item.name, "Its move wasn't placed from its card before this Strike. Did it move first, as printed?")) {
+        return noteToGM(actor, message.token ?? pending.token, [`${pending.item.name}: no move first, so nothing more from this Strike.`]);
+    }
     // (Astra's C3 review, Running Poison Strike: "no effect on a Strike that already deals poison damage" — its Strike's own damage read.)
     const unless = pending.plan.onHit?.unlessType;
     if (unless && Object.values(strike.system?.damageRolls ?? {}).some((roll) => roll?.damageType === unless)) {

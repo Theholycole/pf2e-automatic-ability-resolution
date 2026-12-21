@@ -198,3 +198,51 @@ test("the readings carry their moves", async () => {
     assert.deepEqual(plan("Torch and Go | Burnbearer").moves, [{ when: "after", needs: "strike", choices: [{ label: "Step: 5 feet", feet: 5, action: "walk", step: true }] }]);
     assert.deepEqual(plan("Gaseous Smash | Amondi's Cruel Shiv" in FIX ? "Gaseous Smash | Amondi's Cruel Shiv" : Object.keys(FIX).find((key) => key.startsWith("Gaseous Smash"))).moves[0].choices[0].action, "jump");
 });
+
+test("Astra's move recheck: a reservation left behind is reconciled; only its own Strike counts; willing before any save; required moves", async () => {
+    const glaz = tokenOf("Glaz2", 500, 500);
+    place(glaz);
+    posted.length = 0;
+    const item = { uuid: "Item.k2", name: "Knuckle Knock", actor: glaz.actor };
+    await postMoves({ item, plan: { strike: "buzz-saw knuckles", moves: [{ when: "before", required: true, choices: [{ label: "Step", feet: 5, action: "walk" }] }, { when: "after", needs: "hit", choices: [{ label: "Step", feet: 5, action: "walk" }] }] }, sourceToken: glaz });
+    const message = messageOf(posted[0]);
+    // (The final save refused: it moved, its reservation stays; 181 s later the press finds the token gone from where it was — no second move.)
+    const real = message.update;
+    let calls = 0;
+    message.update = async function (changes) { calls++; if (calls === 2) return undefined; return real.call(this, changes); };
+    const moved = await pressMove(message, message.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 600, y: 500 }) });
+    assert.equal(glaz.x, 600);
+    assert.equal(moved.moves[0].done, true);
+    assert.equal(message.flags[ID].card.moves[0].done.from.x, 500);
+    message.flags[ID].card.moves[0].done.at -= 181000;
+    message.update = real;
+    await assert.rejects(pressMove(message, message.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 700, y: 500 }) }), /already made/);
+    assert.deepEqual([glaz.x, message.flags[ID].card.moves[0].done], [600, true]);
+    // (A hit with another weapon, or by another token, isn't its Strike: the GM asked, and a no moves nothing.)
+    answers.confirm = [false, false];
+    assert.equal(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeSince: () => ({ outcome: "success", weapon: "Dagger", from: glaz.uuid }), pick: async () => ({ x: 700, y: 500 }) }), null);
+    assert.equal(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeSince: () => ({ outcome: "success", weapon: "Buzz-Saw Knuckles", from: "Scene.s.Token.Twin" }), pick: async () => ({ x: 700, y: 500 }) }), null);
+    assert.ok(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeSince: () => ({ outcome: "success", weapon: "Buzz-Saw Knuckles", from: glaz.uuid }), pick: async () => ({ x: 700, y: 500 }) }));
+    // (Required moves: read from the card in the chat.)
+    const { requiredMovesMade } = await import("../scripts/placement.js");
+    game.messages = [message];
+    assert.equal(requiredMovesMade(glaz.actor.uuid, message.flags[ID].card.at), true);
+    const fresh = messageOf(posted[0]);
+    game.messages = [fresh];
+    assert.equal(requiredMovesMade(glaz.actor.uuid, fresh.flags[ID].card.at), false);
+    game.messages = new Map();
+    // (Unified Timeline before any save: a willing creature's button, the GM asked.)
+    const ancient = tokenOf("Ancient2", 1000, 1000);
+    const hero = tokenOf("Hero2", 1100, 1000);
+    place(ancient, hero);
+    const { cardHTML } = await import("../src/live/card.js");
+    const { createCard } = await import("../src/live/card.js");
+    const timeline = { modelVersion: 13, targeting: { target: "the triggering creature", range: "10 feet", area: null }, trigger: { event: "use" }, teleportAfter: { feet: 10 }, resolution: { kind: "save", check: { roll: "save", statistic: "will", basic: false, against: { dc: "fixed", value: 42 } }, sharedDamage: null, outcomes: Object.fromEntries(["criticalSuccess", "success", "failure", "criticalFailure"].map((degree) => [degree, { damage: { mode: "none", multiplier: 0, sourceComponentIds: [] }, effects: [] }])) } };
+    const made = createCard({ plan: timeline, ability: { name: "Unified Timeline", uuid: "Item.u" }, source: { tokenUuid: ancient.uuid, actorUuid: ancient.actor.uuid, name: "Ancient2" }, targets: [{ id: "t0", name: "Hero2", tokenUuid: hero.uuid, actorUuid: hero.actor.uuid }] });
+    assert.notEqual(made.status, "applied");
+    assert.match(cardHTML(made), /Teleport Hero2 \(if willing\)/);
+    const msg = messageOf({ flags: { [ID]: { card: made } } });
+    answers.confirm = [true, true];
+    assert.ok(await pressTeleport(msg, made, { who: "target" }, { pick: async () => ({ x: 1200, y: 1000 }) }));
+    assert.equal(hero.x, 1200);
+});

@@ -306,9 +306,9 @@ export function cardHTML(state) {
     const curse = Object.entries(curseEvents ?? {}).map(([event, label]) =>
         `<button type="button" data-aar-action="curse-${event}" data-gm-only="true">${label}</button>`).join("");
     // (Follow-up audit C3-move-manual, Unified Timeline: its own teleport, and the creature's after a failed save — each placed once.)
-    const teleports = state.status === "applied" && state.plan?.teleportAfter
-        ? [["self", state.source?.name ?? "itself"], ...(state.targets?.[0]?.degree ? [["target", state.targets[0].name]] : [])]
-            .filter(([who]) => state.teleported?.[who] !== true).map(([who, name]) => `<button type="button" data-aar-action="teleport" data-who="${who}" data-gm-only="true">Teleport ${escape(name)}${who === "target" && !["failure", "criticalFailure"].includes(state.targets[0].degree) ? " (if willing)" : ""}</button>`).join("") : "";
+    const teleports = state.plan?.teleportAfter && state.status !== "applying"
+        ? [["self", state.source?.name ?? "itself"], ...(state.targets?.[0] ? [["target", state.targets[0].name]] : [])]
+            .filter(([who]) => state.teleported?.[who] !== true).map(([who, name]) => `<button type="button" data-aar-action="teleport" data-who="${who}" data-gm-only="true">Teleport ${escape(name)}${who === "target" && !(state.status === "applied" && ["failure", "criticalFailure"].includes(state.targets[0].degree)) ? " (if willing)" : ""}</button>`).join("") : "";
     const plague = state.status === "applied" && state.plan?.exposure === "plague" && !state.plagueReturn
         ? state.targets.filter(row => ["failure", "criticalFailure"].includes(row.degree)).map(row =>
             `<button type="button" data-aar-action="plague-return" data-target-id="${escape(row.id)}" data-gm-only="true">Confirm first plague death — ${escape(row.name)}</button>`).join("") : "";

@@ -3197,7 +3197,7 @@ function movingStrikes(item, actor, basicActions = {}) {
         return activity({
             strike, strides: 1, countsAs: 2, bindTarget: true, recipient: { count: 1 },
             // (Follow-up audit C3-move-manual: its Leap placed from its card, landing beside the creature it's aimed at.)
-            moves: [{ when: "before", near: "target", choices: [{ label: `Leap: up to ${match[1]} feet across${Number(match[2]) ? `, up to ${match[2]} feet up` : ""}, beside the target`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }] }],
+            moves: [{ when: "before", required: true, near: "target", choices: [{ label: `Leap: up to ${match[1]} feet across${Number(match[2]) ? `, up to ${match[2]} feet up` : ""}, beside the target`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }] }],
             onHit: { damage: native ? [] : [damages[0]] },
             ...(native ? { nativeToggle: native } : {}),
             notes: [`Place its Leap first from its card (up to ${match[1]} feet across and ${match[2]} feet up), landing next to the target.`, "Once per round.", "It counts as two attacks for its multiple attack penalty — the penalty goes up by two steps only after this Strike.", ...(native || !toggle ? [] : mismatch(sheetRule()))]
@@ -3231,7 +3231,7 @@ function movingStrikes(item, actor, basicActions = {}) {
         };
         return activity({
             strike: sheetStrikeName(owner, match[1].toLowerCase()), strides: 1,
-            moves: [{ when: "before", choices: [{ basicLeap: true }, { label: "Stride or Climb instead (move its token)", manual: true }] }, { when: "after", needs: "hit", choices: [{ basicLeap: true }, { label: "Stride instead (move its token)", manual: true }] }],
+            moves: [{ when: "before", required: true, choices: [{ basicLeap: true }, { label: "Stride or Climb instead (move its token)", manual: true }] }, { when: "after", needs: "hit", choices: [{ basicLeap: true }, { label: "Stride instead (move its token)", manual: true }] }],
             onHit: { save: blast, withSource: true },
             notes: ["First it Strides, Climbs or Leaps once: a Leap from its card, a Stride or Climb by moving its token.", "On a hit, its blast card: one roll, to the creature hit and to itself. On a miss, no blast.", `Then it ${match[2].toLowerCase()} once more: a Leap from its card, a Stride by moving its token.`]
         });
@@ -3316,7 +3316,7 @@ function movingStrikes(item, actor, basicActions = {}) {
         const bleed = /^(\d+d\d+)\[bleed\]$/.exec(damages[0]);
         return activity({
             strike, strikeRanged: false, oncePerRound: true,
-            moves: [{ when: "before", choices: [{ label: "Step: 5 feet", feet: 5, action: "walk", step: true }] }],
+            moves: [{ when: "before", required: true, choices: [{ label: "Step: 5 feet", feet: 5, action: "walk", step: true }] }],
             onHit: { damage: [bleed ? `${bleed[1]}[persistent,bleed]` : damages[0]] },
             notes: ["Once per round.", "First its Step from its card, then its melee Strike from the sheet."]
         });
