@@ -131,7 +131,9 @@ test("the movement readings: the Strike or check after the move, its extras, and
     for (const [key, dc] of [["Unified Timeline | Ancient One (The Ashen Man's Anger)", 42], ["Unified Timeline | The Ashen Man", 46], ["Unified Timeline | Ancient One", 42]]) {
         const time = c(key);
         assert.deepEqual([time.resolution.check.statistic, time.resolution.check.against.value, time.targeting.target, time.recipient.within], ["will", dc, "the triggering creature", 10], key);
-        assert.match(time.resolution.outcomes.failure.manualInstructions[0], /teleported: move its token to an empty square within 10 feet/);
+        // (C3-move-manual: placed from the card after Apply.)
+        assert.match(time.resolution.outcomes.failure.manualInstructions[0], /teleported: place it from the card — an empty square within 10 feet/);
+        assert.deepEqual(time.teleportAfter, { feet: 10 });
         assert.deepEqual([time.resolution.outcomes.success.manualInstructions, time.resolution.outcomes.criticalFailure.manualInstructions.length], [undefined, 1]);
     }
     for (const [key, area, dc, damage, need] of [["Phalanx Charge | Skeleton Infantry", 10, 27, "(3d8+7)[piercing]", "It is in a phalanx"], ["Puncturing Charge | Aurochs Herd", 5, 22, "(3d8+8)[piercing]", "It has formed a Circle of Horns"]]) {

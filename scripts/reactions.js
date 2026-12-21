@@ -58,7 +58,9 @@ export function setUpReactions({ compileItem }) {
     compile = compileItem;
     Hooks.on("preUpdateItem", onPreItemUpdate);
     Hooks.on("updateItem", onItemUpdate);
-    Hooks.on("moveToken", (token, movement) => {
+    // (Follow-up audit C3-move-manual: a Step placed by its card sets off nothing.)
+    Hooks.on("moveToken", (token, movement, operation) => {
+        if (operation?.[MODULE_ID]?.step) return;
         if (isActiveGM()) serially("move", () => onMove(token, movement));
     });
     Hooks.on("createChatMessage", (message) => {
@@ -289,7 +291,8 @@ async function onMove(token, movement) {
     const combat = scene && runningCombat(scene);
     const waypoints = movement?.passed?.waypoints ?? [];
     // Forced movement and teleports don't trigger reactions.
-    if (!combat || !waypoints.length || waypoints.every((point) => point.action === "displace") || !inEncounter(combat).has(token.id)) return;
+    // (And a teleport — Foundry's blink — neither.)
+    if (!combat || !waypoints.length || waypoints.every((point) => point.action === "displace" || point.action === "blink") || !inEncounter(combat).has(token.id)) return;
     const grid = gridOf(scene);
     const path = pathPositions([movement.origin, ...waypoints], { size: grid.size });
     const squares = path.length - 1;

@@ -1132,5 +1132,86 @@
     "description": "<p><strong>Trigger</strong> The aurochs herd's Hit Points drops below a threshold</p><hr /><p><strong>Effect</strong> The aurochs herd uses Trample but moves in a direction directly opposite of the threat; the DC increases to @Check[reflex|dc:27|basic] and the bludgeoning damage increases to @Damage[(4d6+6)[bludgeoning]] (@UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} creatures take @Damage[(5d6+6)[bludgeoning]] damage instead).</p>"
    }
   ]
+ },
+ "Impaling Strike | Jackal Guard": {
+  "pack": "strength-of-thousands-bestiary",
+  "creature": "Jackal Guard",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per round</p><hr />\n<p><strong>Effect</strong> The Jackal Guard lunges forward with their spear and delivers a piercing blow. The Jackal Guard Steps and then makes a melee spear Strike. On a hit, the target also takes @Damage[1d6[bleed]].</p>",
+  "strikes": [
+   {
+    "name": "Spear",
+    "traits": [
+     "magical"
+    ],
+    "bonus": 23,
+    "damage": [
+     {
+      "damage": "2d8+13",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Spear",
+    "traits": [
+     "magical",
+     "thrown-20"
+    ],
+    "bonus": 22,
+    "damage": [
+     {
+      "damage": "2d8+13",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "nonlethal",
+     "unarmed"
+    ],
+    "bonus": 22,
+    "damage": [
+     {
+      "damage": "1d4+13",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Attack of Opportunity",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.AttackOfOpportunity]</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Spear Vault",
+    "description": "<p><strong>Frequency</strong> once per round</p><hr />\n<p><strong>Effect</strong> The Jackal Guard uses their spear to jump over or around a creature and create an opening. The Jackal Guard Strides up to half their Speed. This movement doesn't trigger reactions. During this movement, they can move through the space of one creature, and when the Jackal Guard moves through a creature's space in this way, that creature becomes @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} until the end of the Jackal Guard's turn. If the Jackal Guard ends their movement within melee reach of at least one enemy, they can make a melee Strike against that enemy.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Shield Block",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ShieldBlock]</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Knocking Sweep",
+    "description": "<p><strong>Frequency</strong> once per round</p><hr />\n<p><strong>Effect</strong> The Jackal Guard swings their weapon with a sweeping spin. They attempt separate Athletics checks to Trip any number of creatures within their reach. Each attempt counts toward the Jackal Guard's multiple attack penalty, but the multiple attack penalty doesn't increase until after they make all the attacks.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Grab",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Grab]</p>",
+    "actionType": "action"
+   }
+  ]
  }
 }

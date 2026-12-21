@@ -276,6 +276,8 @@ export function cardHTML(state) {
     const exit = state.status === "applied" && state.plan?.objectAction?.kind === "inhabit" && !state.exited &&
         (state.noSave || ["failure", "criticalFailure"].includes(state.targets[0]?.degree))
         ? '<button type="button" data-aar-action="object-exit" data-gm-only="true">Leave or destroy object</button>' : "";
+    // (Follow-up audit C3-move-manual: a strike-activity's Leap or Step — each group one pick, the GM's to place on the canvas.)
+    if (state.kind === "move") return `<section class="pf2e-aar-card"><header><strong>${escape(state.ability.name)}</strong></header>${(state.moves ?? []).map((group, index) => `<p class="aar-actions">${group.when === "after" ? "After its Strike" : "Before its Strike"}: ${group.done ? "done" : group.choices.map((choice, which) => `<button type="button" data-aar-action="move-pick" data-group="${index}" data-choice="${which}" data-gm-only="true">${escape(choice.label)}</button>`).join("")}</p>`).join("")}${(state.results ?? []).length ? `<p>${escape(state.results.join(" "))}</p>` : ""}</section>`;
     if (state.kind === "object") return `<section class="pf2e-aar-card"><header><strong>${escape(state.ability.name)}</strong></header><p>${escape(state.warning)}</p><p>${escape(state.results.join(" "))}</p>${exit}</section>`;
     if (state.kind === "modes") return modeCardHTML(state);
     if (state.kind === "cast") return castCardHTML(state);
@@ -303,6 +305,10 @@ export function cardHTML(state) {
     }[state.plan?.curse?.kind] : null;
     const curse = Object.entries(curseEvents ?? {}).map(([event, label]) =>
         `<button type="button" data-aar-action="curse-${event}" data-gm-only="true">${label}</button>`).join("");
+    // (Follow-up audit C3-move-manual, Unified Timeline: its own teleport, and the creature's after a failed save — each placed once.)
+    const teleports = state.status === "applied" && state.plan?.teleportAfter
+        ? [["self", state.source?.name ?? "itself"], ...(["failure", "criticalFailure"].includes(state.targets?.[0]?.degree) ? [["target", state.targets[0].name]] : [])]
+            .filter(([who]) => !state.teleported?.[who]).map(([who, name]) => `<button type="button" data-aar-action="teleport" data-who="${who}" data-gm-only="true">Teleport ${escape(name)}</button>`).join("") : "";
     const plague = state.status === "applied" && state.plan?.exposure === "plague" && !state.plagueReturn
         ? state.targets.filter(row => ["failure", "criticalFailure"].includes(row.degree)).map(row =>
             `<button type="button" data-aar-action="plague-return" data-target-id="${escape(row.id)}" data-gm-only="true">Confirm first plague death — ${escape(row.name)}</button>`).join("") : "";
@@ -326,7 +332,7 @@ export function cardHTML(state) {
     const typePicker = !types.length ? ""
         : state.status === "open" ? `<p class="aar-actions">Damage type: ${types.map((type) => `<button type="button" data-aar-action="damage-type" data-type="${escape(type)}" data-gm-only="true"${type === chosenType ? ' class="aar-chosen" disabled' : ""}>${escape(type)}</button>`).join("")}</p>`
         : `<p class="aar-actions">As ${escape(chosenType)} damage</p>`;
-    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${limits}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}${plague}${curse}${exit}</section>`;
+    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${limits}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}${plague}${curse}${exit}${teleports}</section>`;
 }
 
 // An effect card: the effect, who gets it, the targets (allies marked), Apply.

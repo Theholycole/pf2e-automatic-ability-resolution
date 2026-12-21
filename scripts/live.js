@@ -28,6 +28,7 @@ import { serially } from "./serial.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
 import { playObject, exitObject } from "./object-actions.js";
+import { postMoves, pressMove, pressTeleport } from "./placement.js";
 import { playCurse, applyCurse, curseEvent } from "./curses.js";
 import { playExposure, plagueReturn } from "./exposure.js";
 import { playCapsize } from "./vessel.js";
@@ -1100,6 +1101,8 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
             if (count) atUseUsed.set(useKey, { combatId: count.combatId, round: count.round });
         } finally { atUseBusy.delete(useKey); }
     }
+    // (Follow-up audit C3-move-manual: its Leap or Step, a card for the GM to place on the canvas.)
+    if (plan?.builtin === "strike-activity" && plan.moves?.length && sourceToken) await postMoves({ item, plan, sourceToken });
     // (Batch 108: what its Strike gains for the roll — deadly or fatal, counting as more attacks — a note for the GM.)
     // (Batch 109: only at an animal or humanoid, Flay's.)
     // (Batch 112: what its text leaves the GM — the armor it damages, the cover it ignores.)
@@ -3308,7 +3311,7 @@ function wireCard(message, html) {
                 if (action === "targets") fields.targetUuids = [...game.user.targets].map((token) => token.document?.uuid ?? token.uuid).filter(Boolean);
                 const result = action === "roll" ? await press(message, action, button.dataset.targetId, { ...button.dataset, ...fields }) : await asGM(message, action, button.dataset.targetId, { ...button.dataset, ...fields });
                 // Later curse events leave the original card in place.
-                if (action.startsWith("curse-")) button.disabled = false;
+                if (action.startsWith("curse-") || ["move-pick", "teleport"].includes(action)) button.disabled = false;
                 // (A roll that made no result — a closed dialog, a save that returned nothing: the button back, to roll again. Astra, 2026-12-20.)
                 if (action === "roll" && !result) {
                     button.disabled = false;
@@ -3333,6 +3336,8 @@ async function press(message, action, targetId, data = {}) {
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
     if (action === "object-exit") return exitObject(message, state, encounterOf, startRecharge);
+    if (action === "move-pick") return pressMove(message, state, data);
+    if (action === "teleport") return pressTeleport(message, state, data);
     if (action.startsWith("curse-")) return curseEvent(state, action);
     if (action === "plague-return") return plagueReturn(message, state, targetId);
     if (action === "mode") return chooseMode(message, state, Number(data.mode));
@@ -4696,7 +4701,7 @@ async function scopedOffGuard(state, change) {
         img: offGuard.img,
         flags: { [MODULE_ID]: { scopedOffGuard: { target: token.uuid, melee: change.scope.attacks === "melee", uses: change.scope.uses ?? null, ...(only ? { only: only.options } : {}) } } },
         system: {
-            description: { value: `<p>${marked.name} is off-guard to your ${change.scope.attacks === "melee" ? "melee Strikes" : "attacks"}${change.scope.uses === 1 ? " (your next one)" : ""}.</p>` },
+            description: { value: `<p>${marked.name} is off-guard to your ${only ? (state.plan.offGuardFor.strike ? `${state.plan.offGuardFor.strike} Strike` : "thrown ranged Strike") : change.scope.attacks === "melee" ? "melee Strikes" : "attacks"}${change.scope.uses === 1 ? " (your next one)" : ""}.</p>` },
             duration: { value: rounds, unit: "rounds", expiry: duration.expiry ?? "turn-end", sustained: false },
             start: { value: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null },
             rules: [

@@ -3194,9 +3194,11 @@ function movingStrikes(item, actor, basicActions = {}) {
         const native = sheetDice(damages[0], strike);
         return activity({
             strike, strides: 1, countsAs: 2,
+            // (Follow-up audit C3-move-manual: its Leap placed from its card.)
+            moves: [{ when: "before", choices: [{ label: `Leap: up to ${match[1]} feet across${Number(match[2]) ? `, up to ${match[2]} feet up` : ""}, beside the target`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }] }],
             onHit: { damage: native ? [] : [damages[0]] },
             ...(native ? { nativeToggle: native } : {}),
-            notes: [`Move its token first: it Leaps up to ${match[1]} feet horizontally and ${match[2]} feet vertically, landing next to the target.`, "Once per round.", "It counts as two attacks for its multiple attack penalty — the penalty goes up by two steps only after this Strike.", ...(native || !toggle ? [] : mismatch(sheetRule()))]
+            notes: [`Place its Leap first from its card (up to ${match[1]} feet across and ${match[2]} feet up), landing next to the target.`, "Once per round.", "It counts as two attacks for its multiple attack penalty — the penalty goes up by two steps only after this Strike.", ...(native || !toggle ? [] : mismatch(sheetRule()))]
         });
     }
     // Powerful Leap.
@@ -3204,10 +3206,11 @@ function movingStrikes(item, actor, basicActions = {}) {
         const flat = /^(\d+)\[(\w+)\]$/.exec(damages[0]);
         // (Its sheet's +8 sits on every Strike's damage while on — never switched; a GM who has it on already has the bonus.)
         const sheet = flat ? nativeToggleFor(item, [{ value: Number(flat[1]) }], (selector) => selector === "strike-damage", { broad: true }) : null;
-        const leapNote = `Move its token first: it Leaps either up to ${match[1]} feet horizontally and ${match[2]} feet vertically, or up to ${match[3]} feet vertically and ${match[4]} feet horizontally; its Strike can come at any point of the Leap.`;
+        const leapNote = `Place its Leap from its card — up to ${match[1]} feet across and ${match[2]} feet up, or ${match[4]} feet across and ${match[3]} feet up; its Strike can come at any point of the Leap.`;
         // (Astra's C3 review: "a Strike" — any of its Strikes, its bow too.)
         return activity({
             strike: null, anyStrike: true, strides: 1,
+            moves: [{ when: "before", choices: [{ label: `Leap: up to ${match[1]} feet across, up to ${match[2]} feet up`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }, { label: `Leap: up to ${match[4]} feet across, up to ${match[3]} feet up`, feet: Number(match[4]), rise: Number(match[3]), action: "jump" }] }],
             onHit: { damage: [damages[0]] },
             ...(sheet ? { sheetToggle: sheet } : {}),
             notes: [leapNote]
@@ -3226,8 +3229,9 @@ function movingStrikes(item, actor, basicActions = {}) {
         };
         return activity({
             strike: sheetStrikeName(owner, match[1].toLowerCase()), strides: 1,
+            moves: [{ when: "before", choices: [{ basicLeap: true }] }, { when: "after", choices: [{ basicLeap: true }] }],
             onHit: { save: blast, withSource: true },
-            notes: ["Move its token first: it Strides, Climbs or Leaps once.", "On a hit, its blast card: one roll, to the creature hit and to itself. On a miss, no blast.", `Then it ${match[2].toLowerCase()} once more (move its token).`]
+            notes: ["First it Strides, Climbs or Leaps once: a Leap from its card, a Stride or Climb by moving its token.", "On a hit, its blast card: one roll, to the creature hit and to itself. On a miss, no blast.", `Then it ${match[2].toLowerCase()} once more: a Leap from its card, a Stride by moving its token.`]
         });
     }
     // Phalanx Charge, Puncturing Charge: a troop's move, then its area attack at the printed damage, with prone.
@@ -3303,6 +3307,18 @@ function movingStrikes(item, actor, basicActions = {}) {
             ...requirement(match[1].replace(/^(?:A|The) [\w' -]+? is/, "It is"))
         };
     }
+    // Impaling Strike: "Frequency once per round Effect … Steps and then makes a melee spear Strike. On a hit, the target also takes 1d6 bleed."
+    // (Follow-up audit C3-move-manual: its Step placed from its card first; bleed is persistent damage.)
+    if ((match = new RegExp(`^Frequency once per round Effect [^.]+\\. ${NAME} Steps and then makes a melee ([\\w' -]+?) Strike\\. On a hit, the target also takes DMG\\.$`, "i").exec(words)) && damages.length === 1) {
+        const strike = sheetStrikeName(owner, match[1].toLowerCase());
+        const bleed = /^(\d+d\d+)\[bleed\]$/.exec(damages[0]);
+        return activity({
+            strike, strikeRanged: false, oncePerRound: true,
+            moves: [{ when: "before", choices: [{ label: "Step: 5 feet", feet: 5, action: "walk", step: true }] }],
+            onHit: { damage: [bleed ? `${bleed[1]}[persistent,bleed]` : damages[0]] },
+            notes: ["Once per round.", "First its Step from its card, then its melee Strike from the sheet."]
+        });
+    }
     // Torch and Go.
     if ((match = new RegExp(`^Requirements (${NAME} is flanking a creature) Effect [^.]+\\. ${NAME} makes an? ([\\w' -]+?) Strike against the flanked creature, then Steps\\. If ${NAME}['’]s Strike deals damage to the flanked creature, the creature also takes DMG damage\\.$`, "i").exec(words)) && damages[0]) {
         const strike = sheetStrikeName(owner, match[2].toLowerCase());
@@ -3317,12 +3333,13 @@ function movingStrikes(item, actor, basicActions = {}) {
             strike, strikeRanged: false,
             series: { count: 1, target: "any", strikes: [strike], perVictim: { gate: "damaged", plan: fire } },
             ...requirement(match[1].replace(/^[\w' -]+? is/, "It is")),
-            notes: ["Only at the creature it's flanking.", "Then it Steps (move its token)."]
+            moves: [{ when: "after", choices: [{ label: "Step: 5 feet", feet: 5, action: "walk", step: true }] }],
+            notes: ["Only at the creature it's flanking.", "Then it Steps: from its card."]
         });
     }
     // Unified Timeline.
     if ((match = new RegExp(`^Trigger A creature ends its movement within (\\d+) feet of ${NAME} Effect [^.]+\\. ${NAME} teleports themself and the triggering creature into empty squares within (\\d+) feet of their respective positions, though the triggering creature can['’]t be moved into hazardous terrain or to a place it can['’]t stand\\. An unwilling creature can resist the teleportation with a successful CHECK save\\.$`, "i").exec(words)) && checks[0]?.save && checks[0].dc && type === "reaction") {
-        const moved = { ...none(), manualInstructions: [`{target} is teleported: move its token to an empty square within ${match[2]} feet of where it is — not into hazardous terrain or a place it can't stand.`] };
+        const moved = { ...none(), manualInstructions: [`{target} is teleported: place it from the card — an empty square within ${match[2]} feet of where it is, not into hazardous terrain or a place it can't stand.`] };
         return {
             ...base(item),
             targeting: { target: "the triggering creature", range: `${match[1]} feet`, area: null },
@@ -3330,7 +3347,8 @@ function movingStrikes(item, actor, basicActions = {}) {
             recipient: { count: 1, living: false, within: Number(match[1]) },
             resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: moved, criticalFailure: structuredClone(moved) } },
             showNotes: true,
-            notes: [`It teleports itself too: move its token to an empty square within ${match[2]} feet of where it is.`, "A willing creature doesn't roll — move it by hand instead of using the card."]
+            teleportAfter: { feet: Number(match[2]) },
+            notes: [`It teleports itself too: after Apply, place it from the card (an empty square within ${match[2]} feet of where it is).`, "A willing creature doesn't roll — move it by hand instead of using the card."]
         };
     }
     return null;
