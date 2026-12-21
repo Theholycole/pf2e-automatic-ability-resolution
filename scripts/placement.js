@@ -21,15 +21,29 @@ function othersOf(token) {
         .map((other) => ({ x: other.x, y: other.y, w: Number(other.width ?? 1) * size, h: Number(other.height ?? 1) * size }));
 }
 
-function squaresFor(token, feet) {
+function squaresFor(token, move, near = null) {
     const scene = token.parent;
     const size = scene?.grid?.size ?? 100;
     const rect = scene?.dimensions?.sceneRect ?? null;
-    return placementSquares({ size, gridFeet: Number(scene?.grid?.distance) || 5, mover: { x: token.x, y: token.y, w: Number(token.width ?? 1) * size, h: Number(token.height ?? 1) * size }, feet, others: othersOf(token), bounds: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null });
+    const squares = placementSquares({ size, gridFeet: Number(scene?.grid?.distance) || 5, mover: { x: token.x, y: token.y, w: Number(token.width ?? 1) * size, h: Number(token.height ?? 1) * size }, feet: move.feet, others: othersOf(token), bounds: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null, includeOrigin: Number(move.rise) > 0 });
+    // (Astra's move review, Gaseous Smash: "land in a square adjacent to a target creature" — only squares beside it.)
+    if (!near) return squares;
+    const w = Number(token.width ?? 1) * size, h = Number(token.height ?? 1) * size;
+    const nw = Number(near.width ?? 1) * size, nh = Number(near.height ?? 1) * size;
+    return squares.filter((square) => square.x <= near.x + nw && near.x <= square.x + w && square.y <= near.y + nh && near.y <= square.y + h);
 }
 
-// The GM's click on the canvas, as a square's top-left point; null for a right-click, Escape or two minutes without one.
-function clickedSquare() {
+// The token as it is now, against where it stood: the same creature, still on its scene, where it was, on its Level, its scene the one viewed.
+function unchanged(token, start, actorUuid) {
+    if (!token.parent?.tokens?.get?.(token.id) && token.parent?.tokens?.get) return `${token.name} isn't on its scene any more.`;
+    if (token.actor?.uuid !== actorUuid) return `${token.name}'s token is now another creature. Nothing was moved.`;
+    if (globalThis.canvas && canvas.scene?.id !== token.parent?.id) return `View ${token.name}'s scene to place it.`;
+    if (token.x !== start.x || token.y !== start.y || Number(token.elevation ?? 0) !== start.elevation || levelOf(token) !== start.level) return `${token.name} moved meanwhile — use the button again.`;
+    return null;
+}
+
+// The GM's click on the canvas, as a square's top-left point; null for a right-click, Escape, two minutes without one, or another scene viewed.
+function clickedSquare(squares, token) {
     return new Promise((resolve) => {
         const stage = globalThis.canvas?.stage;
         if (!stage?.on) return resolve(null);
@@ -39,18 +53,22 @@ function clickedSquare() {
             done = true;
             stage.off?.("pointerdown", down);
             document.removeEventListener?.("keydown", key);
+            Hooks.off?.("canvasTearDown", away);
             clearTimeout(timer);
             resolve(value);
         };
         const down = (event) => {
             if (event?.button === 2) return finish(null);
+            if (canvas.scene?.id !== token?.parent?.id) return finish(null);
             const point = event?.getLocalPosition ? event.getLocalPosition(stage) : event?.data?.getLocalPosition?.(stage);
             finish(point ? canvas.grid.getTopLeftPoint(point) : null);
         };
         const key = (event) => { if (event.key === "Escape") finish(null); };
+        const away = () => finish(null);
         const timer = setTimeout(() => finish(null), 120000);
         stage.on("pointerdown", down);
         document.addEventListener?.("keydown", key);
+        Hooks.once?.("canvasTearDown", away);
     });
 }
 
@@ -74,35 +92,53 @@ async function riseOf(max) {
     return Number.isInteger(value) && value >= 0 && value <= max ? value : null;
 }
 
+export async function confirms(title, question) {
+    const Dialog = globalThis.foundry?.applications?.api?.DialogV2;
+    if (typeof Dialog?.confirm !== "function") return false;
+    return Boolean(await Promise.resolve(Dialog.confirm({ window: { title }, content: `<p>${question}</p>`, rejectClose: false })).catch(() => false));
+}
+
 // One move for one token: { label, feet, action ("blink", "jump", "walk"), rise?, step? } → true when it landed where the GM picked.
-// pick: the square chooser (the canvas click; a test's own).
-export async function placeToken(placed, move, { pick = clickedSquare } = {}) {
+// pick: the square chooser (the canvas click; a test's own). actorUuid: the creature it must still be. near: a token to land beside (its
+// height within 5 feet too). safe: a question the GM answers before it moves (a teleport's landing it can't read).
+export async function placeToken(placed, move, { pick = clickedSquare, actorUuid = null, near = null, safe = null } = {}) {
     const token = docOf(placed);
     if (!token?.parent) return warn("Its token isn't on a scene.");
     if (picking) return warn("Finish the move being placed first.");
     picking = true;
     try {
-        const start = { x: token.x, y: token.y, elevation: Number(token.elevation ?? 0) };
-        let squares = squaresFor(token, move.feet);
-        if (!squares.length) return warn(`${token.name}: no clear square within ${move.feet} feet. Move it by hand, or not at all.`);
+        const start = { x: token.x, y: token.y, elevation: Number(token.elevation ?? 0), level: levelOf(token) };
+        const who = actorUuid ?? token.actor?.uuid;
+        const nearStart = near ? { x: near.x, y: near.y, elevation: Number(near.elevation ?? 0), level: levelOf(near) } : null;
+        const nearMoved = () => near && (near.x !== nearStart.x || near.y !== nearStart.y || Number(near.elevation ?? 0) !== nearStart.elevation || levelOf(near) !== nearStart.level || !sameLevel(token, near) || near.parent?.id !== token.parent?.id);
+        const problem = () => unchanged(token, start, who) ?? (nearMoved() ? `${near.name} moved meanwhile — use the button again.` : null);
+        let refused = problem();
+        if (refused) return warn(refused);
+        let squares = squaresFor(token, move, near);
+        if (!squares.length) return warn(`${token.name}: no clear square within ${move.feet} feet${near ? ` beside ${near.name}` : ""}. Move it by hand, or not at all.`);
         show(squares);
         ui.notifications?.info?.(`${move.label} — ${token.name}: click a highlighted square (right-click or Escape to stop).`);
         for (;;) {
             const point = await pick(squares, token);
             if (!point) return warn(`${token.name} wasn't moved.`);
-            // (Checked again now: the token where it was, the square still clear.)
-            if (token.x !== start.x || token.y !== start.y) return warn(`${token.name} moved meanwhile — use the button again.`);
-            squares = squaresFor(token, move.feet);
+            if ((refused = problem())) return warn(refused);
+            squares = squaresFor(token, move, near);
             show(squares);
-            const refused = placementRefusal(squares, point, move.feet);
-            if (refused) { warn(refused); continue; }
+            if ((refused = placementRefusal(squares, point, move.feet))) { warn(refused); continue; }
             const rise = await riseOf(move.rise ?? 0);
             if (rise === null) return warn(`${token.name} wasn't moved.`);
-            const to = { x: point.x, y: point.y, ...(move.rise ? { elevation: start.elevation + rise } : {}) };
+            const elevation = start.elevation + rise;
+            if (point.x === start.x && point.y === start.y && !rise) { warn("That's where it stands: pick another square, or a height."); continue; }
+            if (near && Math.abs(elevation - Number(near.elevation ?? 0)) > 5) { warn(`That height isn't beside ${near.name}: within 5 feet of its ${Number(near.elevation ?? 0)}.`); continue; }
+            if (safe && !await confirms(move.label, safe)) return warn(`${token.name} wasn't moved.`);
+            // (Astra's move review: everything checked again after the prompts — the creature, its place, its Level, the square still clear.)
+            if ((refused = problem())) return warn(refused);
+            if ((refused = placementRefusal(squaresFor(token, move, near), point, move.feet))) return warn(`${refused} Use the button again.`);
+            const to = { x: point.x, y: point.y, ...(rise ? { elevation } : {}) };
             try {
                 await token.update({ ...to, action: move.action ?? "walk" }, { animate: move.action !== "blink", [ID]: move.step ? { step: true } : {} });
             } catch { /* Read back below. */ }
-            if (token.x !== to.x || token.y !== to.y) return warn(`${token.name} couldn't be moved there. Move it by hand.`);
+            if (token.x !== to.x || token.y !== to.y || Number(token.elevation ?? 0) !== elevation) return warn(`${token.name} couldn't be moved there. Check it and move it by hand.`);
             return true;
         }
     } finally {
@@ -113,45 +149,104 @@ export async function placeToken(placed, move, { pick = clickedSquare } = {}) {
 
 // --- The move card: a strike-activity's Leap or Step, the GM's to place ---------------------------------------------------------------
 
-// plan.moves: [{ when: "before" | "after", choices: [{ label, feet, action, rise?, step?, basicLeap? }] }] → its card, GM-only.
-export async function postMoves({ item, plan, sourceToken }) {
+// plan.moves: [{ when: "before" | "after" | "during", needs?: "hit" | "strike", near?: "target", choices: [{ label, feet, action, rise?,
+// step?, basicLeap?, manual? }] }] → its card, GM-only, bound to this use (when, and the creature it's aimed at).
+export async function postMoves({ item, plan, sourceToken, target = null }) {
     const token = docOf(sourceToken);
     if (!token?.uuid || !plan?.moves?.length) return null;
     const speed = Number(item.actor?.system?.movement?.speeds?.land?.value ?? item.actor?.system?.attributes?.speed?.value ?? item.actor?.attributes?.speed?.value) || 0;
-    const moves = plan.moves.map((group) => ({ when: group.when, done: false, choices: group.choices.flatMap((choice) => moveChoices(choice, speed)) }));
-    const state = { kind: "move", status: "applied", gmOnly: true, source: { tokenUuid: token.uuid, actorUuid: item.actor.uuid, name: token.name }, ability: { uuid: item.uuid, name: item.name }, targets: [], moves, plan: { moveCard: true }, results: [] };
+    const moves = plan.moves.map((group) => ({ when: group.when, needs: group.needs ?? null, near: group.near ?? null, done: false, choices: group.choices.flatMap((choice) => moveChoices(choice, speed)) }));
+    const aimed = docOf(target);
+    const state = { kind: "move", status: "applied", gmOnly: true, at: Date.now(), source: { tokenUuid: token.uuid, actorUuid: item.actor.uuid, name: token.name }, ability: { uuid: item.uuid, name: item.name }, targets: aimed?.uuid ? [{ name: aimed.name, tokenUuid: aimed.uuid, actorUuid: aimed.actor?.uuid ?? null }] : [], moves, plan: { moveCard: true }, results: [] };
     return ChatMessage.create({ speaker: { alias: "GM" }, whisper: ChatMessage.getWhisperRecipients("GM").map((user) => user.id), content: cardHTML(state), flags: { [ID]: { card: state } } });
 }
 
-// The GM's press on one choice: placed, its group done, the card saved.
-export async function pressMove(message, state, data, { pick } = {}) {
-    const group = state.moves?.[Number(data.group)];
-    const choice = group?.choices?.[Number(data.choice)];
-    if (!group || !choice) throw new Error("That move isn't on this card.");
-    if (group.done) throw new Error("That move was already made.");
-    const token = await fromUuid(state.source.tokenUuid);
-    if (!token || token.actor?.uuid !== state.source.actorUuid) throw new Error("Its token isn't on the scene.");
-    const landed = await placeToken(token, choice, { pick });
-    if (!landed) return null;
-    const moves = state.moves.map((each, index) => (index === Number(data.group) ? { ...each, done: true } : each));
-    const next = { ...state, moves, results: [...(state.results ?? []), `${choice.label}: done.`] };
-    await message.update({ content: cardHTML(next), [`flags.${ID}.card`]: next });
-    return next;
+const RESERVE = 3 * 60 * 1000;
+const busy = new Set();
+const savedCard = (message) => (globalThis.game?.messages?.get?.(message.id) ?? message)?.flags?.[ID]?.card ?? null;
+// The card written, then read back; null when it wasn't saved.
+async function save(message, next, check) {
+    try { await message.update({ content: cardHTML(next), [`flags.${ID}.card`]: next }); } catch { return null; }
+    return check(savedCard(message)) ? next : null;
+}
+const held = (mark) => mark && mark !== true && Date.now() - Number(mark.at ?? 0) < RESERVE;
+
+// The GM's press on one choice: reserved on the card first, placed, then marked done (or freed again when it didn't move).
+// strikeSince(actorUuid, at) → { outcome, target } of its Strike since the card, or null (live.js's record of Strikes).
+export async function pressMove(message, state, data, { pick, strikeSince = () => null } = {}) {
+    const index = Number(data.group);
+    const key = `${message.id}:${index}`;
+    if (busy.has(key)) throw new Error("That move is being placed.");
+    busy.add(key);
+    try {
+        const current = savedCard(message) ?? state;
+        const group = current.moves?.[index];
+        const choice = group?.choices?.[Number(data.choice)];
+        if (!group || !choice) throw new Error("That move isn't on this card.");
+        if (group.done === true) throw new Error("That move was already made.");
+        if (held(group.done)) throw new Error("That move is being placed.");
+        const token = await fromUuid(current.source.tokenUuid);
+        if (!token || token.actor?.uuid !== current.source.actorUuid) throw new Error("Its token isn't on the scene, or is another creature now.");
+        // (Astra's move review: bound to its Strike — a move before it only until it's made; after it only once it's made (a hit where the
+        // text needs one), at the creature it's aimed at.)
+        const struck = strikeSince(current.source.actorUuid, current.at);
+        const bound = current.targets?.[0] ?? null;
+        if (group.when === "before" && struck) throw new Error("Its Strike was already made — this move came before it. Move it by hand if it truly hadn't.");
+        if (group.when === "after") {
+            const fits = struck && (group.needs !== "hit" || ["success", "criticalSuccess"].includes(struck.outcome)) && (!bound?.actorUuid || !struck.target || struck.target === bound.actorUuid);
+            if (!fits && !await confirms(current.ability.name, group.needs === "hit" ? "No hit with its Strike was seen since this card. Did its Strike hit?" : "No Strike was seen since this card. Did it make its Strike?")) return null;
+        }
+        let near = null;
+        if (group.near === "target") {
+            near = bound?.tokenUuid ? await fromUuid(bound.tokenUuid) : null;
+            if (!near || near.actor?.uuid !== bound.actorUuid) throw new Error("Its target isn't on the scene, or is another creature now.");
+        }
+        const reserve = (mark) => ({ ...current, moves: current.moves.map((each, at) => (at === index ? { ...each, done: mark } : each)) });
+        const mark = { by: game.user?.id ?? null, at: Date.now() };
+        if (!await save(message, reserve(mark), (card) => card?.moves?.[index]?.done?.at === mark.at)) throw new Error("The card couldn't be saved, so nothing was moved.");
+        const landed = choice.manual ? await confirms(current.ability.name, `${choice.label}: has it moved?`) : await placeToken(token, choice, { pick, actorUuid: current.source.actorUuid, near });
+        if (!landed) {
+            await save(message, reserve(false), (card) => card?.moves?.[index]?.done === false);
+            return null;
+        }
+        const next = { ...reserve(true), results: [...(current.results ?? []), `${choice.label}: done.`] };
+        if (!await save(message, next, (card) => card?.moves?.[index]?.done === true)) ui.notifications?.warn?.(`${token.name} moved, but the card couldn't be marked — don't press it again.`);
+        return next;
+    } finally {
+        busy.delete(key);
+    }
 }
 
-// Unified Timeline: after its save card is applied, itself (always) and the creature (on a failure) — each teleported once.
+// Unified Timeline: after its save card is applied, itself (always) and the creature (on a failure, or willing) — each teleported once.
 export async function pressTeleport(message, state, data, { pick } = {}) {
-    const spec = state.plan?.teleportAfter;
-    if (!spec || state.status !== "applied") throw new Error("Apply the card first.");
     const who = data.who === "target" ? "target" : "self";
-    if (state.teleported?.[who]) throw new Error("That teleport was already made.");
-    const row = state.targets?.[0];
-    if (who === "target" && !["failure", "criticalFailure"].includes(row?.degree)) throw new Error("It resisted the teleport.");
-    const token = await fromUuid(who === "self" ? state.source.tokenUuid : row?.tokenUuid);
-    if (!token) throw new Error("Its token isn't on the scene.");
-    const landed = await placeToken(token, { label: `${state.ability.name}: teleport`, feet: spec.feet, action: "blink" }, { pick });
-    if (!landed) return null;
-    const next = { ...state, teleported: { ...(state.teleported ?? {}), [who]: true } };
-    await message.update({ content: cardHTML(next), [`flags.${ID}.card`]: next });
-    return next;
+    const key = `${message.id}:teleport:${who}`;
+    if (busy.has(key)) throw new Error("That teleport is being placed.");
+    busy.add(key);
+    try {
+        const current = savedCard(message) ?? state;
+        const spec = current.plan?.teleportAfter;
+        if (!spec || current.status !== "applied") throw new Error("Apply the card first.");
+        if (current.teleported?.[who] === true) throw new Error("That teleport was already made.");
+        if (held(current.teleported?.[who])) throw new Error("That teleport is being placed.");
+        const row = current.targets?.[0];
+        const actorUuid = who === "self" ? current.source.actorUuid : row?.actorUuid;
+        const token = await fromUuid(who === "self" ? current.source.tokenUuid : row?.tokenUuid);
+        if (!token || !actorUuid || token.actor?.uuid !== actorUuid) throw new Error("Its token isn't on the scene, or is another creature now.");
+        // (Astra's move review: "An unwilling creature can resist" — a willing one goes without its save.)
+        if (who === "target" && !["failure", "criticalFailure"].includes(row?.degree) && !await confirms(current.ability.name, `${row?.name ?? "It"} resisted. Is it willing to be teleported anyway?`)) throw new Error("It resisted the teleport.");
+        const reserve = (mark) => ({ ...current, teleported: { ...(current.teleported ?? {}), [who]: mark } });
+        const mark = { by: game.user?.id ?? null, at: Date.now() };
+        if (!await save(message, reserve(mark), (card) => card?.teleported?.[who]?.at === mark.at)) throw new Error("The card couldn't be saved, so nothing was moved.");
+        const landed = await placeToken(token, { label: `${current.ability.name}: teleport`, feet: spec.feet, action: "blink" }, { pick, actorUuid, safe: who === "target" ? "Is that square safe for it — not hazardous terrain, and somewhere it can stand?" : null });
+        if (!landed) {
+            await save(message, reserve(false), (card) => card?.teleported?.[who] === false);
+            return null;
+        }
+        const next = reserve(true);
+        if (!await save(message, next, (card) => card?.teleported?.[who] === true)) ui.notifications?.warn?.(`${token.name} moved, but the card couldn't be marked — don't press it again.`);
+        return next;
+    } finally {
+        busy.delete(key);
+    }
 }

@@ -11,15 +11,17 @@ export function moveFeet(from, to, size, gridFeet = 5) {
 
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+// includeOrigin: its own square too (a Leap up).
 // mover { x, y, w, h } in pixels; others: the other creatures' spaces { x, y, w, h }; bounds { x, y, width, height }: the scene's area.
 // The landing squares, nearest first: [{ x, y, feet }].
-export function placementSquares({ size, gridFeet = 5, mover, feet, others = [], bounds = null }) {
+export function placementSquares({ size, gridFeet = 5, mover, feet, others = [], bounds = null, includeOrigin = false }) {
     const steps = Math.floor(Number(feet) / gridFeet);
     const squares = [];
-    if (!(steps > 0) || !size) return squares;
+    if (!(steps >= 0) || !size || (!steps && !includeOrigin)) return squares;
     for (let across = -steps; across <= steps; across++) {
         for (let down = -steps; down <= steps; down++) {
-            if (!across && !down) continue;
+            // (Astra's move review: a Leap with height can go straight up — its own square then.)
+            if (!across && !down && !includeOrigin) continue;
             const spot = { x: mover.x + across * size, y: mover.y + down * size };
             const moved = moveFeet(mover, spot, size, gridFeet);
             if (moved > feet) continue;

@@ -277,7 +277,7 @@ export function cardHTML(state) {
         (state.noSave || ["failure", "criticalFailure"].includes(state.targets[0]?.degree))
         ? '<button type="button" data-aar-action="object-exit" data-gm-only="true">Leave or destroy object</button>' : "";
     // (Follow-up audit C3-move-manual: a strike-activity's Leap or Step — each group one pick, the GM's to place on the canvas.)
-    if (state.kind === "move") return `<section class="pf2e-aar-card"><header><strong>${escape(state.ability.name)}</strong></header>${(state.moves ?? []).map((group, index) => `<p class="aar-actions">${group.when === "after" ? "After its Strike" : "Before its Strike"}: ${group.done ? "done" : group.choices.map((choice, which) => `<button type="button" data-aar-action="move-pick" data-group="${index}" data-choice="${which}" data-gm-only="true">${escape(choice.label)}</button>`).join("")}</p>`).join("")}${(state.results ?? []).length ? `<p>${escape(state.results.join(" "))}</p>` : ""}</section>`;
+    if (state.kind === "move") return `<section class="pf2e-aar-card"><header><strong>${escape(state.ability.name)}</strong></header>${(state.moves ?? []).map((group, index) => `<p class="aar-actions">${group.when === "after" ? (group.needs === "hit" ? "After its Strike hits" : "After its Strike") : group.when === "during" ? "Before or during its Strike" : "Before its Strike"}: ${group.done === true ? "done" : group.done ? "being placed" : group.choices.map((choice, which) => `<button type="button" data-aar-action="move-pick" data-group="${index}" data-choice="${which}" data-gm-only="true">${escape(choice.label)}</button>`).join("")}</p>`).join("")}${(state.results ?? []).length ? `<p>${escape(state.results.join(" "))}</p>` : ""}</section>`;
     if (state.kind === "object") return `<section class="pf2e-aar-card"><header><strong>${escape(state.ability.name)}</strong></header><p>${escape(state.warning)}</p><p>${escape(state.results.join(" "))}</p>${exit}</section>`;
     if (state.kind === "modes") return modeCardHTML(state);
     if (state.kind === "cast") return castCardHTML(state);
@@ -307,8 +307,8 @@ export function cardHTML(state) {
         `<button type="button" data-aar-action="curse-${event}" data-gm-only="true">${label}</button>`).join("");
     // (Follow-up audit C3-move-manual, Unified Timeline: its own teleport, and the creature's after a failed save — each placed once.)
     const teleports = state.status === "applied" && state.plan?.teleportAfter
-        ? [["self", state.source?.name ?? "itself"], ...(["failure", "criticalFailure"].includes(state.targets?.[0]?.degree) ? [["target", state.targets[0].name]] : [])]
-            .filter(([who]) => !state.teleported?.[who]).map(([who, name]) => `<button type="button" data-aar-action="teleport" data-who="${who}" data-gm-only="true">Teleport ${escape(name)}</button>`).join("") : "";
+        ? [["self", state.source?.name ?? "itself"], ...(state.targets?.[0]?.degree ? [["target", state.targets[0].name]] : [])]
+            .filter(([who]) => state.teleported?.[who] !== true).map(([who, name]) => `<button type="button" data-aar-action="teleport" data-who="${who}" data-gm-only="true">Teleport ${escape(name)}${who === "target" && !["failure", "criticalFailure"].includes(state.targets[0].degree) ? " (if willing)" : ""}</button>`).join("") : "";
     const plague = state.status === "applied" && state.plan?.exposure === "plague" && !state.plagueReturn
         ? state.targets.filter(row => ["failure", "criticalFailure"].includes(row.degree)).map(row =>
             `<button type="button" data-aar-action="plague-return" data-target-id="${escape(row.id)}" data-gm-only="true">Confirm first plague death — ${escape(row.name)}</button>`).join("") : "";

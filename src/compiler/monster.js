@@ -3195,9 +3195,9 @@ function movingStrikes(item, actor, basicActions = {}) {
         const strike = sheetStrikeName(owner, match[3].toLowerCase());
         const native = sheetDice(damages[0], strike);
         return activity({
-            strike, strides: 1, countsAs: 2,
-            // (Follow-up audit C3-move-manual: its Leap placed from its card.)
-            moves: [{ when: "before", choices: [{ label: `Leap: up to ${match[1]} feet across${Number(match[2]) ? `, up to ${match[2]} feet up` : ""}, beside the target`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }] }],
+            strike, strides: 1, countsAs: 2, bindTarget: true, recipient: { count: 1 },
+            // (Follow-up audit C3-move-manual: its Leap placed from its card, landing beside the creature it's aimed at.)
+            moves: [{ when: "before", near: "target", choices: [{ label: `Leap: up to ${match[1]} feet across${Number(match[2]) ? `, up to ${match[2]} feet up` : ""}, beside the target`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }] }],
             onHit: { damage: native ? [] : [damages[0]] },
             ...(native ? { nativeToggle: native } : {}),
             notes: [`Place its Leap first from its card (up to ${match[1]} feet across and ${match[2]} feet up), landing next to the target.`, "Once per round.", "It counts as two attacks for its multiple attack penalty — the penalty goes up by two steps only after this Strike.", ...(native || !toggle ? [] : mismatch(sheetRule()))]
@@ -3212,7 +3212,7 @@ function movingStrikes(item, actor, basicActions = {}) {
         // (Astra's C3 review: "a Strike" — any of its Strikes, its bow too.)
         return activity({
             strike: null, anyStrike: true, strides: 1,
-            moves: [{ when: "before", choices: [{ label: `Leap: up to ${match[1]} feet across, up to ${match[2]} feet up`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }, { label: `Leap: up to ${match[4]} feet across, up to ${match[3]} feet up`, feet: Number(match[4]), rise: Number(match[3]), action: "jump" }] }],
+            moves: [{ when: "during", choices: [{ label: `Leap: up to ${match[1]} feet across, up to ${match[2]} feet up`, feet: Number(match[1]), rise: Number(match[2]), action: "jump" }, { label: `Leap: up to ${match[4]} feet across, up to ${match[3]} feet up`, feet: Number(match[4]), rise: Number(match[3]), action: "jump" }] }],
             onHit: { damage: [damages[0]] },
             ...(sheet ? { sheetToggle: sheet } : {}),
             notes: [leapNote]
@@ -3231,7 +3231,7 @@ function movingStrikes(item, actor, basicActions = {}) {
         };
         return activity({
             strike: sheetStrikeName(owner, match[1].toLowerCase()), strides: 1,
-            moves: [{ when: "before", choices: [{ basicLeap: true }] }, { when: "after", choices: [{ basicLeap: true }] }],
+            moves: [{ when: "before", choices: [{ basicLeap: true }, { label: "Stride or Climb instead (move its token)", manual: true }] }, { when: "after", needs: "hit", choices: [{ basicLeap: true }, { label: "Stride instead (move its token)", manual: true }] }],
             onHit: { save: blast, withSource: true },
             notes: ["First it Strides, Climbs or Leaps once: a Leap from its card, a Stride or Climb by moving its token.", "On a hit, its blast card: one roll, to the creature hit and to itself. On a miss, no blast.", `Then it ${match[2].toLowerCase()} once more: a Leap from its card, a Stride by moving its token.`]
         });
@@ -3335,7 +3335,7 @@ function movingStrikes(item, actor, basicActions = {}) {
             strike, strikeRanged: false,
             series: { count: 1, target: "any", strikes: [strike], perVictim: { gate: "damaged", plan: fire } },
             ...requirement(match[1].replace(/^[\w' -]+? is/, "It is")),
-            moves: [{ when: "after", choices: [{ label: "Step: 5 feet", feet: 5, action: "walk", step: true }] }],
+            moves: [{ when: "after", needs: "strike", choices: [{ label: "Step: 5 feet", feet: 5, action: "walk", step: true }] }],
             notes: ["Only at the creature it's flanking.", "Then it Steps: from its card."]
         });
     }
@@ -3350,7 +3350,7 @@ function movingStrikes(item, actor, basicActions = {}) {
             resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: moved, criticalFailure: structuredClone(moved) } },
             showNotes: true,
             teleportAfter: { feet: Number(match[2]) },
-            notes: [`It teleports itself too: after Apply, place it from the card (an empty square within ${match[2]} feet of where it is).`, "A willing creature doesn't roll — move it by hand instead of using the card."]
+            notes: [`It teleports itself too: after Apply, place it from the card (an empty square within ${match[2]} feet of where it is).`, "A willing creature doesn't roll: its Teleport button asks whether it's willing."]
         };
     }
     return null;

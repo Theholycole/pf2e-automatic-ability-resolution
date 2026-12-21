@@ -1124,7 +1124,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         } finally { atUseBusy.delete(useKey); }
     }
     // (Follow-up audit C3-move-manual: its Leap or Step, a card for the GM to place on the canvas.)
-    if (plan?.builtin === "strike-activity" && plan.moves?.length && sourceToken) await postMoves({ item, plan, sourceToken });
+    if (plan?.builtin === "strike-activity" && plan.moves?.length && sourceToken) await postMoves({ item, plan, sourceToken, target: plan.bindTarget && chosenTargets.length === 1 ? chosenTargets[0] : null });
     // (Batch 108: what its Strike gains for the roll — deadly or fatal, counting as more attacks — a note for the GM.)
     // (Batch 109: only at an animal or humanoid, Flay's.)
     // (Batch 112: what its text leaves the GM — the armor it damages, the cover it ignores.)
@@ -2347,6 +2347,11 @@ async function previousUse(item, plan, source, targets, prior, window) {
 }
 
 const lastStrikes = new Map();
+// (Astra's move review: a move card's Strike — the creature's last Strike since the card, its degree and the creature it was at.)
+export function strikeSince(actorUuid, at) {
+    const last = lastStrikes.get(actorUuid);
+    return last && last.at >= at ? { outcome: last.context?.outcome ?? null, target: last.victim?.actor ?? null } : null;
+}
 // (Recheck 102) A strict follow-up's hit while its card is being posted — a second press doesn't take it too.
 const reservedHits = new Set();
 // (Recheck 102) Why a strict follow-up can't use this hit: another token of the same creature made it, or it was an earlier turn.
@@ -3552,7 +3557,7 @@ async function press(message, action, targetId, data = {}) {
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
     if (action === "object-exit") return exitObject(message, state, encounterOf, startRecharge);
-    if (action === "move-pick") return pressMove(message, state, data);
+    if (action === "move-pick") return pressMove(message, state, data, { strikeSince });
     if (action === "teleport") return pressTeleport(message, state, data);
     if (action.startsWith("curse-")) return curseEvent(state, action);
     if (action === "plague-return") return plagueReturn(message, state, targetId);
