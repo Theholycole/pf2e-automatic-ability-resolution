@@ -39,7 +39,7 @@ export function hitReading(item, actor, { base, none, drinkBlood }) {
     if (shot) {
         const rules = item.system.rules ?? [];
         const option = rules.find(r => r.key === "RollOption" && r.toggleable && r.domain === "damage");
-        const dice = rules.filter(r => r.key === "DamageDice" && r.selector === "ranged-strike-damage" && r.predicate?.includes(option?.option) && r.diceNumber === 2);
+        const dice = rules.filter(r => r.key === "DamageDice" && [r.selector].flat().join() === "ranged-strike-damage" && r.predicate?.includes(option?.option) && r.diceNumber === 2);
         if (option && dice.length === 2 && dice.some(r => r.damageType === "piercing" && r.dieSize === "d8" && r.predicate.length === 1) &&
             dice.some(r => r.damageType === "bleed" && r.dieSize === "d6" && r.predicate.length === 2 && r.predicate.includes("target:condition:frightened")))
             return activity("torment", "ranged", { strikeRanged: true, hitToggle: { domain: option.domain, option: option.option } });

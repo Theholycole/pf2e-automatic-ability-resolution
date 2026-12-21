@@ -4,7 +4,7 @@ export function secretCheck(item) {
     const plan = (kind, fields = {}) => ({ builtin: "secret-check", kind, ...fields });
     if (/@Check\[deception\] check against listeners['’] Will DC/i.test(text)
         && /\+4 bonus to this Deception check.*at least 10 minutes.*last 24 hours/i.test(text)) {
-        const native = item.system.rules?.some(r => r.key === "FlatModifier" && r.selector === "deception"
+        const native = item.system.rules?.some(r => r.key === "FlatModifier" && [r.selector].flat().join() === "deception"
             && r.value === 4 && r.predicate?.includes?.("sound-mimicry"));
         return plan("mimic", { native: !!native });
     }

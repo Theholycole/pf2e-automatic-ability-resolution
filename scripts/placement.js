@@ -138,7 +138,10 @@ export async function placeToken(placed, move, { pick = clickedSquare, actorUuid
             try {
                 await token.update({ ...to, action: move.action ?? "walk" }, { animate: move.action !== "blink", [ID]: move.step ? { step: true } : {} });
             } catch { /* Read back below. */ }
-            if (token.x !== to.x || token.y !== to.y || Number(token.elevation ?? 0) !== elevation) return warn(`${token.name} couldn't be moved there. Check it and move it by hand.`);
+            // (Live e7, 12-20: Foundry v14 records a token's movement after the update resolves — its place read back over a few seconds.)
+            const there = () => token.x === to.x && token.y === to.y && Number(token.elevation ?? 0) === elevation;
+            for (let tries = 0; tries < 40 && !there(); tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+            if (!there()) return warn(`${token.name} couldn't be moved there. Check it and move it by hand.`);
             return true;
         }
     } finally {

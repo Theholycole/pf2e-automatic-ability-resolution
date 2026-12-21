@@ -11,7 +11,7 @@ export function previousReading(item, base, none) {
     if (/dealt damage with a melee weapon other than its war razor with their last action.*war razor Strike against the same creature.*@Damage\[1d6\[bleed\]\]/is.test(text)) {
         const rules = item.system.rules ?? [];
         if (!rules.some(r => r.key === "RollOption" && r.domain === "strike-damage" && r.option === "flay" && r.toggleable) ||
-            !rules.some(r => r.key === "DamageDice" && r.selector === "war-razor-damage" && r.predicate?.length === 1 &&
+            !rules.some(r => r.key === "DamageDice" && [r.selector].flat().join() === "war-razor-damage" && r.predicate?.length === 1 &&
                 r.predicate[0] === "flay" && r.diceNumber === 1 && r.dieSize === "d6" && r.damageType === "bleed")) return null;
         return { ...base(item), previous: "flay", builtin: "strike-activity", hitAction: "flay", strike: "war razor", strikeRanged: false,
             bound: true, bindTarget: true, recipient: { count: 1 }, hitToggle: { domain: "strike-damage", option: "flay" } };

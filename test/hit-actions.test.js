@@ -235,3 +235,12 @@ test("Native damage uses the struck token and a single scoped option. Execution 
         assert.deepEqual(src.actor.rollOptions,{all:{},damage:{}});
     }
 });
+
+// (Live e7, 12-20: a prepared item's rule selectors are arrays — Tormenting Shot read from a world actor too.)
+test("prepared rules: Tormenting Shot's selectors as arrays still read", async () => {
+    const { compileAbility } = await import("../src/compiler/index.js");
+    const f = JSON.parse(fs.readFileSync(new URL("./fixtures/hit.json", import.meta.url)))["303"];
+    const item = structuredClone(f.item);
+    item.system.rules = item.system.rules.map((rule) => (rule.selector ? { ...rule, selector: [rule.selector].flat() } : rule));
+    assert.equal(compileAbility(item, { actor: { items: f.others }, pack: f.pack })?.hitAction, "torment");
+});
