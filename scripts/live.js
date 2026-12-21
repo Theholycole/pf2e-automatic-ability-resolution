@@ -9,6 +9,7 @@
 //   and applies the changes: damage through PF2e (its resistances and
 //   weaknesses), conditions, swallowing, and afflictions handed to Pseudo Afflictions.
 
+import { harvestEligible, scopedBomb, disarmWeapon, snagCheck } from "./damage-check.js";
 import { degreeFrom, allRolled, cardCheck, levelDCOf, cardHTML, damageExtras, endWords, immunityKey, changeLines, createCard, createCastCard, createEffectCard, createModeCard, itemRecord, modifierTarget, parseIdentifier, recordRoll, rollIdentifier, selectorLabel, standInSource, statisticLabel } from "../src/live/card.js";
 import { escapeWords } from "../src/live/escape.js";
 import { recurringNote, recurringSpec, recurringWords } from "../src/live/recurring.js";
@@ -343,6 +344,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
     const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
+    if (secret && (plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
     if (secret) state.gmOnly = true;
     if (stageOf) state.stageOf = stageOf;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
@@ -560,6 +562,9 @@ async function cardForAbility(message) {
         ui.notifications.warn("Use Capsize from the attacking token so its position is known.");
         return;
     }
+    if ((plan?.damageStrike || plan?.brutalDisarm || plan?.painfulWound || plan?.snagPenalty) && !message.token &&
+        (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
+        return ui.notifications.warn("Use the ability from its acting token.");
     const sourceToken = message.token ?? item.actor.getActiveTokens(true, true)[0] ?? null;
     // A random effect table (batch 255): its die rolled in chat, the way it picks played as the ability; a bomb's table, its row
     // the Strike's results on a hit; random Strikes, the ones the dice give, for the GM to roll from the sheet.
@@ -712,6 +717,36 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         if (!isActiveGM()) return;
         plan = await prepareHit(item, plan, sourceToken, chosenTargets);
         if (!plan) return;
+    }
+    if (plan?.damageStrike || plan?.brutalDisarm || plan?.painfulWound || plan?.snagPenalty) {
+        if (!isActiveGM()) return;
+        const target = chosenTargets[0];
+        if (plan.damageStrike === "fracture" && (!target || target.actor?.isOfType?.("creature") === false))
+            return noteToGM(item.actor, sourceToken, plan.notes);
+        const weapon = plan.damageStrike && !plan.strikeRanged ? item.actor.items?.find?.(i => i.type === "melee" && strikeMatches(plan, i)) : null;
+        const within = weapon || plan.brutalDisarm ? hitReach(item.actor, weapon) : null;
+        const checkTarget = () => recipientRefusal({ recipient: { count: 1, within } }, item.name, sourceToken, chosenTargets);
+        const issue = checkTarget();
+        if (issue || !sourceToken || !target?.actor) return ui.notifications.warn(issue || "Choose the acting token and its target.");
+        const victim = target.actor.uuid;
+        if (plan.damageStrike === "harvest") {
+            if (!harvestEligible(target.actor)) return ui.notifications.warn("Choose an animal or humanoid.");
+            if (toggleOn(item.actor, "all", "harvest-flesh")) return ui.notifications.warn("Turn off Harvest Flesh on the sheet to avoid duplicate damage.");
+        }
+        if (plan.damageStrike === "bomb" && !await gmConfirms(item.name, "Does the chemist have a bomb?")) return;
+        if (plan.brutalDisarm) {
+            plan = await disarmWeapon(plan);
+            if (!plan) return;
+        }
+        // Sheet uses without a captured reaction event need the GM's trigger check.
+        if (plan.painfulWound && !await gmConfirms(item.name, "Did this creature take damage from its melee Strike?")) return;
+        if (plan.snagPenalty) {
+            if (!await gmConfirms(item.name, "Did this creature trigger the reaction while adjacent?")) return;
+            plan = await snagCheck(plan);
+        }
+        if (checkTarget() || target.actor?.uuid !== victim || sourceToken.actor?.uuid !== item.actor.uuid)
+            return ui.notifications.warn("The source or target changed. Choose them again.");
+        if (!plan.damageStrike) return postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens: chosenTargets });
     }
     if (plan?.objectAction) return isActiveGM() ? playObject({
         item, plan, source: sourceToken, targets: chosenTargets, refusal: recipientRefusal, post: postCard
@@ -1188,6 +1223,10 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const earlier = seriesCounters.get(item.actor.uuid);
         if (earlier && earlier.pending !== pendingActivities.get(item.actor.uuid)) await releaseCounter(item.actor, earlier.pending);
         if (plan.series?.hitCounter && pendingActivities.get(item.actor.uuid)?.at === at) await raiseHitCounter(item.actor, pendingActivities.get(item.actor.uuid), 0, item.name);
+        if (plan.damageStrike) {
+            await noteToGM(item.actor, sourceToken, plan.notes);
+            return true;
+        }
         if (plan.hitAction) {
             await noteToGM(item.actor, sourceToken, [hitInstructions(item, plan)]).catch(() => ui.notifications.warn(hitInstructions(item, plan)));
             return true;
@@ -1794,6 +1833,10 @@ async function seriesStrike(message, pending, { actor, strike, target, targetTok
     else if (watching) { for (const each of watching.pending.tries ?? []) each.open = false; seriesDamaged(watching).catch((error) => console.warn(`${MODULE_ID} | an earlier series' damage`, error)); }
     const victim = uuidOf(targetToken ?? target);
     const victimActor = target?.actor?.uuid ?? null;
+    if (pending.plan.damageStrike && (victim !== pending.boundTarget || victimActor !== pending.boundActor)) {
+        ui.notifications.warn(name + ": only the chosen creature counts.");
+        return;
+    }
     if (series.target === "same" && tries.length && (victim !== tries[0].victim || victimActor !== tries[0].actor)) { ui.notifications?.warn?.(`${name}: its Strikes are all against ${tries[0].name} — this Strike at ${target?.name ?? "no target"} isn't one of them.`); return; }
     // (Follow-up audit B1, Hammer and Flail: one Strike with each weapon it names.)
     const slot = series.eachStrike ? strikeSlot(series.strikes ?? [], strike) : null;
@@ -2161,7 +2204,17 @@ async function postVictim(pending, actor, sourceToken, group, watch = null) {
     // (Recheck 118: its watch as it is after the lookup — retired meanwhile (an encounter started), nothing.)
     if (!seriesValid(pending) || (watch && !watchValid(watch))) return true;
     try {
-        const made = await postCard({ plan: pending.plan.series.perVictim.plan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: group.length > 1 ? "its Strikes" : "its Strike", cost: "activity" } });
+        const kind = pending.plan.damageStrike;
+        if (kind === "harvest" && (!harvestEligible(entry.target.actor) || toggleOn(actor, "all", "harvest-flesh"))) {
+            await noteToGM(actor, sourceToken, ["Harvest Flesh skipped. Check the target traits and sheet switch before adding bleed."]);
+            return true;
+        }
+        if (kind === "fracture" || kind === "bomb") {
+            if (!await gmConfirms(pending.item.name, kind === "fracture" ? "Does the creature have a skeleton?" : "Did the direct hit deal damage beyond splash?")) return true;
+            if (!await sameCreature(entry) || !seriesValid(pending) || (watch && !watchValid(watch))) return true;
+        }
+        const riderPlan = pending.plan.series.perVictim.plan;
+        const made = await postCard({ plan: kind === "bomb" ? scopedBomb(riderPlan, actor) : riderPlan, item: pending.item, sourceActor: actor, sourceToken, tokens: [entry.target], rider: { strikeName: group.length > 1 ? "its Strikes" : "its Strike", cost: "activity" } });
         return Boolean(made);
     } catch (error) {
         console.warn(`${MODULE_ID} | ${pending.item.name}: a save card`, error);
@@ -2171,6 +2224,8 @@ async function postVictim(pending, actor, sourceToken, group, watch = null) {
 async function tellMissed(pending, actor, sourceToken, groups) {
     if (!groups.length) return;
     const check = pending.plan.series.perVictim.plan.resolution?.check;
+    const byHand = { wicked: "3d6 persistent bleed and doomed 1", harvest: "1d6 persistent bleed" }[pending.plan.damageStrike];
+    if (byHand) return noteToGM(actor, sourceToken, [htmlEscape(pending.item.name) + ": the card failed. Apply " + byHand + " by hand."]);
     const what = check?.against?.value ? `a DC ${check.against.value} ${String(check.statistic ?? "").replace(/^\w/, (letter) => letter.toUpperCase())} save` : "its save";
     await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(pending.item.name)}</strong>: its card for ${groups.map((group) => htmlEscape(group[0].name ?? "a creature")).join(", ")} couldn't be posted — roll ${what} by hand.`]).catch(() => null);
 }
@@ -3489,7 +3544,8 @@ async function rollTarget(message, target) {
     const adjustment = state.plan?.gulpBonus && !toggleOn(source, "all", "gluttonous-gulp")
         ? { value: state.plan.gulpBonus, type: "circumstance" } : state.check.bonus;
     const bonus = adjustment && game.pf2e?.Modifier ? [new game.pf2e.Modifier({ label: state.ability.name, modifier: adjustment.value, type: adjustment.type })] : [];
-    return statistic.roll({ dc: { value: target.dc, label: dcLabel }, identifier, skipDialog: true, item, ...(bonus.length ? { modifiers: bonus } : {}), ...secret });
+    return statistic.roll({ dc: { value: target.dc, label: dcLabel }, identifier, skipDialog: true, item,
+        ...(state.plan?.brutalDisarm ? { extraRollOptions: ["action:disarm", "brutally-disarm"] } : {}), ...(bonus.length ? { modifiers: bonus } : {}), ...secret });
 }
 
 const isLore = (slug) => /-lore$/.test(String(slug ?? "")) || slug === "lore";
@@ -3547,7 +3603,9 @@ export async function recordResult(message) {
             try { await ChatMessage.create({ whisper: gms, content: `<p>${htmlEscape(row.name)} already rolled for ${htmlEscape(state.ability?.name ?? "this card")} (${htmlEscape(row.degree)}); this second roll wasn't taken. Reroll with PF2e's reroll to replace it.</p>` }); } catch { /* the note is best-effort */ }
             return;
         }
-        const next = recordRoll(state, id.targetId, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree: context.outcome });
+        // Native AdjustDegreeOfSuccess normally already did this. Only a remaining failure changes.
+        const degree = state.plan?.brutalDisarm && context.outcome === "failure" ? "success" : context.outcome;
+        const next = recordRoll(state, id.targetId, { total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, degree });
         if (next !== state) await card.update({ content: cardHTML(next), [`flags.${MODULE_ID}.${FLAG}`]: next });
         if (next.mirrorId) await refreshMirror(card);
     });
@@ -4777,7 +4835,7 @@ async function postPendingStages(message, state) {
 async function timedCondition(actor, slug, value, duration, state, { recurring = null } = {}) {
     const template = game.pf2e.ConditionManager.getCondition(slug);
     if (!template) return setCondition(actor, slug, value);
-    const combat = state.plan?.exposure === "focus" ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
+    const combat = state.plan?.exposure === "focus" || state.plan?.snagPenalty ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
     const timed = duration.mode === "fixed";
     const rounds = timed ? turnRounds(duration, duration.anchor === "target-turn" ? actor.uuid : duration.anchor === "source-turn" ? state.source.actorUuid : null, combat) : -1;
     const origin = duration.anchor === "target-turn" ? actor.uuid : state.source.actorUuid;
@@ -4826,9 +4884,9 @@ function turnRounds(duration, anchorUuid, combat = game.combat) {
 // A rule-less or modifier effect counted on the creature's own turns ("target-turn"): PF2e starts an effect at the current turn's
 // initiative, so once made its start is the creature's (as the spell module's createNativeEffect does). It has no origin, so PF2e already
 // ends a turn-start one on the creature's own turn.
-async function anchorToTarget(created, actor, duration) {
-    if (duration?.anchor !== "target-turn" || !game.combat?.started) return;
-    const initiative = game.combat.turns.find((turn) => turn.actor?.uuid === actor.uuid)?.initiative;
+async function anchorToTarget(created, actor, duration, combat = game.combat) {
+    if (duration?.anchor !== "target-turn" || !combat?.started) return;
+    const initiative = combat.turns.find((turn) => turn.actor?.uuid === actor.uuid)?.initiative;
     const effect = created?.[0];
     if (Number.isFinite(initiative) && effect && effect.system?.start?.initiative !== initiative) await effect.update({ "system.start.initiative": initiative });
 }
@@ -4904,7 +4962,8 @@ async function makeNoteEffect(actor, note, state) {
     const timeRoll = note.duration?.mode === "fixed" && typeof note.duration.valueRoll === "string" && note.duration.valueRoll.trim() ? await new Roll(note.duration.valueRoll).evaluate() : null;
     if (timeRoll) await timeRoll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${state.ability.name}: ${note.label ?? "its"} time for ${actor.name} (${note.duration.valueRoll} ${note.duration.unit})` });
     const timed = timeRoll ? { ...note.duration, value: Math.max(1, Number(timeRoll.total) || 1) } : note.duration;
-    const duration = timed?.mode === "fixed" ? { value: timed.anchor === "target-turn" ? turnRounds(timed, actor.uuid) : timed.value, unit: timed.unit, expiry: timed.expiry ?? "turn-start", sustained: false } : { value: -1, unit: "unlimited", expiry: null, sustained: false };
+    const combat = state.plan?.snagPenalty ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
+    const duration = timed?.mode === "fixed" ? { value: timed.anchor === "target-turn" ? turnRounds(timed, actor.uuid, combat) : timed.value, unit: timed.unit, expiry: timed.expiry ?? "turn-start", sustained: false } : { value: -1, unit: "unlimited", expiry: null, sustained: false };
     // (2026-10-27: note.escape { dc }, Halcyon Heart's — a successful Escape at that DC ends it too, scripts/escape.js; note.whileInside, a zone's
     // save row's — gone when the creature leaves the zone it came from, scripts/zones.js.)
     const escapeDC = Number(note.escape?.dc) > 0 ? Number(note.escape.dc) : null;
@@ -4926,13 +4985,13 @@ async function makeNoteEffect(actor, note, state) {
         system: {
             description: { value: `<p>${escape(note.text)}${escape(recurringNote(recurring))}</p>${lasting && !/\bpersistent\b/i.test(note.text) ? `<p>It lasts while taking persistent ${escape(lasting)} damage.</p>` : ""}${escapeDC ? `<p>${escape(escapeWords({ dc: escapeDC }).trim())}</p>` : ""}${inside ? "<p>It lasts while it stays inside the area.</p>" : ""}<p>From <strong>${escape(state.ability.name)}</strong> (${escape(state.source.name)}).</p>` },
             duration,
-            start: { value: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null },
+            start: { value: game.time.worldTime, initiative: combat?.started ? combat.combatant?.initiative ?? null : null },
             rules: (Array.isArray(note.rules) ? note.rules : []).filter((rule) => rule && typeof rule.key === "string").map((rule) => structuredClone(rule))
         }
     }]);
     const madeId = Array.isArray(created) ? created[0]?.id : null;
     if (!madeId || !(actor.itemTypes?.effect ?? []).some((effect) => effect.id === madeId)) throw notMade(`${actor.name} didn't get "${note.label ?? "note"}" — its effect wasn't made (another module or a permission refused it); add it by hand from ${state.ability.name}'s words, or use it again.`);
-    await anchorToTarget(created, actor, timed);
+    await anchorToTarget(created, actor, timed, combat);
     if (timeRoll) return `${actor.name}'s "${note.label ?? "note"}" lasts ${duration.value} ${duration.value === 1 ? String(duration.unit).replace(/s$/, "") : duration.unit} (${note.duration.valueRoll} rolled)`;
     return lasting ? `${actor.name}'s "${note.label ?? "note"}" lasts while it takes persistent ${lasting} damage` : null;
 }

@@ -36,6 +36,7 @@ import { fitsSize } from "../src/live/activity.js";
 import { resistEffects } from "../src/live/buff.js";
 import { openCard } from "./outstanding.js";
 import { serially as queued } from "./serial.js";
+import { snagCheck } from "./damage-check.js";
 import { playAbility, punishReady, aimedAt, areaRecipients, healSelf, holdState, isActiveGM, registerGMWork, viaActiveGM, postCard, postEffectCard, postModeCard, postSkillCard, sameLevel, targetedEvent, targetedSetsOff, tokensAround } from "./live.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -296,6 +297,7 @@ async function onMove(token, movement) {
     const grid = gridOf(scene);
     const path = pathPositions([movement.origin, ...waypoints], { size: grid.size });
     const squares = path.length - 1;
+    if (squares > 0) await snagTrigger(token, combat, "left an adjacent square", path.slice(0, -1));
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         // (Not across the scene's levels — Astra, 2026-12-20.)
         if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
@@ -409,6 +411,49 @@ async function onMove(token, movement) {
     }
 }
 
+// Keep the Strike and its matching HP loss in the same serialized chat stream.
+// A second attack closes the window, including a miss or a ranged Strike.
+const painfulHits = new WeakMap();
+async function woundTrigger(message, token, combat, context, origin) {
+    if (context?.type === "attack-roll" || context?.type === "spell-attack-roll") {
+        painfulHits.delete(token);
+        if (context.type !== "attack-roll" || !origin?.uuid || !context.target?.token ||
+            !["success", "criticalSuccess"].includes(context.outcome) ||
+            !(context.options?.includes("item:melee") || context.domains?.includes("melee-attack-roll"))) return;
+        const owner = reactors(token.parent, combat).find(r => r.token === token);
+        const wound = owner?.reactions.find(r => r.plan.painfulWound);
+        if (!wound) return;
+        const target = token.parent.tokens.find(t => t.uuid === context.target.token);
+        if (target?.actor && (!context.target.actor || target.actor.uuid === context.target.actor))
+            painfulHits.set(token, { combat, round: combat.round, turn: combat.turn, source: token.actor.uuid,
+                victim: target.actor.uuid, target: target.uuid, weapon: origin.uuid, item: wound.item.uuid });
+    }
+    if (context?.type !== "damage-taken" || !origin?.uuid) return;
+    const applied = message.flags.pf2e.appliedDamage;
+    if (!applied || applied.isHealing || applied.uuid !== token.actor?.uuid) return;
+    for (const monster of token.parent.tokens) {
+        const hit = painfulHits.get(monster);
+        if (!hit || hit.weapon !== origin.uuid || hit.target !== token.uuid || hit.victim !== applied.uuid) continue;
+        painfulHits.delete(monster);
+        if (hit.combat !== combat || hit.round !== combat.round || hit.turn !== combat.turn || hit.source !== monster.actor?.uuid ||
+            !applied.updates?.some(u => ["system.attributes.hp.value", "system.attributes.hp.temp"].includes(u.path) && u.value > 0)) continue;
+        const owner = reactors(token.parent, combat).find(r => r.token === monster);
+        const wound = owner?.reactions.find(r => r.item.uuid === hit.item && r.plan.painfulWound);
+        if (wound) await offer({ kind: "card", item: wound.item, monster, actor: owner.actor, target: token,
+            trigger: "took damage from its melee Strike", encounter: combat });
+    }
+}
+
+async function snagTrigger(token, combat, trigger, positions = [null]) {
+    const grid = gridOf(token.parent);
+    for (const { token: monster, actor, reactions } of reactors(token.parent, combat)) {
+        const snag = reactions.find(r => r.plan.snagPenalty);
+        if (!snag || actor.uuid === token.actor?.uuid || !sameLevel(monster, token)) continue;
+        if (positions.some(at => distanceFeet(box(monster, grid.size), box(token, grid.size, at ?? undefined), grid) <= 5))
+            await offer({ kind: "card", item: snag.item, monster, actor, target: token, trigger, encounter: combat });
+    }
+}
+
 async function onMessage(message) {
     if (message.flags?.[MODULE_ID]) return;
     const context = message.flags?.pf2e?.context;
@@ -417,6 +462,14 @@ async function onMessage(message) {
     const scene = token?.parent;
     const combat = scene && runningCombat(scene);
     if (!combat || !inEncounter(combat).has(token.id)) return;
+    if (["attack-roll", "spell-attack-roll", "damage-taken"].includes(context?.type))
+        await woundTrigger(message, token, combat, context, origin);
+    const rangedAttack = ["attack-roll", "spell-attack-roll"].includes(context?.type) &&
+        (context.options?.includes("item:ranged") || context.domains?.includes("ranged-attack-roll"));
+    const actionTraits = !context?.type || ["spell-cast", "action"].includes(context.type)
+        ? message.item?.system?.traits?.value ?? [] : context.type === "skill-check" ? (context.traits ?? []).map(t => t.name ?? t) : [];
+    if (rangedAttack || actionTraits.some(t => ["manipulate", "move"].includes(t)))
+        await snagTrigger(token, combat, rangedAttack ? "made a ranged attack" : "used a manipulate or move action");
     if (["failure", "criticalFailure"].includes(context?.outcome) &&
         ["attack-roll", "spell-attack-roll", "saving-throw", "skill-check"].includes(context.type)) {
         for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
@@ -2004,6 +2057,9 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             return settle(message, state, "used", result);
         }
         const target = state.target ? await fromUuid(state.target.tokenUuid) : null;
+        if (plan.snagPenalty) plan = await snagCheck(plan);
+        if (plan.snagPenalty || plan.painfulWound)
+            plan = { ...plan, targeting: { ...plan.targeting, target: "the triggering creature" } };
         const area = plan.targeting?.area;
         // (Its own Strike's: the creature it hit, or around it: "a 10-foot burst centered on the target".)
         // (Batch 82: a PF2e effect on itself, Curl Up's; on its allies with no area, Brutal Rally's "All allies that can see the gang

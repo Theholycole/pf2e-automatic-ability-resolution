@@ -59,8 +59,8 @@ test("self-healing left alone: another's healing, after a Strike or with damage 
 const armed = (id) => ({ ...adventure, items: texts[id].strikes.map((strike) => ({ type: "melee", name: strike.name, system: { traits: { value: strike.traits }, range: strike.range ?? null } })) });
 test("strike assist: Wicked Blow's scythe, Sudden Throw's ranged Strike, Silencing Strike's only melee Strike — the printed words, damage types kept", () => {
     const blow = plan(139, armed(139));
-    assert.deepEqual([blow.builtin, blow.strike, blow.strikeAssist, blow.actions], ["strike-activity", "Scythe", true, 2]);
-    assert.match(blow.gmText, /takes 3d6 bleed damage and is Doomed 1/);
+    assert.deepEqual([blow.builtin, blow.strike, blow.series.perVictim.gate, blow.actions], ["strike-activity", "Scythe", "damaged", 2]);
+    assert.equal(blow.series.perVictim.plan.resolution.outcomes.success.damage.formulas[0].formula, "3d6[persistent,bleed]");
     assert.equal(plan(95, armed(95)).strike, "ranged");
     // (Recheck 22: "He makes a Strike" — any of its Strikes, the thrown Harrow Card too.)
     assert.deepEqual([plan(553, armed(553)).anyStrike, plan(553, armed(553)).strike], [true, null]);
