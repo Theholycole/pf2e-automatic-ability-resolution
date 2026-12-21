@@ -135,14 +135,19 @@ export async function placeToken(placed, move, { pick = clickedSquare, actorUuid
             if ((refused = problem())) return warn(refused);
             if ((refused = placementRefusal(squaresFor(token, move, near), point, move.feet))) return warn(`${refused} Use the button again.`);
             const to = { x: point.x, y: point.y, ...(rise ? { elevation } : {}) };
+            let refusedOutright = false;
             try {
-                await token.update({ ...to, action: move.action ?? "walk" }, { animate: move.action !== "blink", [ID]: move.step ? { step: true } : {} });
-            } catch { /* Read back below. */ }
+                const result = await token.update({ ...to, action: move.action ?? "walk" }, { animate: move.action !== "blink", [ID]: move.step ? { step: true } : {} });
+                refusedOutright = result === undefined && token.x === start.x && token.y === start.y;
+            } catch { refusedOutright = token.x === start.x && token.y === start.y; }
             // (Live e7, 12-20: Foundry v14 records a token's movement after the update resolves — its place read back over a few seconds.)
             const there = () => token.x === to.x && token.y === to.y && Number(token.elevation ?? 0) === elevation;
             for (let tries = 0; tries < 40 && !there(); tries++) await new Promise((resolve) => setTimeout(resolve, 100));
-            if (!there()) return warn(`${token.name} couldn't be moved there. Check it and move it by hand.`);
-            return true;
+            if (there()) return true;
+            // (Astra's move recheck: a move that may still land isn't a failure — "unsure", for the GM to settle; only a refused update is.)
+            if (refusedOutright) return warn(`${token.name} couldn't be moved there. Move it by hand if it should.`);
+            warn(`${token.name} hasn't arrived yet — check where it is before pressing again.`);
+            return "unsure";
         }
     } finally {
         hide();
@@ -154,13 +159,13 @@ export async function placeToken(placed, move, { pick = clickedSquare, actorUuid
 
 // plan.moves: [{ when: "before" | "after" | "during", needs?: "hit" | "strike", near?: "target", choices: [{ label, feet, action, rise?,
 // step?, basicLeap?, manual? }] }] → its card, GM-only, bound to this use (when, and the creature it's aimed at).
-export async function postMoves({ item, plan, sourceToken, target = null }) {
+export async function postMoves({ item, plan, sourceToken, target = null, useId = null }) {
     const token = docOf(sourceToken);
     if (!token?.uuid || !plan?.moves?.length) return null;
     const speed = Number(item.actor?.system?.movement?.speeds?.land?.value ?? item.actor?.system?.attributes?.speed?.value ?? item.actor?.attributes?.speed?.value) || 0;
     const moves = plan.moves.map((group) => ({ when: group.when, needs: group.needs ?? null, near: group.near ?? null, required: Boolean(group.required), done: false, choices: group.choices.flatMap((choice) => moveChoices(choice, speed)) }));
     const aimed = docOf(target);
-    const state = { kind: "move", status: "applied", gmOnly: true, at: Date.now(), strike: plan.strike ?? null, source: { tokenUuid: token.uuid, actorUuid: item.actor.uuid, name: token.name }, ability: { uuid: item.uuid, name: item.name }, targets: aimed?.uuid ? [{ name: aimed.name, tokenUuid: aimed.uuid, actorUuid: aimed.actor?.uuid ?? null }] : [], moves, plan: { moveCard: true }, results: [] };
+    const state = { kind: "move", status: "applied", gmOnly: true, at: Date.now(), useId, strike: plan.strike ?? null, source: { tokenUuid: token.uuid, actorUuid: item.actor.uuid, name: token.name }, ability: { uuid: item.uuid, name: item.name }, targets: aimed?.uuid ? [{ name: aimed.name, tokenUuid: aimed.uuid, actorUuid: aimed.actor?.uuid ?? null }] : [], moves, plan: { moveCard: true }, results: [] };
     return ChatMessage.create({ speaker: { alias: "GM" }, whisper: ChatMessage.getWhisperRecipients("GM").map((user) => user.id), content: cardHTML(state), flags: { [ID]: { card: state } } });
 }
 
@@ -174,14 +179,16 @@ async function save(message, next, check) {
 }
 const held = (mark) => mark && mark !== true && Date.now() - Number(mark.at ?? 0) < RESERVE;
 const spot = (token) => ({ x: token.x, y: token.y, elevation: Number(token.elevation ?? 0) });
-const sameSpot = (a, b) => a && b && a.x === b.x && a.y === b.y && a.elevation === b.elevation;
-// (Astra's move recheck: a reservation left behind — the card's last save refused, a client gone — is reconciled, never just reused: a token no
-// longer where it was when reserved has made that move.)
-const leftBehind = (mark, token) => mark && mark !== true && !held(mark) && mark.from && !sameSpot(mark.from, spot(token));
+// (Astra's move rechecks: a move attempted but never confirmed — the card's last save refused, a client gone, a token not yet arrived — is the
+// GM's to settle; neither the clock nor where the token stands now proves it didn't happen.)
+const unsettled = (mark) => mark && mark !== true && (mark.uncertain || !held(mark));
+async function settle(name, label) {
+    return confirms(name, `${label} was started and never confirmed. Did it happen? (Yes marks it done; No lets you place it now.)`);
+}
 
 // The GM's press on one choice: reserved on the card first, placed, then marked done (or freed again when it didn't move).
 // strikeSince(actorUuid, at) → { outcome, target } of its Strike since the card, or null (live.js's record of Strikes).
-export async function pressMove(message, state, data, { pick, strikeSince = () => null } = {}) {
+export async function pressMove(message, state, data, { pick, strikeFor = () => null } = {}) {
     const index = Number(data.group);
     const key = `${message.id}:${index}`;
     if (busy.has(key)) throw new Error("That move is being placed.");
@@ -192,18 +199,18 @@ export async function pressMove(message, state, data, { pick, strikeSince = () =
         const choice = group?.choices?.[Number(data.choice)];
         if (!group || !choice) throw new Error("That move isn't on this card.");
         if (group.done === true) throw new Error("That move was already made.");
-        if (held(group.done)) throw new Error("That move is being placed.");
+        if (held(group.done) && !group.done.uncertain) throw new Error("That move is being placed.");
         const token = await fromUuid(current.source.tokenUuid);
         if (!token || token.actor?.uuid !== current.source.actorUuid) throw new Error("Its token isn't on the scene, or is another creature now.");
-        if (leftBehind(group.done, token)) {
-            await save(message, { ...current, moves: current.moves.map((each, at) => (at === index ? { ...each, done: true } : each)) }, (card) => card?.moves?.[index]?.done === true);
-            throw new Error("That move was already made (its token moved after it was reserved).");
+        if (unsettled(group.done) && await settle(current.ability.name, "That move")) {
+            if (!await save(message, { ...current, moves: current.moves.map((each, at) => (at === index ? { ...each, done: true } : each)) }, (card) => card?.moves?.[index]?.done === true)) ui.notifications?.warn?.("The card couldn't be marked — note that move as made.");
+            return null;
         }
         // (Astra's move review: bound to its Strike — a move before it only until it's made; after it only once it's made (a hit where the
         // text needs one), at the creature it's aimed at.)
-        // (Astra's move recheck: its own Strike — from this token, with the weapon the ability names — not any of its Strikes since.)
-        const seen = strikeSince(current.source.actorUuid, current.at);
-        const struck = seen && (!seen.from || seen.from === current.source.tokenUuid) && (!current.strike || !seen.weapon || seen.weapon.toLowerCase() === String(current.strike).toLowerCase()) ? seen : null;
+        // (Astra's move rechecks: this use's own Strike — recorded against the use itself, never matched by time; none recorded is no Strike.)
+        const seen = current.useId ? strikeFor(current.useId) : null;
+        const struck = seen && seen.from === current.source.tokenUuid && (!current.strike || (seen.weapon && seen.weapon.toLowerCase() === String(current.strike).toLowerCase())) ? seen : null;
         const bound = current.targets?.[0] ?? null;
         if (group.when === "before" && struck) throw new Error("Its Strike was already made — this move came before it. Move it by hand if it truly hadn't.");
         if (group.when === "after") {
@@ -219,6 +226,10 @@ export async function pressMove(message, state, data, { pick, strikeSince = () =
         const mark = { by: game.user?.id ?? null, at: Date.now(), from: spot(token) };
         if (!await save(message, reserve(mark), (card) => card?.moves?.[index]?.done?.at === mark.at)) throw new Error("The card couldn't be saved, so nothing was moved.");
         const landed = choice.manual ? await confirms(current.ability.name, `${choice.label}: has it moved?`) : await placeToken(token, choice, { pick, actorUuid: current.source.actorUuid, near });
+        if (landed === "unsure") {
+            await save(message, reserve({ ...mark, uncertain: true }), (card) => card?.moves?.[index]?.done?.uncertain === true);
+            return null;
+        }
         if (!landed) {
             await save(message, reserve(false), (card) => card?.moves?.[index]?.done === false);
             return null;
@@ -242,14 +253,14 @@ export async function pressTeleport(message, state, data, { pick } = {}) {
         const spec = current.plan?.teleportAfter;
         if (!spec) throw new Error("This card has no teleport.");
         if (current.teleported?.[who] === true) throw new Error("That teleport was already made.");
-        if (held(current.teleported?.[who])) throw new Error("That teleport is being placed.");
+        if (held(current.teleported?.[who]) && !current.teleported[who].uncertain) throw new Error("That teleport is being placed.");
         const row = current.targets?.[0];
         const actorUuid = who === "self" ? current.source.actorUuid : row?.actorUuid;
         const token = await fromUuid(who === "self" ? current.source.tokenUuid : row?.tokenUuid);
         if (!token || !actorUuid || token.actor?.uuid !== actorUuid) throw new Error("Its token isn't on the scene, or is another creature now.");
-        if (leftBehind(current.teleported?.[who], token)) {
-            await save(message, { ...current, teleported: { ...(current.teleported ?? {}), [who]: true } }, (card) => card?.teleported?.[who] === true);
-            throw new Error("That teleport was already made (its token moved after it was reserved).");
+        if (unsettled(current.teleported?.[who]) && await settle(current.ability.name, "That teleport")) {
+            if (!await save(message, { ...current, teleported: { ...(current.teleported ?? {}), [who]: true } }, (card) => card?.teleported?.[who] === true)) ui.notifications?.warn?.("The card couldn't be marked — note that teleport as made.");
+            return null;
         }
         // (Astra's move review: "An unwilling creature can resist" — a willing one goes without its save.)
         // (Astra's move recheck: a willing creature rolls nothing — its button there before any save.)
@@ -258,6 +269,10 @@ export async function pressTeleport(message, state, data, { pick } = {}) {
         const mark = { by: game.user?.id ?? null, at: Date.now(), from: spot(token) };
         if (!await save(message, reserve(mark), (card) => card?.teleported?.[who]?.at === mark.at)) throw new Error("The card couldn't be saved, so nothing was moved.");
         const landed = await placeToken(token, { label: `${current.ability.name}: teleport`, feet: spec.feet, action: "blink" }, { pick, actorUuid, safe: who === "target" ? "Is that square safe for it — not hazardous terrain, and somewhere it can stand?" : null });
+        if (landed === "unsure") {
+            await save(message, reserve({ ...mark, uncertain: true }), (card) => card?.teleported?.[who]?.uncertain === true);
+            return null;
+        }
         if (!landed) {
             await save(message, reserve(false), (card) => card?.teleported?.[who] === false);
             return null;
@@ -270,9 +285,9 @@ export async function pressTeleport(message, state, data, { pick } = {}) {
     }
 }
 
-// (Astra's move recheck: "Steps and then makes a … Strike" — its rider only when the move its card required came first.) The latest move card
-// for this creature's use since `at`: true when every required move before its Strike was made (or there's no such card).
-export function requiredMovesMade(actorUuid, at) {
-    const card = [...(globalThis.game?.messages ?? [])].map((message) => message?.flags?.[ID]?.card).filter((card) => card?.kind === "move" && card.source?.actorUuid === actorUuid && Number(card.at) >= Number(at) - 5000).at(-1);
-    return !card || card.moves.every((group) => !group.required || group.when !== "before" || group.done === true);
+// (Astra's move rechecks: "Steps and then makes a … Strike" — its rider only when the move its card required came first.) The use's own move
+// card, by its message id: true when every required move before its Strike was made; a card missing (never posted, deleted) is not.
+export function requiredMovesMade(cardId) {
+    const card = cardId ? globalThis.game?.messages?.get?.(cardId)?.flags?.[ID]?.card : null;
+    return Boolean(card?.kind === "move" && card.moves.every((group) => !group.required || group.when !== "before" || group.done === true));
 }

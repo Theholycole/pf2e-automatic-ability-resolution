@@ -116,7 +116,7 @@ test("the move card: bound to its Strike; reserved before moving, so a card that
     place(glaz);
     posted.length = 0;
     const item = { uuid: "Item.k", name: "Knuckle Knock", actor: glaz.actor };
-    await postMoves({ item, plan: { moves: [{ when: "before", choices: [{ basicLeap: true }, { label: "Stride or Climb instead (move its token)", manual: true }] }, { when: "after", needs: "hit", choices: [{ basicLeap: true }] }] }, sourceToken: glaz });
+    await postMoves({ item, useId: "use-1", plan: { moves: [{ when: "before", choices: [{ basicLeap: true }, { label: "Stride or Climb instead (move its token)", manual: true }] }, { when: "after", needs: "hit", choices: [{ basicLeap: true }] }] }, sourceToken: glaz });
     const message = messageOf(posted[0]);
     const state = message.flags[ID].card;
     assert.deepEqual(state.moves.map((group) => group.choices.map((choice) => choice.label)), [["Leap: up to 10 feet across", "Leap up: 5 feet across, up to 3 feet up", "Stride or Climb instead (move its token)"], ["Leap: up to 10 feet across", "Leap up: 5 feet across, up to 3 feet up"]]);
@@ -127,23 +127,23 @@ test("the move card: bound to its Strike; reserved before moving, so a card that
     assert.equal(glaz.x, 500);
     // (After its Strike: refused until a hit is seen, unless the GM says it hit.)
     let struck = null;
-    const strikeSince = () => struck;
-    struck = { outcome: "failure", target: null };
-    assert.equal(await pressMove(message, state, { group: "1", choice: "0" }, { strikeSince, pick: async () => ({ x: 700, y: 500 }) }), null);
+    const strikeFor = () => struck;
+    struck = { outcome: "failure", target: null, from: glaz.uuid };
+    assert.equal(await pressMove(message, state, { group: "1", choice: "0" }, { strikeFor, pick: async () => ({ x: 700, y: 500 }) }), null);
     assert.equal(glaz.x, 500);
     // (Before its Strike: refused once it's made.)
-    await assert.rejects(pressMove(message, state, { group: "0", choice: "0" }, { strikeSince, pick: async () => ({ x: 700, y: 500 }) }), /already made/);
+    await assert.rejects(pressMove(message, state, { group: "0", choice: "0" }, { strikeFor, pick: async () => ({ x: 700, y: 500 }) }), /already made/);
     struck = null;
-    const next = await pressMove(message, state, { group: "0", choice: "0" }, { strikeSince, pick: async () => ({ x: 700, y: 500 }) });
+    const next = await pressMove(message, state, { group: "0", choice: "0" }, { strikeFor, pick: async () => ({ x: 700, y: 500 }) });
     assert.deepEqual([next.moves[0].done, next.moves[1].done, glaz.x], [true, false, 700]);
-    await assert.rejects(pressMove(message, state, { group: "0", choice: "1" }, { strikeSince }), /already made/);
-    struck = { outcome: "success", target: null };
-    assert.ok(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeSince, pick: async () => ({ x: 800, y: 500 }) }));
+    await assert.rejects(pressMove(message, state, { group: "0", choice: "1" }, { strikeFor }), /already made/);
+    struck = { outcome: "success", target: null, from: glaz.uuid };
+    assert.ok(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeFor, pick: async () => ({ x: 800, y: 500 }) }));
     assert.equal(glaz.x, 800);
     // (A pick given up frees the move again.)
     const other = messageOf(posted[0]);
     struck = null;
-    assert.equal(await pressMove(other, other.flags[ID].card, { group: "0", choice: "0" }, { strikeSince, pick: async () => null }), null);
+    assert.equal(await pressMove(other, other.flags[ID].card, { group: "0", choice: "0" }, { strikeFor, pick: async () => null }), null);
     assert.equal(other.flags[ID].card.moves[0].done, false);
 });
 
@@ -204,7 +204,7 @@ test("Astra's move recheck: a reservation left behind is reconciled; only its ow
     place(glaz);
     posted.length = 0;
     const item = { uuid: "Item.k2", name: "Knuckle Knock", actor: glaz.actor };
-    await postMoves({ item, plan: { strike: "buzz-saw knuckles", moves: [{ when: "before", required: true, choices: [{ label: "Step", feet: 5, action: "walk" }] }, { when: "after", needs: "hit", choices: [{ label: "Step", feet: 5, action: "walk" }] }] }, sourceToken: glaz });
+    await postMoves({ item, useId: "use-2", plan: { strike: "buzz-saw knuckles", moves: [{ when: "before", required: true, choices: [{ label: "Step", feet: 5, action: "walk" }] }, { when: "after", needs: "hit", choices: [{ label: "Step", feet: 5, action: "walk" }] }] }, sourceToken: glaz });
     const message = messageOf(posted[0]);
     // (The final save refused: it moved, its reservation stays; 181 s later the press finds the token gone from where it was — no second move.)
     const real = message.update;
@@ -213,24 +213,41 @@ test("Astra's move recheck: a reservation left behind is reconciled; only its ow
     const moved = await pressMove(message, message.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 600, y: 500 }) });
     assert.equal(glaz.x, 600);
     assert.equal(moved.moves[0].done, true);
-    assert.equal(message.flags[ID].card.moves[0].done.from.x, 500);
     message.flags[ID].card.moves[0].done.at -= 181000;
     message.update = real;
-    await assert.rejects(pressMove(message, message.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 700, y: 500 }) }), /already made/);
-    assert.deepEqual([glaz.x, message.flags[ID].card.moves[0].done], [600, true]);
+    // (Back where it started meanwhile: still the GM's to settle — a yes marks it done and nothing moves.)
+    glaz.x = 500;
+    answers.confirm = [true];
+    assert.equal(await pressMove(message, message.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 400, y: 500 }) }), null);
+    assert.deepEqual([glaz.x, message.flags[ID].card.moves[0].done], [500, true]);
+    glaz.x = 600;
+    // (A token that hasn't arrived within the read-back: unsure — kept for the GM, never freed; a No then lets it be placed.)
+    const slow = messageOf(posted[0]);
+    const realUpdate = glaz.update;
+    glaz.update = async (data, options) => { glaz.updates.push([data, options]); setTimeout(() => Object.assign(glaz, { x: data.x, y: data.y }), 4200); return glaz; };
+    assert.equal(await pressMove(slow, slow.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 700, y: 500 }) }), null);
+    assert.equal(slow.flags[ID].card.moves[0].done.uncertain, true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    glaz.update = realUpdate;
+    answers.confirm = [false];
+    assert.ok(await pressMove(slow, slow.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 800, y: 500 }) }));
+    assert.equal(glaz.x, 800);
     // (A hit with another weapon, or by another token, isn't its Strike: the GM asked, and a no moves nothing.)
     answers.confirm = [false, false];
-    assert.equal(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeSince: () => ({ outcome: "success", weapon: "Dagger", from: glaz.uuid }), pick: async () => ({ x: 700, y: 500 }) }), null);
-    assert.equal(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeSince: () => ({ outcome: "success", weapon: "Buzz-Saw Knuckles", from: "Scene.s.Token.Twin" }), pick: async () => ({ x: 700, y: 500 }) }), null);
-    assert.ok(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeSince: () => ({ outcome: "success", weapon: "Buzz-Saw Knuckles", from: glaz.uuid }), pick: async () => ({ x: 700, y: 500 }) }));
+    assert.equal(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeFor: () => ({ outcome: "success", weapon: "Dagger", from: glaz.uuid }), pick: async () => ({ x: 700, y: 500 }) }), null);
+    assert.equal(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeFor: () => ({ outcome: "success", weapon: "Buzz-Saw Knuckles", from: "Scene.s.Token.Twin" }), pick: async () => ({ x: 700, y: 500 }) }), null);
+    assert.ok(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeFor: () => ({ outcome: "success", weapon: "Buzz-Saw Knuckles", from: glaz.uuid }), pick: async () => ({ x: 700, y: 500 }) }));
     // (Required moves: read from the card in the chat.)
     const { requiredMovesMade } = await import("../scripts/placement.js");
-    game.messages = [message];
-    assert.equal(requiredMovesMade(glaz.actor.uuid, message.flags[ID].card.at), true);
     const fresh = messageOf(posted[0]);
-    game.messages = [fresh];
-    assert.equal(requiredMovesMade(glaz.actor.uuid, fresh.flags[ID].card.at), false);
+    game.messages = new Map([[message.id, message], [fresh.id, fresh]]);
+    assert.equal(requiredMovesMade(message.id), true);
+    assert.equal(requiredMovesMade(fresh.id), false);
+    assert.equal(requiredMovesMade(null), false);
     game.messages = new Map();
+    // (No Strike recorded for this use: not a Strike — the GM asked.)
+    answers.confirm = [false];
+    assert.equal(await pressMove(fresh, fresh.flags[ID].card, { group: "1", choice: "0" }, { pick: async () => ({ x: 900, y: 500 }) }), null);
     // (Unified Timeline before any save: a willing creature's button, the GM asked.)
     const ancient = tokenOf("Ancient2", 1000, 1000);
     const hero = tokenOf("Hero2", 1100, 1000);

@@ -1199,13 +1199,16 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         } finally { atUseBusy.delete(useKey); }
     }
     // (Follow-up audit C3-move-manual: its Leap or Step, a card for the GM to place on the canvas.)
-    if (plan?.builtin === "strike-activity" && plan.moves?.length && sourceToken) await postMoves({ item, plan, sourceToken, target: plan.bindTarget && chosenTargets.length === 1 ? chosenTargets[0] : null });
+    // (Astra's move rechecks: the card and the use bound by an id — its Strike recorded against that use, its required move read from that card.)
+    const moveUse = plan?.builtin === "strike-activity" && plan.moves?.length && sourceToken ? (globalThis.foundry?.utils?.randomID?.() ?? Math.random().toString(36).slice(2)) : null;
+    const moveCard = moveUse ? await postMoves({ item, plan, sourceToken, target: plan.bindTarget && chosenTargets.length === 1 ? chosenTargets[0] : null, useId: moveUse }) : null;
     // (Batch 108: what its Strike gains for the roll — deadly or fatal, counting as more attacks — a note for the GM.)
     // (Batch 109: only at an animal or humanoid, Flay's.)
     // (Batch 112: what its text leaves the GM — the armor it damages, the cover it ignores.)
     if (plan?.builtin === "strike-activity" && (plan.deadly || plan.fatal || plan.countsAs > 1 || plan.targetTraits?.length || plan.attackBonus || plan.notes?.length)) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${[plan.targetTraits?.length ? `only at ${plan.targetTraits.map((trait) => (/^[aeiou]/.test(trait) ? `an ${trait}` : `a ${trait}`)).join(" or ")}` : null, plan.attackBonus ? `its Strike at ${plan.attackBonus > 0 ? "+" : "−"}${Math.abs(plan.attackBonus)} to the attack roll` : null, plan.deadly ? `its Strike gains deadly d${plan.deadly}` : null, plan.fatal ? `its Strike gains fatal d${plan.fatal}` : null, plan.countsAs > 1 ? `it counts as ${plan.countsAs} attacks for the multiple attack penalty` : null].filter(Boolean).join("; ") || (plan.strikes?.length > 1 ? `${plan.strikes.length} Strikes as usual` : "its Strike as usual")}.`, ...(plan.notes ?? [])]);
     // A Strike activity with more on a hit (Intimidating Strike): its results wait for the creature's Strike.
-    if (plan?.builtin === "strike-activity" && (plan.hitAction || plan.series || activityRider(plan, { targetProne: true, targetTraits: (plan.onHit?.vsTraits ?? []).flatMap((entry) => entry.traits) }))) {
+    // (C3-move-manual recheck: a Strike whose only extra is its sheet's own switch — Gaseous Smash's — armed and bound here too.)
+    if (plan?.builtin === "strike-activity" && (plan.hitAction || plan.series || plan.nativeToggle || activityRider(plan, { targetProne: true, targetTraits: (plan.onHit?.vsTraits ?? []).flatMap((entry) => entry.traits) }))) {
         // (Follow-up audit A2, Overhand Smash: its sheet's own toggle on for this Strike — put back after its damage, a miss, or the wait running out.)
         // (Recheck 103: the old use retired first, its own toggle back — then this one armed. Bound to its token and encounter turn whoever
         // owns the toggle.)
@@ -1216,7 +1219,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         closeSweep(item.actor.uuid);
         const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike, plan.series?.count ?? 1) : null;
         const at = Date.now();
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]), boundActor: chosenTargets[0].actor?.uuid ?? null } : {}), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, moveUse, moveCard: moveCard?.id ?? null, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]), boundActor: chosenTargets[0].actor?.uuid ?? null } : {}), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
         if (plan.series && (plan.series.count > 2 || plan.series.maneuvers)) await seriesEndNote(item, sourceToken, at);
         // (Recheck B2: an earlier use's counter, still waiting for its last damage, gone before this use's first Strike; and any other module
         // counter from an earlier use.)
@@ -2451,10 +2454,8 @@ async function previousUse(item, plan, source, targets, prior, window) {
 
 const lastStrikes = new Map();
 // (Astra's move review: a move card's Strike — the creature's last Strike since the card, its degree and the creature it was at.)
-export function strikeSince(actorUuid, at) {
-    const last = lastStrikes.get(actorUuid);
-    return last && last.at >= at ? { outcome: last.context?.outcome ?? null, target: last.victim?.actor ?? null, weapon: last.strike?.name ?? null, from: last.from ?? null } : null;
-}
+const useStrikes = new Map();
+export const strikeFor = (useId) => useStrikes.get(useId) ?? null;
 // (Recheck 102) A strict follow-up's hit while its card is being posted — a second press doesn't take it too.
 const reservedHits = new Set();
 // (Recheck 102) Why a strict follow-up can't use this hit: another token of the same creature made it, or it was an earlier turn.
@@ -2719,12 +2720,28 @@ export async function cardsForRiders(message) {
         const seriesStrikeRoll = pending.plan.series && !spellRoll && ["weapon", "melee"].includes(strike?.type) && strikeMatches(pending.plan, strike);
         // (Recheck 106: any other attack between — a spell's too — ends it.)
         // (Recheck B2: its toggle back and its counter released at once.)
+        // (Astra's move rechecks: this use's own Strike, recorded against it for its move card; a required move not made first — the GM asked —
+        // ends the use, its switched-on bonus back off before any damage.)
+        const ownStrike = !spellAttack && (seriesStrikeRoll || (!pending.plan.series && (granted || strikeMatches(pending.plan, strike)))) && (!pending.boundTarget || (context.target?.token === pending.boundTarget && (!pending.boundActor || target?.actor?.uuid === pending.boundActor)));
+        if (ownStrike && pending.moveUse) {
+            useStrikes.set(pending.moveUse, { outcome: context.outcome ?? null, target: target?.actor?.uuid ?? null, weapon: used?.name ?? null, from: uuidOf(message.token) });
+            if (useStrikes.size > 200) useStrikes.delete(useStrikes.keys().next().value);
+            if (pending.plan.moves.some((group) => group.required && group.when === "before") && !requiredMovesMade(pending.moveCard)
+                && !await gmConfirms(pending.item.name, "Its move wasn't placed from its card before this Strike. Did it move first, as printed?")) {
+                pendingActivities.delete(actor.uuid);
+                if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle);
+                await noteToGM(actor, message.token ?? pending.token, [`<strong>${htmlEscape(pending.item.name)}</strong>: no move first, so nothing more from this Strike${pending.toggle ? " — its damage switch is back off" : ""}.`]);
+                return;
+            }
+        }
         if (pending.plan.series && !seriesStrikeRoll) { pendingActivities.delete(actor.uuid); if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle); await releaseCounter(actor, pending); seriesAfterAttack(actor); if (pending.plan.series.perVictim) await finishSeries(pending, actor, message.token ?? pending.token ?? null); }
         if (seriesStrikeRoll && !spellAttack) await seriesStrike(message, pending, { actor, strike: used, target, targetToken, context, hit });
         else if (pending.plan.series) { /* not one of its Strikes */ }
         // (Astra's C4 review: used against one creature — a Strike at another gets nothing from it, and the use waits for its own Strike.)
         else if (!spellAttack && pending.boundTarget && (granted || strikeMatches(pending.plan, strike)) && (context.target?.token !== pending.boundTarget || (pending.boundActor && target?.actor?.uuid !== pending.boundActor))) {
-            await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(pending.item.name)}</strong>: that Strike wasn't at the creature it was used against — nothing from ${htmlEscape(pending.item.name)}.`]);
+            // (Astra's move recheck: its switched-on bonus would reach this Strike's damage — back off now; said so for its own Strike.)
+            if (pending.toggle) await restoreToggle(actor.uuid, pending.toggle);
+            await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(pending.item.name)}</strong>: that Strike wasn't at the creature it was used against — nothing from ${htmlEscape(pending.item.name)}${pending.toggle ? "; its damage switch is back off, so add its bonus by hand if its own Strike follows" : ""}.`]);
         }
         // (Astra's C4 review, My Fight!: its void bolt only when the creature is beyond its melee reach.)
         else if (!spellAttack && pending.plan.farStrike && strikeMatches(pending.plan, strike) && target && (String(used?.name ?? "").toLowerCase() === pending.plan.farStrike) === withinMeleeReach(message.token ?? pending.token, target, actor)) {
@@ -3333,11 +3350,6 @@ async function resolveHit(message, pending, { actor, strike, target, targetToken
 
 async function activityCard(message, pending, { actor, strike, target, targetToken, context }) {
     if (pending.plan.hitAction) return resolveHit(message, pending, { actor, strike, target, targetToken, context });
-    // (Astra's move recheck: Impaling Strike "Steps and then makes" its Strike — its rider only after that Step, or the GM's word it moved.)
-    if (pending.plan.moves?.some((group) => group.required && group.when === "before") && !requiredMovesMade(actor.uuid, pending.at)
-        && !await gmConfirms(pending.item.name, "Its move wasn't placed from its card before this Strike. Did it move first, as printed?")) {
-        return noteToGM(actor, message.token ?? pending.token, [`${pending.item.name}: no move first, so nothing more from this Strike.`]);
-    }
     // (Astra's C3 review, Running Poison Strike: "no effect on a Strike that already deals poison damage" — its Strike's own damage read.)
     const unless = pending.plan.onHit?.unlessType;
     if (unless && Object.values(strike.system?.damageRolls ?? {}).some((roll) => roll?.damageType === unless)) {
@@ -3668,7 +3680,7 @@ async function press(message, action, targetId, data = {}) {
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
     if (action === "object-exit") return exitObject(message, state, encounterOf, startRecharge);
-    if (action === "move-pick") return pressMove(message, state, data, { strikeSince });
+    if (action === "move-pick") return pressMove(message, state, data, { strikeFor });
     if (action === "teleport") return pressTeleport(message, state, data);
     if (action.startsWith("curse-")) return curseEvent(state, action);
     if (action === "plague-return") return plagueReturn(message, state, targetId);

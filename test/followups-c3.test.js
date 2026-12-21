@@ -164,9 +164,17 @@ test("at the table: Running Poison Strike's 2d8 poison on a melee hit, not the c
         fresh();
         c = creature("Knuckle Knock | Glaz Nixbrix");
         [a] = foes("K");
+        // (C3-move-manual recheck: its first move not placed from its card, the GM says no — nothing from its Strike.)
         await live.playAbility(c.item, c.plan, c.t, [a]);
         fresh();
         await attack(c.t, a, c.weapon("Buzz-Saw Knuckles"), "criticalSuccess");
+        assert.equal(cards().length, 0);
+        assert.match(asked.at(-1), /move wasn't placed from its card/);
+        asked.answer = true;
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        fresh();
+        await attack(c.t, a, c.weapon("Buzz-Saw Knuckles"), "criticalSuccess");
+        asked.answer = false;
         const crit = cards()[0];
         // (Its blast card, automatic: the one shared 1d6 fire, never doubled by the Strike's critical hit.)
         assert.deepEqual([crit?.plan.resolution.check.roll, crit?.plan.resolution.sharedDamage.components[0].formula, crit?.plan.resolution.outcomes.success.damage.multiplier], ["automatic", "1d6[fire]", 1]);
@@ -287,6 +295,30 @@ test("Astra's C3 review: precision inside its type's instance; a poison Strike g
             scene.tokens.push(ally, far, near);
             await live.playAbility(c.item, c.plan, c.t, [ally, far]);
             assert.deepEqual(cards().map((card) => card.targets.map((target) => target.name)), [[`Near-${key}`]], key);
+        }
+    } finally { users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; }
+});
+
+// (C3-move-manual recheck, Astra: Gaseous Smash's sheet switch armed at use — off again before any damage when its Leap wasn't made first, or
+// its Strike went at another creature.)
+test("Gaseous Smash: its switched-on bonus back off when its Leap wasn't made, or its Strike is at another creature", async () => {
+    users[0].isSelf = true;
+    useCore();
+    try {
+        for (const wrongTarget of [false, true]) {
+            fresh();
+            const c = creature(Object.keys(FIX).find((key) => key.startsWith("Gaseous Smash")));
+            if (!c.plan.nativeToggle) return;
+            c.t.actor.toggleRollOption = async (domain, option, _id, value) => { (c.t.actor.rollOptions[domain] ??= {})[option] = value; };
+            const [a, b] = foes("Victim", "Other");
+            await live.playAbility(c.item, c.plan, c.t, [a]);
+            const { domain, option } = c.plan.nativeToggle;
+            assert.equal(c.t.actor.rollOptions[domain]?.[option], true, "armed at use");
+            fresh();
+            asked.answer = false;
+            await attack(c.t, wrongTarget ? b : a, c.weapon(c.plan.strike.replace(/\b\w/g, (letter) => letter.toUpperCase())), "success");
+            assert.equal(c.t.actor.rollOptions[domain]?.[option], false, wrongTarget ? "another creature" : "no Leap first");
+            assert.equal(cards().length, 0);
         }
     } finally { users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; }
 });
