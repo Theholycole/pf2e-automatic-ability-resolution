@@ -27,6 +27,7 @@ import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
+import { playExposure, plagueReturn } from "./exposure.js";
 import { playCapsize } from "./vessel.js";
 import { box, gridOf } from "./auras.js";
 import { latestReflectable, reflectedState, remainingRange } from "../src/live/reflect.js";
@@ -645,6 +646,13 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
+    if (plan?.exposure && !isActiveGM()) return;
+    if (["splash", "focus"].includes(plan?.exposure)) return playExposure({
+        item, plan, source: sourceToken, targets: chosenTargets, confirm: confirmPrinted, refusal: recipientRefusal,
+        encounter: encounterOf, post: postCard, uses: usesThisRound
+    });
+    if (plan?.exposure === "plague" && (item.actor?.system?.attributes?.hp?.value !== 0 || sourceToken?.actor?.uuid !== item.actor.uuid))
+        return ui.notifications.warn("Cloud of Plague requires the source token at 0 HP.");
     if (plan?.builtin === "capsize") return isActiveGM() ? playCapsize(item, plan, sourceToken, chosenTargets, sameLevel) : null;
     // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first. Recheck 16: any plan that holds to one creature in
     // reach.)
@@ -3035,7 +3043,7 @@ async function rollTarget(message, target) {
     const item = (castLevel ? null : itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null)) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
-    const secret = state.check.secret || (state.gmOnly && (state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
+    const secret = state.check.secret || (state.gmOnly && (state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
     // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
     if (state.check.kind === "save" && state.check.statistic === "flat") {
         const { Check, CheckModifier } = game.pf2e ?? {};
@@ -3203,6 +3211,7 @@ async function press(message, action, targetId, data = {}) {
     }
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
+    if (action === "plague-return") return plagueReturn(message, state, targetId);
     if (action === "mode") return chooseMode(message, state, Number(data.mode));
     if (action === "cast") return castFromCard(message, state, data);
     // (Batch 142: the damage type the monster picks.)
@@ -3755,6 +3764,9 @@ async function applyCardNow(message) {
             state.applicationId ??= `${message.id ?? "card"}:${Date.now().toString(36)}`;
             // (First save review: a next stage's save gathered — one card per stage for all who must roll it, its damage rolled once.)
             if (change.op === "followUp" && change.plan) {
+                if (["pollen", "splash"].includes(state.plan?.exposure)) {
+                    change.plan = { ...change.plan, lockTargets: true, exposure: "poison-save", traits: change.plan.resolution.afflictionHandoff?.traits ?? [] };
+                }
                 const key = JSON.stringify(change.plan);
                 const group = stages.get(key) ?? { plan: change.plan, targets: [] };
                 group.targets.push(change.target);
@@ -3802,7 +3814,11 @@ async function applyCardNow(message) {
     if (recharge && state.ability.uuid) {
         const item = await fromUuid(state.ability.uuid).catch(() => null);
         const actor = item?.actor ?? (await fromUuid(state.source.actorUuid));
-        if (item && actor) lines.push(await startRecharge({ actor, item, formula: recharge, tokenUuid: state.source.tokenUuid, shares: state.plan?.sharesRecharge ?? null }));
+        if (item && actor) {
+            const encounter = state.plan.exposure === "pollen" && state.source.tokenUuid
+                ? encounterOf(await fromUuid(state.source.tokenUuid).catch(() => null)) : undefined;
+            lines.push(await startRecharge({ actor, item, formula: recharge, tokenUuid: state.source.tokenUuid, shares: state.plan?.sharesRecharge ?? null, encounter }));
+        }
     }
     const names = { source: state.source.name, ...Object.fromEntries(state.targets.map((target) => [target.id, target.name])) };
     // What happened first, then the rolls and reminders.
@@ -4291,12 +4307,14 @@ async function postFollowUp(state, plan, targetIds, stageOf = null) {
     for (const id of targetIds) {
         const target = state.targets.find((entry) => entry.id === id);
         const token = target?.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
-        if (token) { tokens.push(token.object ?? token); present.push(id); } else gone.push(id);
+        if (token && (!plan.lockTargets || target.actorUuid === token.actor?.uuid)) { tokens.push(token.object ?? token); present.push(id); } else gone.push(id);
     }
     if (gone.length) return { lines: [`${gone.map(nameOf).join(", ")}: no token on the scene for the ${what}, so it waits for all of ${targetIds.map(nameOf).join(", ")} (one damage roll) — press Post the next save once it's back, or the GM rolls it by hand.`], missing: targetIds };
     const lines = [];
     if (deliveredStage(stageOf)) return { lines: [`${present.map(nameOf).join(", ")}: the ${what} card was already posted.`], missing: [] };
-    const card = await postCard({ plan, item: item ?? { name: state.ability?.name ?? plan.source?.name ?? "Follow-up", uuid: null }, sourceActor, sourceToken, tokens, sourceHidden: Boolean(state.sourceHidden || hiddenTokenOf(sourceToken)), stageOf }).catch(() => null);
+    const poison = plan.exposure === "poison-save" ? plan.resolution.afflictionHandoff : null;
+    const postedItem = poison ? { name: poison.name, uuid: poison.uuid ?? null } : item ?? { name: state.ability?.name ?? plan.source?.name ?? "Follow-up", uuid: null };
+    const card = await postCard({ plan, item: postedItem, sourceActor, sourceToken, tokens, gmOnly: Boolean(poison && state.gmOnly), sourceHidden: Boolean(state.sourceHidden || hiddenTokenOf(sourceToken)), stageOf }).catch(() => null);
     if (card?.id && stageOf) STAGES_POSTED.set(`${stageOf.parent}|${stageOf.stageId}`, card.id);
     if (!card?.id) return { lines: [...lines, `${present.map(nameOf).join(", ")}: the ${what} card couldn't be posted — press Post the next save, or the GM rolls it by hand.`], missing: [...gone, ...present] };
     return { lines: [...lines, `${present.map(nameOf).join(", ")}: the ${what} card follows.`], missing: gone };
@@ -4333,9 +4351,9 @@ async function postPendingStages(message, state) {
 async function timedCondition(actor, slug, value, duration, state, { recurring = null } = {}) {
     const template = game.pf2e.ConditionManager.getCondition(slug);
     if (!template) return setCondition(actor, slug, value);
-    const combat = game.combat;
+    const combat = state.plan?.exposure === "focus" ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
     const timed = duration.mode === "fixed";
-    const rounds = timed ? turnRounds(duration, duration.anchor === "target-turn" ? actor.uuid : duration.anchor === "source-turn" ? state.source.actorUuid : null) : -1;
+    const rounds = timed ? turnRounds(duration, duration.anchor === "target-turn" ? actor.uuid : duration.anchor === "source-turn" ? state.source.actorUuid : null, combat) : -1;
     const origin = duration.anchor === "target-turn" ? actor.uuid : state.source.actorUuid;
     const label = `${template.name}${Number.isFinite(value) ? ` ${value}` : ""}`;
     // (Recheck 45, Ripping Grab: "extends the duration of the monster's Grab until the end of its next turn for all creatures grabbed by it" — this
@@ -4371,8 +4389,7 @@ async function timedCondition(actor, slug, value, duration, state, { recurring =
 
 // Rounds for a duration counted on one creature's turns (its actor's uuid): 0 when it still acts this round ("until the end of its
 // turn" also during that turn), else 1; longer ones, or none in the encounter, as given.
-function turnRounds(duration, anchorUuid) {
-    const combat = game.combat;
+function turnRounds(duration, anchorUuid, combat = game.combat) {
     const rounds = Number(duration.value ?? 1);
     if (!anchorUuid || !combat?.started || duration.unit !== "rounds" || rounds > 1) return rounds;
     const position = combat.turns.findIndex((turn) => turn.actor?.uuid === anchorUuid);

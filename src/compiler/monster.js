@@ -16,6 +16,7 @@ import { gmDecided } from "./gm-decided.js";
 import { secretCheck } from "./secret-checks.js";
 import { linkedReading } from "./linked.js";
 import { vesselReading } from "./vessel.js";
+import { exposureReading } from "./exposure.js";
 import { readSummon } from "./summons.js";
 import { withWatchedTrigger } from "./watch.js";
 import { passiveRules, readReactions } from "./passive-rules.js";
@@ -12123,6 +12124,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     if (linked) return linked;
     const vessel = source.type === "action" && vesselReading(source);
     if (vessel) return vessel;
+    const exposure = source.type === "action" && exposureReading(source, options.actor ?? source.actor ?? source.parent, base, none);
+    if (exposure) return exposure;
     // (Batch 297, the user's call: creatures it summons, before the readings that kept them the GM's.)
     const summoned = source.type === "action" ? readSummon(modernItem(source), options) : null;
     if (summoned) return summoned;

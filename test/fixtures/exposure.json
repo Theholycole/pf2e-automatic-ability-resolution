@@ -1,0 +1,376 @@
+{
+  "109": {
+    "pack": "agents-of-edgewatch-bestiary",
+    "actor": "Franca Laurentz",
+    "item": {
+      "_id": "lVvJa2dDy1MeSjQ1",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Splash Poison",
+      "sort": 2100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Franca uncorks and flings a dose of poison at a bleeding foe.</p>\n<p>She retrieves a poison from her inventory, then splashes it at a creature within 10 feet that is currently taking @UUID[Compendium.pf2e.conditionitems.Item.lDVqvLKA6eF3Df60]{Persistent Bleed Damage}.</p>\n<p>The creature must succeed at a @Check[reflex|dc:32] save or be exposed to the poison.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "others": [
+      {
+        "_id": "PzYFpkZAo1pAeUoo",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.equipment-srd.Item.WvDbdESFJY6Be2u1"
+        },
+        "img": "systems/pf2e/icons/equipment/alchemical-items/alchemical-poisons/blackfinger-blight.webp",
+        "name": "Blackfinger Blight",
+        "sort": 1000000,
+        "system": {
+          "baseItem": null,
+          "bulk": {
+            "value": 0.1
+          },
+          "category": "poison",
+          "containerId": null,
+          "damage": null,
+          "description": {
+            "value": "<p><strong>Activate</strong> <span class=\"action-glyph\">2</span> Interact</p>\n<hr />\n<p>This oily, dark purple powder gives off the distinct odor of boiled leather. When delivered, the poison acts quickly to constrict the victim's blood flow to their extremities and turn their lungs into a soft jelly. A victim of blackfinger blight is recognizable by the pores of their fingertips weeping an inky oil that coats their hands and makes it difficult to hold things. Each round, at the beginning of their turn, a creature affected by blackfinger blight must succeed at a flat DC 5 check or drop one random item they're holding.</p>\n<p><strong>Saving Throw</strong> DC 32 Fortitude</p>\n<p><strong>Onset</strong> 1 round</p>\n<p><strong>Maximum Duration</strong> 6 rounds</p>\n<p><strong>Stage 1</strong> @Damage[6d6[poison]] damage (1 round)</p>\n<p><strong>Stage 2</strong> @Damage[8d6[poison]] damage (1 round)</p>\n<p><strong>Stage 3</strong> @Damage[10d6[poison]] damage and @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused}(1 round)</p>"
+          },
+          "equipped": {
+            "carryType": "worn",
+            "handsHeld": 0
+          },
+          "hardness": 0,
+          "hp": {
+            "max": 0,
+            "value": 0
+          },
+          "level": {
+            "value": 12
+          },
+          "material": {
+            "grade": null,
+            "type": null
+          },
+          "price": {
+            "value": {
+              "gp": 350
+            }
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "quantity": 2,
+          "rules": [],
+          "size": "med",
+          "slug": "blackfinger-blight",
+          "traits": {
+            "rarity": "rare",
+            "value": [
+              "alchemical",
+              "consumable",
+              "contact",
+              "poison",
+              "virulent"
+            ]
+          },
+          "usage": {
+            "value": "held-in-one-hand"
+          },
+          "uses": {
+            "autoDestroy": true,
+            "max": 1,
+            "value": 1
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "consumable",
+        "effects": []
+      }
+    ]
+  },
+  "212": {
+    "pack": "hellbreakers-bestiary",
+    "actor": "Ezio Gaeta",
+    "item": {
+      "_id": "TAmNSJZovywGonCZ",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Cloud of Plague",
+      "sort": 600000,
+      "system": {
+        "actionType": {
+          "value": "free"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "defensive",
+        "deathNote": true,
+        "description": {
+          "value": "<p><strong>Trigger</strong> Ezio is reduced to 0 HP</p><hr /><p><strong>Effect</strong> Ezio's body explodes in a bloody mist that carries a deadly plague. Each living creature in a @Template[type:emanation|distance:15] must succeed at a @Check[fortitude|dc:22] save or contract choking death at stage 1 (stage 2 on a critical failure). Ezio bursts forth from the corpse of the first creature to die of this affliction, fully healed, but if all affected creatures are cured of the disease, Ezio is permanently destroyed.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "disease"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "others": []
+  },
+  "459": {
+    "pack": "pfs-season-7-bestiary",
+    "actor": "Marshy Snapdrake",
+    "item": {
+      "_id": "YsP0BTGgFbqhPJlq",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Spray Pollen",
+      "sort": 800000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The marshy snapdrake breathes a blast of pollen in a @Template[type:cone|distance:40] Creatures caught in the blast must succeed at a @Check[reflex|dc:25|options:area-effect] save or be exposed to marshy snapdrake pollen The marshy snapdrake can't use Spray Pollen again for [[/gmr 1d6 #Recharge Spray Pollen]] rounds.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "arcane",
+            "plant",
+            "poison"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "others": [
+      {
+        "_id": "HAmEsoCS7jucJCnL",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Marshy Snapdrake Pollen",
+        "sort": 600000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Saving Throw</strong> @Check[fortitude|dc:25];</p>\n<p><strong>Maximum Duration</strong> 8 rounds</p>\n<p><strong>Stage 1</strong> @Damage[1d6[poison]] damage plus @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled} 1 (1 round)</p>\n<p><strong>Stage 2</strong> @Damage[1d6[poison]] damage plus dazzled 1 and @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} (2 rounds)</p>\n<p><strong>Stage 3</strong> @Damage[2d6[poison]] damage plus @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused} and sickened 1 (2 rounds)</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "plant",
+              "poison"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ]
+  },
+  "539": {
+    "pack": "spore-war-bestiary",
+    "actor": "Sporescout",
+    "item": {
+      "_id": "MW6uNbupIKPU9HQA",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Focus Spores",
+      "sort": 1300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The sporescout expels its infectious spores at a creature they can see within 20 feet. The target must immediately attempt a @Check[will|dc:31] save against the sporescout's infectious devotion. If the creature was already stupefied by infectious devotion, they instead become @UUID[Compendium.pf2e.conditionitems.Item.9qGBRpbX9NEwtAAr]{Controlled} by the sporescout until the start of the sporescout's next turn.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "round",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "divine",
+            "incapacitation",
+            "mental"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "others": [
+      {
+        "_id": "h99k22ofuPTIlVCG",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Infectious Devotion",
+        "sort": 1100000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>20 feet. When a creature ends its turn in the aura, it must attempt a @Check[will|dc:31] save (a plant or fungus takes a –2 circumstance penalty to this save). If the creature fails, it becomes @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} for 1 minute (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure) as the fungus leshy's spores take root on the flesh and send unwelcome and distracting thoughts of devotion to Treerazer into the victim's mind.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "key": "Aura",
+              "radius": 20,
+              "traits": [
+                "divine",
+                "mental"
+              ]
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "value": [
+              "aura",
+              "divine",
+              "mental"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ]
+  }
+}
