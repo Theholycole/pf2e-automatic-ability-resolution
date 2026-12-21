@@ -3138,7 +3138,7 @@ function compileModes(item, options) {
 // Puncturing Charge. The move is the GM's, on the board, told in the notes; what comes after it the module's. The sheet's own toggle used only
 // where it adds exactly what's printed, on that Strike alone (nativeToggleFor); where it adds something else, the card adds the printed
 // damage and says to leave the switch off. null otherwise.)
-function movingStrikes(item, actor) {
+function movingStrikes(item, actor, basicActions = {}) {
     const type = item.system?.actionType?.value;
     if (!["action", "reaction"].includes(type)) return null;
     const html = String(item.system?.description?.value ?? "");
@@ -3257,22 +3257,24 @@ function movingStrikes(item, actor) {
     // Blazing-Talon Surge.
     if ((match = new RegExp(`^Requirements (${NAME} is in [\\w' -]+? Stance) Effect ${NAME} Strides twice\\. If (?:she|he|it|they) ends? (?:her|his|its|their) movement within melee reach of at least one enemy, (?:she|he|it|they) can make an? ([\\w' -]+?) Strike against that enemy that deals an additional DMG damage\\. If (?:she|he|it|they) hits? the target enemy, (?:she|he|it|they) can immediately Grab them as a free action\\.$`, "i").exec(words)) && damages[0]) {
         // (Its sheet's die needs the stance's own roll option too — never armed: the card adds the printed die, the switch left off.)
-        // (Astra's C3 review: only at an enemy within that Strike's melee reach — hitGate; on a hit its Grab offered on a card of its own, the GM's
-        // to apply or not: grabbed until the end of its next turn, PF2e's Grab.)
-        const grab = {
-            ...base(item, { time: "free" }),
-            targeting: { target: "the creature the Strike hit", range: "touch", area: null },
-            trigger: { event: "strike-activity" },
+        // (Astra's C3 review: only at an enemy within that Strike's melee reach — hitGate. Astra's C3 recheck, PF2e's Grab: after a hit it attempts a
+        // Grapple, no multiple attack penalty — the Grapple rider's own check, free and optional, locked to the creature hit; without PF2e's
+        // Grapple, a line for the GM.)
+        const grapple = rider(item, "grab", basicActions);
+        const grab = grapple ? {
+            ...grapple,
+            source: { ...grapple.source, name: "Grab" },
+            activation: { ...grapple.activation, time: "free" },
+            trigger: { ...grapple.trigger, cost: "free", optional: true },
             lockTargets: true,
-            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { ...none(), effects: [{ kind: "condition", slug: "grabbed", value: null, duration: { mode: "fixed", value: 1, unit: "rounds", expiry: "turn-end", anchor: "source-turn" } }] }, failure: none(), criticalFailure: none() } },
             showNotes: true,
-            notes: ["Grab, a free action: apply only if it chooses to. The creature can Escape against its Athletics DC."]
-        };
+            notes: [...(grapple.notes ?? []), "Grab, a free action: roll it only if it chooses to Grab (no multiple attack penalty)."]
+        } : null;
         return activity({
             strike: sheetStrikeName(owner, match[2].toLowerCase()), strides: 2, hitGate: "enemy-in-reach",
-            onHit: { damage: [damages[0]], save: grab },
+            onHit: { damage: [damages[0]], ...(grab ? { save: grab } : {}) },
             ...requirement(match[1].replace(/^[\w' -]+? is/, "It is")),
-            notes: ["Move its token first: it Strides twice; the Strike only if it ends within melee reach of an enemy.", "On a hit, its Grab card — apply it only if it Grabs.", ...(toggle ? [`Leave its sheet's ${item.name} switch off: the card adds the printed die.`] : [])]
+            notes: ["Move its token first: it Strides twice; the Strike only if it ends within melee reach of an enemy.", grab ? "On a hit, its Grab card: a Grapple, rolled only if it Grabs." : "On a hit it can Grab: a Grapple (no multiple attack penalty), by hand.", ...(toggle ? [`Leave its sheet's ${item.name} switch off: the card adds the printed die.`] : [])]
         });
     }
     // Dirty Trick.
@@ -12520,7 +12522,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     }
     if (slug === "engulf") return engulf(item, actor);
     // Used in one of several ways (two breath weapons): a plan for each.
-    const modes = wickedBite(item) ?? chosenWays(item, actor) ?? timedReadings(item, actor) ?? movingStrikes(item, actor) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
+    const modes = wickedBite(item) ?? chosenWays(item, actor) ?? timedReadings(item, actor) ?? movingStrikes(item, actor, basicActions) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
     if (modes) return modes;
     // Damage by the number of actions spent (a troop's attacks): one plan, the damage for each count.
     const byActions = actionCountSave(item, actor) ?? flurryByActions(item, actor);

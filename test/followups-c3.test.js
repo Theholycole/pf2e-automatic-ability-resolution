@@ -36,7 +36,9 @@ const recurringModule = await import("../scripts/recurring.js");
 let recurringOn = false;
 const setUpRecurring = () => { if (!recurringOn) recurringModule.setUpRecurring(); recurringOn = true; };
 const { resolveSave } = await import("../../pf2e-resolution-core/src/index.js");
-const { compileAbility } = await import("../src/compiler/index.js");
+const { compileAbility, compileBasicActions } = await import("../src/compiler/index.js");
+// (PF2e's own Grapple, for Blazing-Talon Surge's Grab: the installed system's actions pack.)
+const BASIC = compileBasicActions((await (await import("../tools/leveldb.mjs")).readDocuments(`${process.env.HOME}/.local/share/FoundryVTT/Data/systems/pf2e/packs/actions`)).filter((doc) => doc.collection === "items"));
 const cards = () => posted.filter((data) => data.flags?.[ID]?.card).map((data) => data.flags[ID].card);
 const fresh = () => { posted.length = 0; warns.length = 0; asked.length = 0; };
 const message = (data) => ({ id: data.id, ...data, flags: structuredClone(data.flags ?? {}), getFlag(scope, key) { return this.flags[scope]?.[key]; },
@@ -75,7 +77,7 @@ function creature(name) {
         getFlag(scope, key) { return this.flags[scope]?.[key]; }, async setFlag(scope, key, value) { (this.flags[scope] ??= {})[key] = value; },
         system: { slug: null, actionType: { value: fix.actionType }, actions: { value: fix.actions }, traits: { value: fix.traits }, rules: fix.rules, description: { value: fix.description } } };
     items.set(item.uuid, item);
-    const plan = compileAbility(item, { actor: t.actor, pack: fix.pack });
+    const plan = compileAbility(item, { actor: t.actor, pack: fix.pack, basicActions: BASIC });
     scene.tokens = [t];
     const weapon = (strikeName, ranged = false) => {
         const own = fix.strikes.find((strike) => strike.name === strikeName);
@@ -108,7 +110,13 @@ test("the movement readings: the Strike or check after the move, its extras, and
     assert.deepEqual([knock.strike, knock.onHit.damage, knock.onHit.withSource, knock.onHit.save.resolution.sharedDamage, knock.onHit.save.resolution.outcomes.success.damage.multiplier], ["buzz-saw knuckles", [], true, { rollOnce: true, components: [{ id: "0", formula: "1d6[fire]", type: null, category: null }] }, 1]);
     for (const key of ["Blazing-Talon Surge | Meleeka Sanvara (1-2)", "Blazing-Talon Surge | Meleeka Sanvara (3-4)"]) {
         const surge = c(key);
-        assert.deepEqual([surge.strike, surge.onHit.damage, surge.nativeToggle, surge.requires, surge.gateRequires, surge.hitGate, surge.onHit.save.resolution.outcomes.success.effects[0].slug], ["fire talon", ["1d4[fire]"], undefined, "It is in Mastered Rain of Embers Stance", true, "enemy-in-reach", "grabbed"], key);
+        assert.deepEqual([surge.strike, surge.onHit.damage, surge.nativeToggle, surge.requires, surge.gateRequires, surge.hitGate], ["fire talon", ["1d4[fire]"], undefined, "It is in Mastered Rain of Embers Stance", true, "enemy-in-reach"], key);
+        // (Astra's C3 recheck, PF2e's Grab: a Grapple after the hit — its own check against Fortitude DC, free, optional, no multiple attack penalty,
+        // locked to the creature hit; failure nothing, success grabbed, critical success restrained.)
+        const grab = surge.onHit.save;
+        assert.deepEqual([grab.source.name, grab.activation.time, grab.trigger.cost, grab.trigger.optional, grab.trigger.map, grab.lockTargets, grab.resolution.check.against?.statistic ?? grab.resolution.check.against], ["Grab", "free", "free", true, false, true, "fortitude"], key);
+        const slugs = (row) => (row.effects ?? []).map((effect) => effect.slug ?? effect.kind);
+        assert.deepEqual([slugs(grab.resolution.outcomes.failure), slugs(grab.resolution.outcomes.success), slugs(grab.resolution.outcomes.criticalSuccess)], [[], ["grabbed"], ["restrained"]], key);
     }
     for (const [key, type, precision] of [["Dirty Trick | Bandit Disciple (1-2)", "fire", 1], ["Dirty Trick | Bandit Disciple (3-4)", "piercing", 2]]) {
         const trick = c(key);
@@ -256,7 +264,7 @@ test("Astra's C3 review: precision inside its type's instance; a poison Strike g
             fresh();
             await attack(c.t, foe, c.weapon("Fire Talon"), "success");
             assert.equal(cards().length, expected, `at ${x}`);
-            if (expected) assert.deepEqual(cards().map((card) => card.plan.resolution.outcomes.success.effects?.[0]?.slug ?? card.plan.resolution.outcomes.success.damage?.formulas?.[0]?.formula), ["1d4[fire]", "grabbed"]);
+            if (expected) assert.deepEqual(cards().map((card) => [card.plan.resolution.check.roll, card.plan.resolution.outcomes.success.effects?.[0]?.slug ?? card.plan.resolution.outcomes.success.damage?.formulas?.[0]?.formula, card.targets.map((target) => target.name)]), [[cards()[0].plan.resolution.check.roll, "1d4[fire]", [foe.name]], ["skill", "grabbed", [foe.name]]]);
             else assert.match(gmLines(), /isn't an enemy within its melee reach/);
         }
         fresh();
