@@ -25,6 +25,7 @@ import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
+import { attachPrevious, followShadow, together, wirePrevious } from "./previous.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
 import { playObject, exitObject } from "./object-actions.js";
@@ -244,7 +245,11 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     Hooks.on("pf2e.endTurn", (combatant) => {
         if (isActiveGM()) cardsForGrabTurn(combatant, "end").catch((error) => console.error(`${MODULE_ID} | grab-turn card`, error));
     });
-    Hooks.on("renderChatMessageHTML", (message, html) => { wireCard(message, html); wireMirror(message, html); wireSeriesEnd(message, html); });
+    Hooks.on("renderChatMessageHTML", (message, html) => { wireCard(message, html); wireMirror(message, html); wireSeriesEnd(message, html); wirePrevious(message, html); });
+    Hooks.on("updateToken", (token, changes, options) => {
+        if (["x","y","elevation","level"].some(key => key in changes)) previousWindows.delete(token.actor?.uuid);
+        followShadow(token, changes, options).catch(error => console.error(MODULE_ID, error));
+    });
     // The chat log draws the messages already there before "ready": wire those too.
     for (const element of document.querySelectorAll("[data-message-id]")) {
         if (!element.querySelector(".pf2e-aar-card")) continue;
@@ -545,6 +550,8 @@ async function cardForAbility(message) {
     if (!item?.actor || !["npc", "hazard"].includes(item.actor.type)) return;
     await ready;
     const plan = compile(item);
+    if (plan?.previous && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
+        return ui.notifications.warn("Use this from the token that made the Strike.");
     if (plan?.objectAction && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use the ability from the source token so the object is measured on its scene.");
     if (plan?.builtin === "capsize" && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1)) {
@@ -645,12 +652,22 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     // (Recheck 9: any other ability it uses comes between — a "last action was a Strike that hit" no longer holds.)
     // (Recheck 45: Ripping Grab reads the one just before — kept here, the map cleared all the same.)
     const priorStrike = lastStrikes.get(item?.actor?.uuid) ?? null;
+    const windowBefore = previousWindows.get(item?.actor?.uuid);
+    previousWindows.delete(item?.actor?.uuid);
     if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
     // (Recheck 105: another of its abilities ends a series of Strikes still open — Thunderous Tail stopped early.)
     if (item?.actor?.uuid && pendingActivities.get(item.actor.uuid)?.plan?.series && plan?.builtin !== "strike-activity") await retirePending(item.actor.uuid);
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
+    if (plan?.previous) {
+        if (!isActiveGM()) return;
+        const ready = await previousUse(item, plan, sourceToken, chosenTargets, priorStrike, windowBefore);
+        if (!ready) return;
+        plan = ready.plan;
+        chosenTargets = [ready.target];
+        if (plan.previous !== "flay") return postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens: chosenTargets });
+    }
     if (plan?.hitAction) {
         if (!isActiveGM()) return;
         plan = await prepareHit(item, plan, sourceToken, chosenTargets);
@@ -1648,6 +1665,9 @@ export async function toggleAfterDamage(message) {
 export async function togglesAtTurn(combat = null, ended = false) {
     retryStaleFlags().catch(() => null);
     // (Recheck 104: hits from an encounter that ended are gone.)
+    for (const [key, window] of previousWindows) {
+        if (window.turn?.startsWith(combat?.id + ":") && (ended || window.turn !== turnOfCombat(combat))) previousWindows.delete(key);
+    }
     if (combat && ended) for (const [actorUuid, last] of [...lastStrikes]) if (last.turn?.startsWith(`${combat.id}:`)) lastStrikes.delete(actorUuid);
     for (const [actorUuid, pending] of [...pendingActivities]) {
         if (!pending.bound || !pending.turn) continue;
@@ -1842,6 +1862,10 @@ export async function seriesAfterDamage(message) {
     const speaker = message.speaker?.token && message.speaker?.scene ? `Scene.${message.speaker.scene}.Token.${message.speaker.token}` : uuidOf(message.token);
     if (!origin) return;
     const lost = Boolean(applied && (applied.updates ?? []).some((entry) => /^system\.attributes\.hp\.(?:value|temp)$/.test(entry.path) && Number(entry.value) > 0));
+    if (speaker && applied?.uuid) for (const window of previousWindows.values()) {
+        if (window.origin === origin && window.target === speaker && !window.damage && (!window.victim || window.victim === applied.uuid))
+            window.damage = { actor: applied.uuid, lost };
+    }
     for (const watch of [...seriesWatch.values()]) {
         if (!watchValid(watch)) { retireWatch(watch); continue; }
         // (Recheck 107: that Strike's weapon on that creature, but no token to tell it by — never proof; its window closed, so the GM is asked.)
@@ -2261,6 +2285,67 @@ function byTargetTrait(plan, target) {
 }
 
 // Each monster's last Strike, hit or miss (batch 36): the creature a follow-up acts on, and the Strike's degree.
+// Keep evidence on the Strike it belongs to. A later attack, action, or movement
+// closes the window even when the roll's weapon lookup is still running.
+const previousWindows = new Map();
+function previousEvent(message) {
+    const id = (message.token?.actor ?? message.actor)?.uuid;
+    const context = message.flags?.pf2e?.context;
+    if (!id) return null;
+    if (context?.type === "attack-roll") {
+        const window = { origin: message.flags.pf2e.origin?.uuid, target: context.target?.token, victim: context.target?.actor, at: Date.now(), turn: turnKey(message.token) };
+        previousWindows.set(id, window);
+        return window;
+    }
+    if (["skill-check", "spell-attack-roll", "perception-check"].includes(context?.type) ||
+        (!context?.type && message.flags?.pf2e?.origin?.type === "spell")) previousWindows.delete(id);
+    return null;
+}
+
+async function previousUse(item, plan, source, targets, prior, window) {
+    const refuse = text => { ui.notifications.warn(item.name + ": " + text); return null; };
+    if (!window || prior?.window !== window || !window.target || !window.origin || !prior.from ||
+        uuidOf(source) !== prior.from || strictProblem(prior, source) || Date.now() - window.at > ACTIVITY_WAIT ||
+        !["success","criticalSuccess"].includes(prior.context.outcome) || !["melee","weapon"].includes(prior.strike?.type))
+        return refuse("Use this immediately after the required successful Strike by this token.");
+    if (targets.length && (targets.length !== 1 || uuidOf(targets[0]) !== window.target))
+        return refuse("Use this on the creature just struck.");
+    const { strike, victim } = prior;
+    const name = strike.name.toLowerCase();
+    const traits = strike.system?.traits?.value ?? [];
+    if (plan.previous === "flay" && (strike.isRanged || name === "war razor" || traits.includes("unarmed") || strike.isUnarmed))
+        return refuse("The prior Strike must use a melee weapon other than the war razor.");
+    if (plan.previous === "tooth" && (name !== "jaws" || strike.isRanged)) return refuse("Use this after its jaws Strike.");
+    if (["flay","tooth"].includes(plan.previous) && !(window.damage?.actor === victim.actor && window.damage.lost))
+        return refuse("The struck creature must have lost HP or temporary HP to that Strike. Check the damage before resolving by hand.");
+    if (plan.previous === "blow" && !traits.includes("shove")) return refuse("The prior weapon must have the shove trait.");
+    const target = await fromUuid(window.target);
+    const here = async () => (await tokenActor(prior.from))?.uuid === item.actor.uuid &&
+        (await tokenActor(window.target))?.uuid === victim.actor && sameTurn(window.turn, source);
+    if (!target || window.victim !== victim.actor || !await here()) return refuse("The turn or one of the creatures changed.");
+    if (plan.previous === "shroud") {
+        if (name !== "shadow tendril" || strike.isRanged || recipientRefusal({ recipient: { count: 1, within: 5 } }, item.name, source, [target]))
+            return refuse("Use this after hitting an adjacent creature with Shadow Tendril.");
+        const wisp = source.document ?? source;
+        const location = t => [t.x, t.y, t.elevation, t.level?.id ?? t.level].join(":");
+        const from = location(wisp), to = location(target);
+        if (!await gmConfirms(item.name, "Is the path clear and legal? Step the wisp into the creature's space now?")) return null;
+        if (!await here() || from !== location(wisp) || to !== location(target) || previousWindows.has(item.actor.uuid))
+            return refuse("The creatures or the last Strike changed.");
+        try {
+            await wisp.update({ x: target.x, y: target.y, elevation: target.elevation, action: "walk" }, { [MODULE_ID]: { step: true } });
+        } catch { /* The move may have landed. */ }
+        if (!await here() || !together(wisp, target)) return refuse("The wisp didn't reach the creature. Resolve Shroud by hand.");
+    }
+    if (plan.previous === "blow" && prior.context.outcome === "criticalSuccess") {
+        const failed = plan.resolution.outcomes.failure;
+        plan = { ...plan, notes: ["Critical hit. The Will save fails automatically.", ...plan.notes],
+            resolution: { ...plan.resolution, kind: "check", check: { roll: "automatic", statistic: "automatic" },
+                outcomes: { ...plan.resolution.outcomes, success: failed, criticalSuccess: failed } } };
+    }
+    return { plan, target: target.object ?? target };
+}
+
 const lastStrikes = new Map();
 // (Recheck 102) A strict follow-up's hit while its card is being posted — a second press doesn't take it too.
 const reservedHits = new Set();
@@ -2452,6 +2537,7 @@ async function unarmedStrike(message, origin) {
 // A monster's or a hazard's Strike that hits and lists riders (Grab, Knockdown, Push, a venom): a card for each. The Strike of
 // a Strike activity used just before: a card with the activity's results on a hit.
 export async function cardsForRiders(message) {
+    const windowBefore = previousEvent(message);
     const context = message.flags?.pf2e?.context;
     if (context?.type !== "attack-roll") return;
     const origin = message.flags?.pf2e?.origin?.uuid ?? null;
@@ -2476,7 +2562,8 @@ export async function cardsForRiders(message) {
     const target = targetToken?.object ?? targetToken;
     // (Recheck 10: a Strike with no creature to find still comes between — the old hit is gone.)
     if (!target?.actor) lastStrikes.delete(actor.uuid);
-    if (target?.actor) lastStrikes.set(actor.uuid, { message, actor, strike, target, targetToken, context, sourceToken: message.token ?? null, at: Date.now(), victim: { token: uuidOf(targetToken ?? target), actor: target.actor.uuid ?? null }, from: uuidOf(message.token), turn: turnKey(message.token) });
+    if (windowBefore) windowBefore.victim ??= target?.actor?.uuid;
+    if (target?.actor && (!windowBefore || previousWindows.get(actor.uuid) === windowBefore)) lastStrikes.set(actor.uuid, { window: windowBefore, message, actor, strike, target, targetToken, context, sourceToken: message.token ?? null, at: Date.now(), victim: { token: uuidOf(targetToken ?? target), actor: target.actor.uuid ?? null }, from: uuidOf(message.token), turn: turnKey(message.token) });
     // (Follow-up audit C2: effects on it that ride its Strikes — Freeze Blade's, Whispering Scythe's.)
     if (!character) await heldEffects(actor, strike, context, target, message).catch((error) => console.warn(`${MODULE_ID} | a held effect`, error));
     // (A poisoned weapon, batch 41: a weapon Strike, not an unarmed attack; it hits, or a critical miss wastes the poison.)
@@ -3062,6 +3149,7 @@ function hitInstructions(item, plan) {
             `Add +${plan.bonus} circumstance to this Warhammer attack. Leave the switch off. Wait for the module to open damage with ${plan.dice} extra.`;
         case "gulp": return preset("gluttonous-gulp") ? "The switch adds the Fangs dice and Athletics bonus. Wait for Fangs damage, then switch it off." :
             `Leave the switch off. Wait for Fangs damage with ${plan.dice} extra piercing. The Drink Blood check includes the bonus.`;
+        case "flay": return "Make the War Razor Strike at the same creature. Wait for Flay before rolling damage.";
         case "torment": return "Make a ranged Strike. Wait for the damage switch before rolling damage.";
         case "pin": return "Throw the javelin. Use the card instead of its normal damage.";
         case "execute": return "Make the melee Blade Strike. On any hit, wait for the module to open Critical Damage or tell you to roll it.";
@@ -3099,10 +3187,10 @@ async function resolveHit(message, pending, { actor, strike, target, targetToken
     const native = ["execute", "gulp", "smash"].includes(plan.hitAction)
         && await nativeHitDamage(actor, sourceToken, target, strike, item, plan, context);
     if (native && !await stillHere()) return;
-    if (plan.hitAction === "torment") {
+    if (plan.hitAction === "torment" || plan.hitAction === "flay") {
         // PF2e beforeRoll deletes an injected option for an off switch in the damage domain.
         // Unlike the all-domain options above, this one needs the sheet switch itself.
-        if (toggleOn(actor, plan.hitToggle.domain, plan.hitToggle.option)) return noteToGM(actor, sourceToken, ["Tormenting Shot is already on. Switch it off after damage."]);
+        if (toggleOn(actor, plan.hitToggle.domain, plan.hitToggle.option)) return noteToGM(actor, sourceToken, [htmlEscape(item.name) + " is already on. Switch it off after damage."]);
         return armToggle(item, plan.hitToggle, sourceToken, strike.name, 1, { strike: strike.uuid, token: uuidOf(sourceToken), target: pending.boundTarget });
     }
     if (!native && ["gulp", "smash"].includes(plan.hitAction)) {
@@ -3871,6 +3959,7 @@ async function applyCardNow(message) {
     {
         for (const target of state.targets.filter((entry) => rowBound(state, entry))) {
             const token = target.tokenUuid ? await Promise.resolve(fromUuid(target.tokenUuid)).catch(() => null) : null;
+            if (state.plan?.previous && !token?.actor) throw new Error("The struck creature is gone. Nothing was applied.");
             if (token?.actor && target.actorUuid && token.actor.uuid !== target.actorUuid) throw new Error(`${target.name}'s token is now another creature${state.plan?.lockTargets ? "" : ` — ${ownArea(state.plan) ? "Refresh area" : "Use my targets"} to roll for it`}; nothing was applied.`);
         }
     }
@@ -4439,6 +4528,8 @@ export async function applyChange(change, state) {
             if (change.effect?.kind === "disarm") return disarm(actor, change.effect, target);
             if (change.effect?.kind === "modifier") return penaltyEffect(actor, change.effect.modifier, state, change.against ?? null);
             if (change.effect?.kind === "native") return nativeEffect(actor, change.effect, state, state.targets.find((entry) => entry.id === change.target)?.degree ?? null);
+            if (change.effect?.kind === "note" && ["shroud","tooth"].includes(state.plan?.previous))
+                return attachPrevious(state, actor, target);
             if (change.effect?.kind === "note" && state.plan?.shadow) return markShadow(state, actor);
             if (change.effect?.kind === "note" && state.plan?.shadowFear) return raiseFear(actor, setCondition);
             if (change.effect?.kind === "note" && state.plan?.curse) return applyCurse(actor, change.effect.note, state);

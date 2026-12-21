@@ -1,0 +1,1999 @@
+{
+  "118": {
+    "others": [
+      {
+        "_id": "E5E4EFfOXmYDktze",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "LA5J4otd5d6YPIyv"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "War Razor",
+        "sort": 900000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": []
+          },
+          "bonus": {
+            "value": 20
+          },
+          "damageRolls": {
+            "zrzgx51vj6rtod7dq20h": {
+              "damage": "1d4+7",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "backstabber",
+              "deadly-d8",
+              "finesse"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "JXdEhHs5I4scpvbs",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "67Ri2rSkdGl0BjqE"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Shortsword",
+        "sort": 1000000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": []
+          },
+          "bonus": {
+            "value": 18
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d6+7",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "finesse",
+              "magical",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "MvGg9ZU03PHCDYj9",
+        "img": "systems/pf2e/icons/actions/TwoActions.webp",
+        "name": "Quick Stitch",
+        "sort": 1400000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 2
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The Skinsaw seamer is currently grappling a creature</p>\n<hr />\n<p><strong>Effect</strong> The seamer stitches a piece of cloth to the creature's arm, face, or leg, potentially hindering it. The creature must attempt a @Check[reflex|dc:26|traits:damaging-effect] saving throw; if the seamer has already successfully used their Flay ability against the creature within the past minute, the creature's save result is one degree of success worse.</p>\n<hr />\n<p><strong>Critical Success</strong> The creature is unaffected.</p>\n<p><strong>Success</strong> The creature takes @Damage[1d4[piercing]] damage.</p>\n<p><strong>Failure</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1}, @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled}, @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 1}, or @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} (seamer's choice). This effect lasts until the creature spends a single action to tear out the stitching, which deals @Damage[1d6[piercing]] damage to it.</p>\n<p><strong>Critical Failure</strong> The creature is @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2}, @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded}, @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 2}, or off-guard (seamer's choice). This effect lasts until the creature spends 2 actions to tear out the stitching, which deals @Damage[2d6[piercing]] damage to it.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "hwDOgihBpaGyHO9Q",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "tkeI7wzuLssGOeWr"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 1100000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": []
+          },
+          "bonus": {
+            "value": 20
+          },
+          "damageRolls": {
+            "llmt13cw52vze8rdmsfy": {
+              "damage": "1d4+7",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "finesse",
+              "thrown-10",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "iccpDuEAwMrtLyBh",
+        "img": "systems/pf2e/icons/actions/Reaction.webp",
+        "name": "Wire Catch",
+        "sort": 1200000,
+        "system": {
+          "actionType": {
+            "value": "reaction"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>Every Skinsaw seamer keeps a sewing needle attached to a loop of thick silk, wrapped loosely around their hand not holding a weapon, which they can use in combat to snag or disarm attackers</p>\n<p><strong>Trigger</strong> A creature hits the seamer with a melee Strike</p>\n<hr />\n<p><strong>Effect</strong> The seamer attempts an Athletics check to either [[/act grapple]] or [[/act disarm]] the triggering creature.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "p777SbqGil3xrtzd",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Flay",
+        "sort": 1300000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The Skinsaw seamer dealt damage with a melee weapon other than its war razor with their last action</p>\n<hr />\n<p><strong>Effect</strong> The seamer makes a war razor Strike against the same creature that they just damaged. On a hit, the seamer slices a strip of flesh from the target and deals @Damage[1d6[bleed]] in addition to the war razor's usual damage.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "domain": "strike-damage",
+              "key": "RollOption",
+              "option": "flay",
+              "toggleable": true
+            },
+            {
+              "damageType": "bleed",
+              "diceNumber": 1,
+              "dieSize": "d6",
+              "key": "DamageDice",
+              "predicate": [
+                "flay"
+              ],
+              "selector": "war-razor-damage"
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "p777SbqGil3xrtzd",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Flay",
+      "sort": 1300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The Skinsaw seamer dealt damage with a melee weapon other than its war razor with their last action</p>\n<hr />\n<p><strong>Effect</strong> The seamer makes a war razor Strike against the same creature that they just damaged. On a hit, the seamer slices a strip of flesh from the target and deals @Damage[1d6[bleed]] in addition to the war razor's usual damage.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [
+          {
+            "domain": "strike-damage",
+            "key": "RollOption",
+            "option": "flay",
+            "toggleable": true
+          },
+          {
+            "damageType": "bleed",
+            "diceNumber": 1,
+            "dieSize": "d6",
+            "key": "DamageDice",
+            "predicate": [
+              "flay"
+            ],
+            "selector": "war-razor-damage"
+          }
+        ],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Skinsaw Seamer",
+    "pack": "agents-of-edgewatch-bestiary",
+    "level": 8
+  },
+  "247": {
+    "others": [
+      {
+        "_id": "0Pe1uBGVehRLhBim",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.hFtNbo1LKYCoDy2O"
+        },
+        "img": "systems/pf2e/icons/actions/Reaction.webp",
+        "name": "Attack of Opportunity",
+        "sort": 700000,
+        "system": {
+          "actionType": {
+            "value": "reaction"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.AttackOfOpportunity]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "attack-of-opportunity",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "1UmNfowZ4HWxS9rx",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-family-ability-glossary.Item.IxJbFJ8dG5RbZWBD"
+        },
+        "img": "systems/pf2e/icons/actions/TwoActions.webp",
+        "name": "Devastating Blast",
+        "sort": 1100000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 2
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The graveknight unleashes a @Template[cone|distance:30] of energy. Creatures in the area take @Damage[8d12[cold]|options:area-damage] damage (@Check[reflex|dc:34|basic|options:area-effect] save). The graveknight can use this ability once every [[/gmr 1d4 #Recharge Devastating Blast]]{1d4 rounds}.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "graveknight-devastating-blast",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "arcane",
+              "cold"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "8R3jmOcyIfgNNdKr",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.TTCw5NusiSSkJU1x"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Void Healing",
+        "sort": 1000000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary 2"
+          },
+          "rules": [
+            {
+              "key": "ActiveEffectLike",
+              "mode": "override",
+              "path": "system.attributes.hp.negativeHealing",
+              "value": true
+            }
+          ],
+          "slug": "negative-healing",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "Lz7LqoEOMbBrTosy",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Repulsing Blow",
+        "sort": 1300000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The graveknight's last action was a success with a Strike using a shove weapon.</p>\n<hr />\n<p><strong>Effect</strong> The target struck by the shove weapon is knocked back 10 feet and must succeed at a @Check[will|dc:33] save or be unable to approach within 5 feet of the graveknight for 1 round. If the last action was a critical hit, the target automatically fails the Will save.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "arcane",
+              "incapacitation",
+              "mental"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "j8nRwfwxCyxXRet5",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "JlGJE2TMv5okfuks"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 600000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 27
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "1d4+14",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [
+            {
+              "definition": [
+                "item:id:{item|_id}"
+              ],
+              "key": "AdjustStrike",
+              "mode": "add",
+              "property": "property-runes",
+              "value": "greaterFrost"
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "magical",
+              "thrown-10",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "nHs2Wp0Ifqpenmxk",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "kEk8UpJ0Ow9EnnTr"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Warhammer",
+        "sort": 400000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 30
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "3d8+16",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [
+            {
+              "definition": [
+                "item:id:{item|_id}"
+              ],
+              "key": "AdjustStrike",
+              "mode": "add",
+              "property": "property-runes",
+              "value": "greaterFrost"
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "magical",
+              "shove"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "oKuYToU9Nv9ALIIv",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-family-ability-glossary.Item.ZIFaA4jDQjM0vq8q"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Rejuvenation",
+        "sort": 800000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "deathNote": true,
+          "description": {
+            "value": "<p>When a graveknight is destroyed, its armor rebuilds its body over the course of [[/gmr 1d10 #days]]{1d10 days}-or more quickly if the armor is worn by a living host. If the body is destroyed before then, the process restarts.</p>\n<p>A graveknight can only be permanently destroyed by obliterating its armor (such as with @UUID[Compendium.pf2e.spells-srd.Item.r7ihOgKv19eJQnik]{Disintegrate}), transporting it to the Forge of Creation, or throwing it into the heart of a volcano.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "graveknight-rejuvenation",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "qYTvq8RiCpkT6wG7",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "JlGJE2TMv5okfuks"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 500000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 28
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "3d4+14",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [
+            {
+              "definition": [
+                "item:id:{item|_id}"
+              ],
+              "key": "AdjustStrike",
+              "mode": "add",
+              "property": "property-runes",
+              "value": "greaterFrost"
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "finesse",
+              "magical",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "snOrUVs5f8v8gtuP",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-family-ability-glossary.Item.5dbzWZbiTyPKgwKS"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Graveknight's Curse",
+        "sort": 1200000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>This curse affects anyone who wears a graveknight's armor for at least 1 hour.</p>\n<p><strong>Saving Throw</strong> @Check[will|dc:34] save</p>\n<hr />\n<p><strong>Onset</strong> 1 hour</p>\n<p><strong>Stage 1</strong> @UUID[Compendium.pf2e.conditionitems.Item.3uh1r86TzbQvosxv]{Doomed 1} and cannot remove the armor (1 day)</p>\n<p><strong>Stage 2</strong> @UUID[Compendium.pf2e.conditionitems.Item.3uh1r86TzbQvosxv]{Doomed 2}, the creature's Speed is reduced by 10, and cannot remove the armor (1 day)</p>\n<p><strong>Stage 3</strong> dies and transforms into the armor's graveknight.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.6rnB7nK6J6zF4vea]{Effect: Graveknight's Curse}</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "graveknight-graveknights-curse",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "arcane",
+              "curse"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "t6KHJCiZXdNJnqxB",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-family-ability-glossary.Item.6isn9nqnvfRrC1wW"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Weapon Master",
+        "sort": 1400000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The graveknight has access to the critical specialization effects of any weapons it wields.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [
+            {
+              "key": "CriticalSpecialization"
+            }
+          ],
+          "slug": "graveknight-weapon-master",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "xH6NrBw4bYEHU7e3",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-family-ability-glossary.Item.bTJnxBQjr7G8yr30"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Sacrilegious Aura",
+        "sort": 900000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>30 feet. When a creature in the aura uses a vitality spell or ability, the graveknight automatically attempts to counteract it, with a counteract modifier of [[/r 1d20+23 #Counteract]]{+23}.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [
+            {
+              "key": "Aura",
+              "radius": 30,
+              "slug": "sacrilegious-aura",
+              "traits": [
+                "divine"
+              ]
+            }
+          ],
+          "slug": "graveknight-sacrilegious-aura",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "aura",
+              "divine",
+              "evil"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "Lz7LqoEOMbBrTosy",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Repulsing Blow",
+      "sort": 1300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The graveknight's last action was a success with a Strike using a shove weapon.</p>\n<hr />\n<p><strong>Effect</strong> The target struck by the shove weapon is knocked back 10 feet and must succeed at a @Check[will|dc:33] save or be unable to approach within 5 feet of the graveknight for 1 round. If the last action was a critical hit, the target automatically fails the Will save.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "incapacitation",
+            "mental"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Kellid Graveknight",
+    "pack": "kingmaker-bestiary",
+    "level": 14
+  },
+  "359": {
+    "others": [
+      {
+        "_id": "S5ODu6BiagyhdeZy",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.TTCw5NusiSSkJU1x"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Void Healing",
+        "sort": 300000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary 2"
+          },
+          "rules": [
+            {
+              "key": "ActiveEffectLike",
+              "mode": "override",
+              "path": "system.attributes.hp.negativeHealing",
+              "value": true
+            }
+          ],
+          "slug": "negative-healing",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "Vrm2Bubx9S4Y8llw",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Stretch Shadow",
+        "sort": 500000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The shadow wisp is attached to a living creature.</p>\n<hr />\n<p><strong>Effect</strong> The shadow wisp slips into the attached creature's shadow, dealing it @Damage[1d6[void]] damage. It can use the attached creature's shadow to make a shadow tendril Strike against another target up to 10 feet away</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "X95aIJYIKgdkDGZ5",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Shadow Tendril",
+        "sort": 100000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 12
+          },
+          "damageRolls": {
+            "kigtbgim787026bu17me": {
+              "damage": "2d8",
+              "damageType": "void"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "finesse",
+              "magical"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "nVdNRooUanMFhEed",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Shroud",
+        "sort": 400000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The shadow wisp's previous action was a hit against an adjacent creature with its shadow tendril Strike.</p>\n<hr />\n<p><strong>Effect</strong> The shadow wisp Steps into the creature's space and attempts an @Check[acrobatics|defense:reflex] check against the target's Reflex DC to attach itself to the target's shadow. As long as it remains attached, it moves with the target and is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} to attacks from the target. The target can spend a move action on its turn to attempt a Reflex save against the wisp's Acrobatics DC to escape the shroud.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "vdUx4VPM5RLHsBEX",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Light Weakness",
+        "sort": 200000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>An object shedding magical light (such as from the light spell) deals additional damage to the shadow wisp.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "nVdNRooUanMFhEed",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Shroud",
+      "sort": 400000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The shadow wisp's previous action was a hit against an adjacent creature with its shadow tendril Strike.</p>\n<hr />\n<p><strong>Effect</strong> The shadow wisp Steps into the creature's space and attempts an @Check[acrobatics|defense:reflex] check against the target's Reflex DC to attach itself to the target's shadow. As long as it remains attached, it moves with the target and is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} to attacks from the target. The target can spend a move action on its turn to attempt a Reflex save against the wisp's Acrobatics DC to escape the shroud.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "divine"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Greater Shadow Wisp",
+    "pack": "pfs-season-1-bestiary",
+    "level": 3
+  },
+  "378": {
+    "others": [
+      {
+        "_id": "L6e4GFT5hbd57CeJ",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.TTCw5NusiSSkJU1x"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Void Healing",
+        "sort": 300000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary 2"
+          },
+          "rules": [
+            {
+              "key": "ActiveEffectLike",
+              "mode": "override",
+              "path": "system.attributes.hp.negativeHealing",
+              "value": true
+            }
+          ],
+          "slug": "negative-healing",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "PsjwOHj53WzpVuM0",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Shroud",
+        "sort": 400000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The shadow wisp's previous action was a hit against an adjacent creature with its shadow tendril Strike.</p>\n<hr />\n<p><strong>Effect</strong> The shadow wisp @UUID[Compendium.pf2e.actionspf2e.Item.UHpkTuCtyaPqiCAB]{Steps} into the creature's space and attempts an @Check[acrobatics|defense:reflex] check against the target's Reflex DC to attach itself to the target's shadow.</p>\n<p>As long as it remains attached, it moves with the target and is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} to attacks from the target. The target can spend a move action on its turn to attempt a Reflex save against the wisp's Acrobatics DC to escape the shroud.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "UQLU4oGuKYLB11Xt",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Stretch Shadow",
+        "sort": 500000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The shadow wisp is attached to a living creature.</p>\n<hr />\n<p><strong>Effect</strong> The shadow wisp slips into the attached creature's shadow, dealing it @Damage[1d6[void]] damage. It can use the attached creature's shadow to make a shadow tendril Strike against another target up to 10 feet away</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "jbmHcEdQww3j0lGb",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Shadow Tendril",
+        "sort": 100000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 8
+          },
+          "damageRolls": {
+            "ofjchq1h03sp13g2jaf7": {
+              "damage": "1d6",
+              "damageType": "void"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "finesse",
+              "magical"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "roVzfImlMLmqQTZT",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Light Weakness",
+        "sort": 200000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>An object shedding magical light (such as from the @UUID[Compendium.pf2e.spells-srd.Item.WBmvzNDfpwka3qT4]{Light} spell) deals additional damage to the shadow wisp.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "PsjwOHj53WzpVuM0",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Shroud",
+      "sort": 400000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The shadow wisp's previous action was a hit against an adjacent creature with its shadow tendril Strike.</p>\n<hr />\n<p><strong>Effect</strong> The shadow wisp @UUID[Compendium.pf2e.actionspf2e.Item.UHpkTuCtyaPqiCAB]{Steps} into the creature's space and attempts an @Check[acrobatics|defense:reflex] check against the target's Reflex DC to attach itself to the target's shadow.</p>\n<p>As long as it remains attached, it moves with the target and is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} to attacks from the target. The target can spend a move action on its turn to attempt a Reflex save against the wisp's Acrobatics DC to escape the shroud.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "divine"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Shadow Wisp",
+    "pack": "pfs-season-1-bestiary",
+    "level": 0
+  },
+  "454": {
+    "others": [
+      {
+        "_id": "LBCwTLpo7BDaFfpf",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.kquBnQ0kObZztnBc"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "+4 Status to All Saves vs. Fear",
+        "sort": 400000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": "Pathfinder Monster Core"
+          },
+          "rules": [
+            {
+              "key": "FlatModifier",
+              "predicate": [
+                "fear"
+              ],
+              "selector": "saving-throw",
+              "type": "status",
+              "value": 4
+            }
+          ],
+          "slug": "1-status-to-all-saves-vs-magic",
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "QRArjmTp1QFxOrMG",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Poison Tooth",
+        "sort": 800000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> The krooth damaged a creature with its jaws on its most recent action this turn</p><hr /><p><strong>Effect</strong> The krooth snaps off one of its teeth in the creature it hit. The creature takes @Damage[2d6[persistent,bleed]] damage and is @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1}. Neither can be healed while the tooth remains. Removing the tooth safely requires a successful DC 29 check to [[/act administer-first-aid dc=29]]. Instead of ending bleeding or stabilizing, this removes the tooth and the drained condition, but it doesn't automatically end the bleed damage.</p>"
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": ""
+          },
+          "rules": [],
+          "slug": "poison-tooth",
+          "traits": {
+            "value": [
+              "poison"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "abEaFObv46UrcGMU",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.HBrBrUzjfvj2gDXB"
+        },
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Aquatic Ambush",
+        "sort": 700000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>40 feet</p>\n<hr />\n<p>@Localize[PF2E.NPC.Abilities.Glossary.AquaticAmbush]</p>"
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": "Pathfinder Monster Core"
+          },
+          "rules": [
+            {
+              "key": "RollOption",
+              "option": "aquatic-ambush",
+              "toggleable": true
+            },
+            {
+              "key": "EphemeralEffect",
+              "predicate": [
+                "aquatic-ambush"
+              ],
+              "selectors": [
+                "strike-attack-roll",
+                "strike-damage"
+              ],
+              "uuid": "Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg"
+            }
+          ],
+          "slug": "aquatic-ambush",
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "btUdbKUPEnbC6sjL",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.W7SbTykXrNwxDzJc"
+        },
+        "img": "systems/pf2e/icons/actions/Reaction.webp",
+        "name": "Reactive Strike (Tail Only)",
+        "sort": 600000,
+        "system": {
+          "actionType": {
+            "value": "reaction"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ReactiveStrike]</p>"
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": "Pathfinder Monster Core"
+          },
+          "rules": [],
+          "slug": "reactive-strike",
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "eUjlMs7XKcwlCfZQ",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 200000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 23
+          },
+          "damageRolls": {
+            "pbgfcacgooslry58x0es": {
+              "damage": "2d10+11",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "fQiZcSYvDH1xIFor",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Jaws",
+        "sort": 100000,
+        "system": {
+          "attackEffects": {
+            "value": [
+              "poison-tooth"
+            ]
+          },
+          "bonus": {
+            "value": 23
+          },
+          "damageRolls": {
+            "1mf23kmu9hsjvzge4j7c": {
+              "damage": "2d12+12",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "deadly-d10",
+              "poison",
+              "reach-10",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "lYpvPmdtgwwrvYGd",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Tail",
+        "sort": 300000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 23
+          },
+          "damageRolls": {
+            "b3909qg7ilejn1nzfr9e": {
+              "damage": "2d10+11",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": "tail",
+          "traits": {
+            "value": [
+              "reach-15"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "qY4Gqits5ZaytjDY",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Pain Frenzy",
+        "sort": 500000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>Whenever the krooth is damaged by a critical hit, it gains a +2 status bonus to attack and damage rolls until the end of its next turn. It can't use reactions while this frenzy lasts.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.tJx9B2e3AET6PbJD]{Effect: Pain Frenzy}</p>"
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "QRArjmTp1QFxOrMG",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Poison Tooth",
+      "sort": 800000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The krooth damaged a creature with its jaws on its most recent action this turn</p><hr /><p><strong>Effect</strong> The krooth snaps off one of its teeth in the creature it hit. The creature takes @Damage[2d6[persistent,bleed]] damage and is @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1}. Neither can be healed while the tooth remains. Removing the tooth safely requires a successful DC 29 check to [[/act administer-first-aid dc=29]]. Instead of ending bleeding or stabilizing, this removes the tooth and the drained condition, but it doesn't automatically end the bleed damage.</p>"
+        },
+        "publication": {
+          "license": "ORC",
+          "remaster": true,
+          "title": ""
+        },
+        "rules": [],
+        "slug": "poison-tooth",
+        "traits": {
+          "value": [
+            "poison"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Feral Krooth",
+    "pack": "pfs-season-6-bestiary",
+    "level": 10
+  }
+}
