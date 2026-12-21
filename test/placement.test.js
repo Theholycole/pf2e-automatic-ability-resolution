@@ -44,7 +44,7 @@ Object.assign(globalThis, {
     game: { user: { isGM: true, id: "gm" }, messages: new Map() },
     canvas: { scene: { id: "s" } },
     ChatMessage: { getWhisperRecipients: () => [{ id: "gm" }], create: async (data) => { posted.push(data); return { id: `m${posted.length}`, ...data }; } },
-    foundry: { applications: { api: { DialogV2: { prompt: async () => { await onRise?.(); return answers.rise; }, confirm: async () => answers.confirm.shift() ?? false } } } },
+    foundry: { applications: { api: { DialogV2: { prompt: async () => { await onRise?.(); return answers.rise; }, confirm: async () => answers.confirm.shift() ?? false, wait: async () => { const answer = answers.confirm.shift(); return answer === true ? "yes" : answer === false ? "no" : null; } } } } },
     fromUuid: async (uuid) => scene.tokens.find((token) => token.uuid === uuid) ?? null
 });
 const { placeToken, postMoves, pressMove, pressTeleport } = await import("../scripts/placement.js");
@@ -229,9 +229,21 @@ test("Astra's move recheck: a reservation left behind is reconciled; only its ow
     assert.equal(slow.flags[ID].card.moves[0].done.uncertain, true);
     await new Promise((resolve) => setTimeout(resolve, 300));
     glaz.update = realUpdate;
+    // (Its prompt closed: nothing settled, nothing moves.)
+    answers.confirm = [null];
+    await assert.rejects(pressMove(slow, slow.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 800, y: 500 }) }), /still unsettled/);
+    assert.equal(slow.flags[ID].card.moves[0].done.uncertain, true);
     answers.confirm = [false];
     assert.ok(await pressMove(slow, slow.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 800, y: 500 }) }));
     assert.equal(glaz.x, 800);
+    // (An update that throws after scheduling its move: unsure, not freed.)
+    const thrown = messageOf(posted[0]);
+    glaz.update = async (data) => { setTimeout(() => Object.assign(glaz, { x: data.x, y: data.y }), 4200); throw new Error("late"); };
+    assert.equal(await pressMove(thrown, thrown.flags[ID].card, { group: "0", choice: "0" }, { pick: async () => ({ x: 900, y: 500 }) }), null);
+    assert.equal(thrown.flags[ID].card.moves[0].done.uncertain, true);
+    glaz.update = realUpdate;
+    await new Promise((resolve) => setTimeout(resolve, 4300));
+    glaz.x = 800;
     // (A hit with another weapon, or by another token, isn't its Strike: the GM asked, and a no moves nothing.)
     answers.confirm = [false, false];
     assert.equal(await pressMove(message, message.flags[ID].card, { group: "1", choice: "0" }, { strikeFor: () => ({ outcome: "success", weapon: "Dagger", from: glaz.uuid }), pick: async () => ({ x: 700, y: 500 }) }), null);

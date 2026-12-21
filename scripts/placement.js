@@ -139,7 +139,7 @@ export async function placeToken(placed, move, { pick = clickedSquare, actorUuid
             try {
                 const result = await token.update({ ...to, action: move.action ?? "walk" }, { animate: move.action !== "blink", [ID]: move.step ? { step: true } : {} });
                 refusedOutright = result === undefined && token.x === start.x && token.y === start.y;
-            } catch { refusedOutright = token.x === start.x && token.y === start.y; }
+            } catch { /* (Astra's move recheck: a throw may come after the move was scheduled — unsure, never a refusal.) */ }
             // (Live e7, 12-20: Foundry v14 records a token's movement after the update resolves — its place read back over a few seconds.)
             const there = () => token.x === to.x && token.y === to.y && Number(token.elevation ?? 0) === elevation;
             for (let tries = 0; tries < 40 && !there(); tries++) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -182,8 +182,13 @@ const spot = (token) => ({ x: token.x, y: token.y, elevation: Number(token.eleva
 // (Astra's move rechecks: a move attempted but never confirmed — the card's last save refused, a client gone, a token not yet arrived — is the
 // GM's to settle; neither the clock nor where the token stands now proves it didn't happen.)
 const unsettled = (mark) => mark && mark !== true && (mark.uncertain || !held(mark));
+// "yes", "no", or null when the dialog is closed or fails — then the reservation stays as it is.
 async function settle(name, label) {
-    return confirms(name, `${label} was started and never confirmed. Did it happen? (Yes marks it done; No lets you place it now.)`);
+    const Dialog = globalThis.foundry?.applications?.api?.DialogV2;
+    if (typeof Dialog?.wait !== "function") return null;
+    const answer = await Promise.resolve(Dialog.wait({ window: { title: name }, rejectClose: false, content: `<p>${label} was started and never confirmed. Did it happen?</p>`,
+        buttons: [{ action: "yes", label: "Yes — mark it done" }, { action: "no", label: "No — place it now" }] })).catch(() => null);
+    return answer === "yes" || answer === "no" ? answer : null;
 }
 
 // The GM's press on one choice: reserved on the card first, placed, then marked done (or freed again when it didn't move).
@@ -202,7 +207,9 @@ export async function pressMove(message, state, data, { pick, strikeFor = () => 
         if (held(group.done) && !group.done.uncertain) throw new Error("That move is being placed.");
         const token = await fromUuid(current.source.tokenUuid);
         if (!token || token.actor?.uuid !== current.source.actorUuid) throw new Error("Its token isn't on the scene, or is another creature now.");
-        if (unsettled(group.done) && await settle(current.ability.name, "That move")) {
+        const settled = unsettled(group.done) ? await settle(current.ability.name, "That move") : "no";
+        if (!settled) throw new Error("That move is still unsettled — answer Yes or No.");
+        if (settled === "yes") {
             if (!await save(message, { ...current, moves: current.moves.map((each, at) => (at === index ? { ...each, done: true } : each)) }, (card) => card?.moves?.[index]?.done === true)) ui.notifications?.warn?.("The card couldn't be marked — note that move as made.");
             return null;
         }
@@ -258,7 +265,9 @@ export async function pressTeleport(message, state, data, { pick } = {}) {
         const actorUuid = who === "self" ? current.source.actorUuid : row?.actorUuid;
         const token = await fromUuid(who === "self" ? current.source.tokenUuid : row?.tokenUuid);
         if (!token || !actorUuid || token.actor?.uuid !== actorUuid) throw new Error("Its token isn't on the scene, or is another creature now.");
-        if (unsettled(current.teleported?.[who]) && await settle(current.ability.name, "That teleport")) {
+        const settled = unsettled(current.teleported?.[who]) ? await settle(current.ability.name, "That teleport") : "no";
+        if (!settled) throw new Error("That teleport is still unsettled — answer Yes or No.");
+        if (settled === "yes") {
             if (!await save(message, { ...current, teleported: { ...(current.teleported ?? {}), [who]: true } }, (card) => card?.teleported?.[who] === true)) ui.notifications?.warn?.("The card couldn't be marked — note that teleport as made.");
             return null;
         }
