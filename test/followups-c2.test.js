@@ -29,7 +29,10 @@ Object.assign(globalThis, {
 });
 globalThis.foundry = { applications: { api: { DialogV2: { confirm: async () => false } } } };
 const live = await import("../scripts/live.js");
-const { setUpRecurring } = await import("../scripts/recurring.js");
+const recurringModule = await import("../scripts/recurring.js");
+// (Its hooks once for the file.)
+let recurringOn = false;
+const setUpRecurring = () => { if (!recurringOn) recurringModule.setUpRecurring(); recurringOn = true; };
 const { resolveSave } = await import("../../pf2e-resolution-core/src/index.js");
 const { compileAbility } = await import("../src/compiler/index.js");
 const cards = () => posted.filter((data) => data.flags?.[ID]?.card).map((data) => data.flags[ID].card);
@@ -245,4 +248,142 @@ test("Whispers of Superiority, Remove Face and Zagresh's Gaze at the table: a fr
         assert.deepEqual(card?.targets?.map((target) => target.name), [g.t.name]);
         assert.deepEqual(g.t.actor.itemTypes.effect.map((effect) => [effect.name, effect.system.duration.unit, effect.system.duration.value]), [["Zagresh's Gaze: Zagresh's Gaze", "rounds", 3]]);
     } finally { users[0].isSelf = undefined; game.modules.get = () => null; foundry.applications.api.DialogV2.confirm = async () => false; }
+});
+
+// (Astra's C2 holds, 2026-12-20.)
+const gmLines = () => posted.filter((data) => !data.flags?.[ID]?.card).map((data) => data.content ?? "").join(" ");
+async function endOfTurn(c, { hidden = false, hiddenLater = false, veto = false, outcome = "success" } = {}) {
+    const { pressRecurring } = await import("../scripts/recurring.js");
+    const [effect] = c.t.actor.itemTypes.effect;
+    if (veto) effect.delete = async () => null;
+    c.t.hidden = hidden;
+    c.t.document = c.t;
+    fresh();
+    for (const fn of hooks["pf2e.endTurn"] ?? []) fn({ actor: c.t.actor, token: c.t, tokenId: c.t.id, combat: { id: "cp", round: 1, turn: 0, started: true } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const data = posted.find((each) => Object.values(each.flags?.[ID] ?? {}).some((value) => value?.kind === "recurring"));
+    const card = message({ ...data, id: `m${posted.indexOf(data) + 1}` });
+    game.messages.set(card.id, card);
+    if (hiddenLater) c.t.hidden = true;
+    let rolledWith = null;
+    game.pf2e = { ...(game.pf2e ?? {}), CheckModifier: class {}, Check: { roll: async (_check, options) => { rolledWith = options; } } };
+    await pressRecurring(card, "roll");
+    for (const fn of hooks.createChatMessage ?? []) fn({ flags: { pf2e: { context: { identifier: `aar-recurring:${card.id}`, outcome } } }, rolls: [] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { card, data, rolledWith };
+}
+
+test("hold 1, Consume Poison: PF2e's own switch on its sheet left as it is, the GM told it carries the die anyway — at its use and again when the effect ends; nothing said when it's off", async () => {
+    users[0].isSelf = true;
+    useCore();
+    setUpRecurring();
+    try {
+        for (const on of [true, false]) {
+            fresh();
+            const c = creature("Consume Poison | Poison Eater");
+            const sheet = { type: "action", name: "Consume Poison", system: { rules: structuredClone(FIX["Consume Poison | Poison Eater"].rules) } };
+            sheet.system.rules[0].value = on;
+            c.t.actor.items.push(sheet);
+            await play(c, [c.t]);
+            assert.equal(/own switch for Consume Poison is on/.test(gmLines()), on, `at its use, switch ${on}`);
+            assert.equal(sheet.system.rules[0].value, on, "never changed");
+            await endOfTurn(c);
+            assert.equal(c.t.actor.itemTypes.effect.length, 0);
+            assert.equal(/own switch for Consume Poison is on/.test(gmLines()), on, `at its end, switch ${on}`);
+        }
+    } finally { users[0].isSelf = undefined; game.modules.get = () => null; }
+});
+
+test("hold 2, the flat check: a creature hidden when its card was posted, or since, rolls for the GMs; a removal refused doesn't say it ended", async () => {
+    users[0].isSelf = true;
+    useCore();
+    setUpRecurring();
+    try {
+        const run = async (options) => { fresh(); const c = creature("Consume Poison | Poison Eater"); await play(c, [c.t]); return { c, ...(await endOfTurn(c, options)) }; };
+        const open = await run({});
+        assert.equal(open.rolledWith.messageMode, undefined);
+        const hidden = await run({ hidden: true });
+        assert.deepEqual([hidden.data.whisper?.length > 0, hidden.rolledWith.messageMode, hidden.rolledWith.rollMode], [true, "gm", "gmroll"]);
+        const later = await run({ hiddenLater: true });
+        assert.deepEqual([later.rolledWith.messageMode, later.rolledWith.rollMode], ["gm", "gmroll"]);
+        assert.match(later.card.content, /rolled — the result is the GM/);
+        assert.doesNotMatch(later.card.content, /it ends/);
+        const veto = await run({ veto: true });
+        assert.equal(veto.c.t.actor.itemTypes.effect.length, 1);
+        assert.match(veto.card.content, /it should end, but its effect is still there — the GM removes it/);
+        assert.match(gmLines(), /couldn't be removed — remove it by hand/);
+        assert.doesNotMatch(gmLines(), /is free of/);
+    } finally { users[0].isSelf = undefined; game.modules.get = () => null; }
+});
+
+test("hold 3, Freeze Blade: an expired effect rides nothing; two of its effects, one slowed card on one hit", async () => {
+    users[0].isSelf = true;
+    useCore();
+    try {
+        for (const [mode, expected] of [["expired", 0], ["systemExpired", 0], ["twice", 1]]) {
+            fresh();
+            const c = creature("Freeze Blade | Graylok Gatebreaker");
+            const [a] = foes("A");
+            await play(c, [c.t]);
+            const [effect] = c.t.actor.itemTypes.effect;
+            if (mode === "expired") effect.isExpired = true;
+            if (mode === "systemExpired") effect.system.expired = true;
+            if (mode === "twice") await play(c, [c.t]);
+            fresh();
+            await attack(c.t, a, c.weapon("Battle Axe"), "success");
+            assert.equal(cards().length, expected, mode);
+        }
+    } finally { users[0].isSelf = undefined; game.modules.get = () => null; }
+});
+
+test("holds 3 and 4, Whispering Scythe: one soul at a time; damage without its weapon, token and target leaves it; an earlier hit never damaged releases it before the next Scythe Strike; refused writes told", async () => {
+    users[0].isSelf = true;
+    useCore();
+    foundry.applications.api.DialogV2.confirm = async () => true;
+    try {
+        const setUp = async () => { fresh(); const c = creature("Whispering Scythe | Harlo Krant"); const [a, b] = foes("A", "B"); await play(c, [c.t]); fresh(); return { c, a, b, w: c.weapon("Scythe"), actor: c.t.actor }; };
+        const damage = (s, target, extra = {}) => live.nextStrikeAfterDamage({ actor: s.actor, token: s.c.t, flags: { pf2e: { origin: { uuid: s.w.uuid }, context: { type: "damage-roll", target: { token: target.uuid } } } }, ...extra });
+        // (One at a time.)
+        let s = await setUp();
+        await play(s.c, [s.c.t]);
+        assert.equal(s.actor.itemTypes.effect.length, 1);
+        // (No evidence: only the actor.)
+        s = await setUp();
+        await attack(s.c.t, s.a, s.w, "success");
+        await live.nextStrikeAfterDamage({ actor: s.actor, flags: { pf2e: { context: { type: "damage-roll" } } } });
+        assert.equal(s.actor.itemTypes.effect.length, 1, "unrelated damage leaves it");
+        await damage(s, s.b);
+        assert.equal(s.actor.itemTypes.effect.length, 1, "another target's damage leaves it");
+        await damage(s, s.a);
+        assert.equal(s.actor.itemTypes.effect.length, 0);
+        // (A hit at A never damaged, then a Scythe Strike at B.)
+        s = await setUp();
+        await attack(s.c.t, s.a, s.w, "success");
+        await attack(s.c.t, s.b, s.w, "success");
+        assert.equal(s.actor.itemTypes.effect.length, 0, "gone before B's damage");
+        assert.match(gmLines(), /the earlier Scythe hit's damage was never rolled/);
+        // (Refused writes.)
+        s = await setUp();
+        s.actor.deleteEmbeddedDocuments = async () => [];
+        await attack(s.c.t, s.a, s.w, "failure");
+        assert.equal(s.actor.itemTypes.effect.length, 1);
+        assert.match(gmLines(), /couldn't be removed; remove it by hand/);
+        assert.doesNotMatch(gmLines(), /missed — gone/);
+        s = await setUp();
+        s.actor.itemTypes.effect[0].setFlag = async () => null;
+        await attack(s.c.t, s.a, s.w, "success");
+        assert.match(gmLines(), /couldn't tie it to that Scythe hit/);
+        s = await setUp();
+        await attack(s.c.t, s.a, s.w, "success");
+        s.actor.deleteEmbeddedDocuments = async () => [];
+        await damage(s, s.a);
+        assert.equal(s.actor.itemTypes.effect.length, 1);
+        assert.match(gmLines(), /damage is rolled, but its effect couldn't be removed/);
+    } finally { users[0].isSelf = undefined; game.modules.get = () => null; foundry.applications.api.DialogV2.confirm = async () => false; }
+});
+
+test("hold 5: Remove Face's printed save option to PF2e's save; Scorn Fate's creature it can see in its notes", () => {
+    for (const key of ["Remove Face | Noppera-bo Trickster", "Remove Face | Noppera-bo Occultist"]) assert.deepEqual(creature(key).plan.saveOptions, ["inflicts:frightened"], key);
+    assert.match(creature("Scorn Fate | Path Maiden").plan.notes.join(" "), /Only a creature it can see\./);
+    assert.equal(creature("Whispers of Superiority | Mateena Lumlin").plan.saveOptions, undefined);
 });

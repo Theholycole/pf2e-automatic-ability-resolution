@@ -41,7 +41,7 @@ test("a recurring save on a hidden creature: whispered, unnamed speaker; the end
     posts.length = 0;
     const removed = [];
     const conditions = ["owned", "independent"].map((id, i) => ({ id, slug: "slowed", active: !i, value: 1 }));
-    const tracker = { name: "Oil", id: "tracker", flags: { [ID]: { saveEnds: { mode: "escalate", save: "fortitude", dc: 25, condition: "slowed", conditionId: "owned", what: "Slowed", escalate: { criticalSuccess: "end" } } } }, async update(data) { for (const [key, value] of Object.entries(data)) if (key.endsWith("lastCard")) this.flags[ID].saveEnds.lastCard = value; }, delete: async () => {} };
+    const tracker = { name: "Oil", id: "tracker", flags: { [ID]: { saveEnds: { mode: "escalate", save: "fortitude", dc: 25, condition: "slowed", conditionId: "owned", what: "Slowed", escalate: { criticalSuccess: "end" } } } }, async update(data) { for (const [key, value] of Object.entries(data)) if (key.endsWith("lastCard")) this.flags[ID].saveEnds.lastCard = value; }, delete: async () => { victim.items.delete("tracker"); } };
     const victim = { uuid: "v", name: "Secret", items: new Map([["tracker", tracker]]), itemTypes: { effect: [tracker], condition: conditions }, deleteEmbeddedDocuments: async (_, ids) => removed.push(...ids) };
     const hidden = { uuid: "t", actor: victim, hidden: true, name: "Secret" };
     refs.set("v", victim); refs.set("t", hidden);

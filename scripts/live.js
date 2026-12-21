@@ -31,6 +31,7 @@ import { applySwallow } from "./swallow.js";
 import { applyFloor, applyWhilePersistent, takesPersistent } from "./floors.js";
 import { applyAuraCondition } from "./auras.js";
 import { noteToGM, rechargeFormula, rechargeWarning, startRecharge } from "./recharge.js";
+import { switchesOn, switchWords } from "./sheet-switch.js";
 import { isDying, recoverFromDying, revivedNote } from "../../pf2e-resolution-core/scripts/dying-recovery.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
@@ -377,7 +378,7 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     const traits = saveTraitsOf(state);
     if (traits.length) check.traits = traits;
     // (Recheck 33: the printed save options — "area-effect" — as words, so the owner's roll carries what the GM's does.)
-    const saveOptions = [...(state.check.rollOptions ?? []), ...(state.plan?.saveOptions ?? [])].filter((option) => /^area-effect$/.test(option));
+    const saveOptions = [...(state.check.rollOptions ?? []), ...(state.plan?.saveOptions ?? [])].filter((option) => /^(?:area-effect|inflicts:[a-z-]+)$/.test(option));
     if (saveOptions.length) check.rollOptions = [...new Set(saveOptions)];
     // (Recheck 3: a row already rolled — kept through a retarget — is made "rolled", no button: one renderer for making and refreshing.)
     const targets = playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid, done: target.degree ? "rolled" : null }));
@@ -2160,37 +2161,68 @@ async function heldEffects(actor, strike, context, target, message) {
     const name = strikeKey(strike?.name);
     const hit = ["success", "criticalSuccess"].includes(context.outcome);
     const sourceToken = message.token ?? null;
+    // (Astra's C2 hold 3: an Effect PF2e has expired but not yet removed rides nothing; one card per ability on one hit, however many of its
+    // Effects the creature has. Hold 4: one soul at a time — the first of an ability's waiting Effects.)
+    const lasting = (effect) => !effect.isExpired && !effect.system?.expired;
+    const done = new Set();
     for (const effect of [...(actor.itemTypes?.effect ?? [])]) {
+        if (!lasting(effect)) continue;
         const flags = effect.flags?.[MODULE_ID] ?? {};
         const rider = flags.strikeRider;
-        if (rider?.plan && hit && target?.actor && strikeKey(rider.strike) === name) {
+        const riderKey = `rider:${rider?.ability ?? rider?.abilityName ?? effect.name}`;
+        if (rider?.plan && hit && target?.actor && strikeKey(rider.strike) === name && !done.has(riderKey)) {
+            done.add(riderKey);
             const item = rider.ability ? await Promise.resolve(fromUuid(rider.ability)).catch(() => null) : null;
             await postCard({ plan: rider.plan, item: item ?? { name: rider.abilityName ?? effect.name, uuid: null, actor }, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "free" } });
         }
         const next = flags.nextStrike;
-        if (next && !next.hit && strikeKey(next.strike) === name) {
-            if (hit) await effect.setFlag?.(MODULE_ID, "nextStrike", { ...next, hit: { origin: message.flags?.pf2e?.origin?.uuid ?? null, token: uuidOf(sourceToken), target: context.target?.token ?? null } });
-            else {
-                await actor.deleteEmbeddedDocuments("Item", [effect.id]);
-                await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(next.ability ?? effect.name)}</strong>: released with that ${htmlEscape(strike.name)} Strike, which missed — gone.`]);
-            }
+        const nextKey = `next:${next?.ability ?? effect.name}`;
+        if (!next || strikeKey(next.strike) !== name || done.has(nextKey)) continue;
+        done.add(nextKey);
+        const what = `<strong>${htmlEscape(next.ability ?? effect.name)}</strong>`;
+        // (Hold 4: an earlier hit whose damage was never rolled — the soul went with that hit; gone before this Strike's damage can take its die.)
+        if (next.hit) {
+            const gone = await removeHeld(actor, effect, sourceToken);
+            await noteToGM(actor, sourceToken, [gone ? `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled — its soul went with that hit, so this Strike doesn't get the die.` : `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled, and its effect couldn't be removed — remove it by hand before this Strike's damage roll.`]);
+            continue;
         }
+        if (!hit) {
+            const gone = await removeHeld(actor, effect, sourceToken);
+            await noteToGM(actor, sourceToken, [gone ? `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — gone.` : `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — but its effect couldn't be removed; remove it by hand.`]);
+            continue;
+        }
+        const mark = { origin: message.flags?.pf2e?.origin?.uuid ?? strike?.uuid ?? null, token: uuidOf(sourceToken), target: context.target?.token ?? null };
+        await Promise.resolve(effect.setFlag?.(MODULE_ID, "nextStrike", { ...next, hit: mark })).catch(() => null);
+        const marked = (actor.itemTypes?.effect ?? []).find((each) => each.id === effect.id)?.flags?.[MODULE_ID]?.nextStrike?.hit;
+        if (!marked || !mark.origin || !mark.token || !mark.target) await noteToGM(actor, sourceToken, [`${what}: couldn't tie it to that ${htmlEscape(strike.name)} hit — remove its effect by hand after this Strike's damage roll.`]);
     }
 }
-// (Follow-up audit C2: that Strike's damage roll — the same weapon, token and target — the effect it waited for gone after it.)
+// (Holds 3 and 4: the removal read back; the creature's own sheet switch for the same roll option, still on, told.)
+async function removeHeld(actor, effect, sourceToken) {
+    await Promise.resolve(actor.deleteEmbeddedDocuments("Item", [effect.id])).catch((error) => console.error(`${MODULE_ID} | removing ${effect.name}`, error));
+    if ((actor.itemTypes?.effect ?? []).some((each) => each.id === effect.id)) return false;
+    const switched = switchesOn(actor, effect.system?.rules);
+    if (switched.length) await noteToGM(actor, sourceToken, [htmlEscape(switchWords(actor, switched, "its die"))]);
+    return true;
+}
+// (Follow-up audit C2: that Strike's damage roll — the same weapon, token and target — the effect it waited for gone after it. Astra's hold 4:
+// only on positive evidence — the roll's weapon, token and target all known and all the hit's; anything else leaves it.)
 export async function nextStrikeAfterDamage(message) {
     const context = message.flags?.pf2e?.context;
     if (context?.type !== "damage-roll") return;
     const origin = message.flags?.pf2e?.origin?.uuid ?? null;
-    const actor = (origin ? fromUuidSync?.(origin)?.actor : null) ?? message.actor ?? null;
-    if (!actor?.itemTypes?.effect) return;
     const token = uuidOf(message.token);
     const target = context.target?.token ?? null;
-    const done = actor.itemTypes.effect.filter((effect) => {
-        const hit = effect.flags?.[MODULE_ID]?.nextStrike?.hit;
-        return hit && (!hit.origin || !origin || hit.origin === origin) && (!hit.token || !token || hit.token === token) && (!hit.target || !target || hit.target === target);
-    });
-    if (done.length) await actor.deleteEmbeddedDocuments("Item", done.map((effect) => effect.id));
+    if (!origin || !token || !target) return;
+    const actor = fromUuidSync?.(origin)?.actor ?? message.actor ?? null;
+    if (!actor?.itemTypes?.effect) return;
+    for (const effect of actor.itemTypes.effect.filter((each) => {
+        const hit = each.flags?.[MODULE_ID]?.nextStrike?.hit;
+        return hit && hit.origin === origin && hit.token === token && hit.target === target;
+    })) {
+        const gone = await removeHeld(actor, effect, message.token ?? null);
+        if (!gone) await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(effect.flags[MODULE_ID].nextStrike.ability ?? effect.name)}</strong>: its Strike's damage is rolled, but its effect couldn't be removed — remove it by hand.`]);
+    }
 }
 
 // A follow-up's card: on the creature the monster's last Strike hit when that Strike allows it (its results by that Strike's
@@ -4269,6 +4301,11 @@ async function noteEffect(actor, note, state) {
     const escapeDC = Number(note.escape?.dc) > 0 ? Number(note.escape.dc) : null;
     const inside = note.whileInside && state.zone ? state.zone : null;
     const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+    // (Astra's C2 hold 3: Whispering Scythe's "only one soul at a time" — while one waits, another isn't added.)
+    if (note.nextStrike && (actor.itemTypes?.effect ?? []).some((effect) => effect.flags?.[MODULE_ID]?.nextStrike?.ability === state.ability.name && !effect.isExpired && !effect.system?.expired)) return `${actor.name} already holds one for ${state.ability.name} — "${note.label ?? "note"}" isn't added (one at a time)`;
+    // (Hold 1: the creature's own sheet switch for one of the Effect's roll options already on — PF2e's, left as the GM set it, and said.)
+    const switched = switchesOn(actor, note.rules);
+    if (switched.length) await noteToGM(actor, null, [escape(switchWords(actor, switched, `what "${note.label ?? "this effect"}" gives`))]);
     const created = await actor.createEmbeddedDocuments("Item", [{
         name: `${state.ability.name}: ${note.label ?? "note"}`,
         type: "effect",

@@ -3151,7 +3151,9 @@ function timedReadings(item, actor) {
     const none3 = () => ({ criticalSuccess: none(), success: none(), failure: none(), criticalFailure: none() });
     const noted = (note) => ({ ...none(), noteEffects: [note] });
     const automatic = (targeting, success, extra = {}) => ({ ...base(item), targeting, trigger: { event: "use" }, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { ...none3(), success } }, showNotes: true, ...extra });
-    const save = (targeting, statistic, dc, outcomes, extra = {}) => ({ ...base(item), targeting, trigger: { event: "use", ...(extra.immunity ? { immunity: extra.immunity } : {}) }, resolution: { kind: "save", check: { roll: "save", statistic: statistic.toLowerCase(), basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes: { ...none3(), ...outcomes } }, showNotes: true, ...Object.fromEntries(Object.entries(extra).filter(([key]) => key !== "immunity")) });
+    // (Astra's C2 hold 5: the save's printed options — Remove Face's "options:inflicts:frightened" — onto PF2e's save roll.)
+    const printedOptions = [...html.matchAll(/@Check\[(?:type:)?(?:fortitude|reflex|will)\|[^\]]*?\boptions:([^|\]]+)/gi)].flatMap((match) => match[1].split(",").map((option) => option.trim()).filter(Boolean));
+    const save = (targeting, statistic, dc, outcomes, extra = {}) => ({ ...(printedOptions.length ? { saveOptions: [...new Set(printedOptions)] } : {}), ...base(item), targeting, trigger: { event: "use", ...(extra.immunity ? { immunity: extra.immunity } : {}) }, resolution: { kind: "save", check: { roll: "save", statistic: statistic.toLowerCase(), basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes: { ...none3(), ...outcomes } }, showNotes: true, ...Object.fromEntries(Object.entries(extra).filter(([key]) => key !== "immunity")) });
     const toggle = (item.system?.rules ?? []).find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
     const optionRule = toggle ? [{ key: "RollOption", domain: toggle.domain ?? "all", option: toggle.option }] : [];
     const strikes = [...(owner?.items ?? [])].filter((entry) => entry?.type === "melee");
@@ -3206,7 +3208,7 @@ function timedReadings(item, actor) {
         const cursed = noted({ label: "Cursed roll", text: `${capital(scorn[3].replace(/^the creature['’]s/i, "its"))}.`, duration: null });
         return save({ target: "1 creature", range: null, area: null }, scorn[2], scorn[1], { failure: cursed, criticalFailure: cursed }, {
             recipient: { count: 1, living: false, within: null }, immunity: readImmunity(html, [item.name, owner?.name]),
-            notes: ["The GM applies the curse to its next roll and then removes the effect."]
+            notes: ["Only a creature it can see.", "The GM applies the curse to its next roll and then removes the effect."]
         });
     }
     // Whispers of Superiority.

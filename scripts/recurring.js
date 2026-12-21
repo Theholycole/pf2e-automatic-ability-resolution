@@ -5,6 +5,7 @@
 
 import { degreeResult, recurringCardHTML, turnStep } from "../src/live/recurring.js";
 import { isActiveGM } from "./live.js";
+import { switchesOn, switchWords } from "./sheet-switch.js";
 
 const MODULE_ID = "pf2e-automatic-ability-resolution";
 const FLAG = "recurring";
@@ -124,7 +125,15 @@ const gmIds = () => (game.users?.filter?.((user) => user.isGM) ?? []).map((user)
 // before, or gone when it had none — and what it also ends (only a creature's single one of that slug; several, the GM's to pick); a line
 // in the chat, the GMs' and its owners' for a hidden creature.
 async function endIt(actor, effect, flag, line, token = null) {
-    if (actor.items.has(effect.id)) await effect.delete();
+    // (Follow-up audit C2, Astra's hold 2: the removal read back — refused, or a throw, and it doesn't say it ended: the GM's, by hand.)
+    if (actor.items.has(effect.id)) await Promise.resolve(effect.delete()).catch((error) => console.error(`${MODULE_ID} | removing ${effect.name}`, error));
+    if (actor.items.has(effect.id)) {
+        await ChatMessage.create({ whisper: gmIds(), content: `<p>${escapeHTML(actor.name)}: ${escapeHTML(flag.what ?? effect.name)} should end, but its effect couldn't be removed — remove it by hand.</p>` }).catch(() => null);
+        return false;
+    }
+    // (Hold 1: the same roll option still on from the creature's own sheet switch — its die doesn't end with the effect.)
+    const switched = switchesOn(actor, effect.system?.rules);
+    if (switched.length) await ChatMessage.create({ whisper: gmIds(), content: `<p>${escapeHTML(switchWords(actor, switched, `what ${flag.what ?? effect.name} gave`))}</p>` }).catch(() => null);
     const unsure = [];
     if (flag.condition) {
         const held = trackedCondition(actor, flag);
@@ -141,6 +150,7 @@ async function endIt(actor, effect, flag, line, token = null) {
     const secret = hiddenToken(token);
     await ChatMessage.create({ content: `<p>${escapeHTML(line)}</p>`, speaker: secret ? { alias: "GM" } : ChatMessage.getSpeaker({ actor, token: token ?? undefined }), ...(secret ? { whisper: audienceOf(actor) } : {}) });
     if (unsure.length) await ChatMessage.create({ whisper: gmIds(), content: `<p>${escapeHTML(actor.name)}: ${escapeHTML(unsure.join(", "))} — more than one source, or not the one it gave; end the right one by hand.</p>` }).catch(() => null);
+    return true;
 }
 
 // --- The roll ---------------------------------------------------------------------
@@ -157,7 +167,14 @@ async function rolled(message) {
     const flag = effect?.flags?.[MODULE_ID]?.saveEnds;
     const token = state.tokenUuid ? await fromUuid(state.tokenUuid) : null;
     const said = `${state.name}: ${DEGREE_WORDS[context.outcome] ?? context.outcome}`;
-    const done = (result) => card.update({ content: recurringCardHTML({ ...state, status: "done", result }), [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "done", result } });
+    // (Follow-up audit C2, Astra's hold 2: a creature hidden since its card was posted in the open — the open card says only that it was rolled; its
+    // result goes to the GMs and its owners.)
+    const quiet = hiddenToken(token) && !card.whisper?.length;
+    const done = async (result) => {
+        if (quiet) await ChatMessage.create({ whisper: audienceOf(actor), speaker: { alias: "GM" }, content: `<p>${escapeHTML(result)}</p>` }).catch(() => null);
+        const shown = quiet ? `${state.ability}: rolled — the result is the GM's.` : result;
+        return card.update({ content: recurringCardHTML({ ...state, status: "done", result: shown }), [`flags.${MODULE_ID}.${FLAG}`]: { ...state, status: "done", result: shown } });
+    };
     if (state.delayed) return actor && effect?.flags?.[MODULE_ID]?.delayedSave ? delayedRolled(card, state, actor, effect, context.outcome, done, said) : done(`${said}; the effect was already gone.`);
     if (!actor || !effect || !flag) return done(`${said}; the effect was already gone.`);
     // (A card from an earlier turn than the tracker's latest: refused — it can't end a later turn's effect.)
@@ -166,7 +183,7 @@ async function rolled(message) {
     const held = flag.condition ? trackedCondition(actor, flag) : slug ? actor.itemTypes.condition.find((condition) => condition.slug === slug && condition.active) : null;
     const result = degreeResult(flag, context.outcome, Number(held?.value) || 0);
     if (result.kind === "end") {
-        await endIt(actor, effect, flag, `${state.name} is free of ${state.what}.`, token);
+        if (!(await endIt(actor, effect, flag, `${state.name} is free of ${state.what}.`, token))) return done(`${said}: it should end, but its effect is still there — the GM removes it.`);
         return done(`${said}: it ends.`);
     }
     if (result.kind === "set" && held) {
@@ -178,7 +195,7 @@ async function rolled(message) {
     if (result.kind === "reduce") {
         const left = (Number(effect.system?.duration?.value) || 0) - 1;
         if (effect.system?.duration?.unit !== "rounds" || left <= 0) {
-            await endIt(actor, effect, flag, `${state.name} is free of ${state.what}.`, token);
+            if (!(await endIt(actor, effect, flag, `${state.name} is free of ${state.what}.`, token))) return done(`${said}: its last round is gone, but its effect is still there — the GM removes it.`);
             return done(`${said}: its last round is gone; it ends.`);
         }
         await effect.update({ "system.duration.value": left });
@@ -222,14 +239,20 @@ async function press(message, action) {
     const actor = await fromUuid(state.actorUuid);
     if (!actor) return ui.notifications.warn("That creature isn't here.");
     if (!game.user.isGM && !actor.isOwner) return ui.notifications.warn(`Only ${state.name}'s owner or the GM rolls this.`);
+    // (Follow-up audit C2, Astra's hold 2: a creature hidden from the players — when the card was posted, or since — rolls for the GMs only.)
+    const rollToken = state.tokenUuid ? await Promise.resolve(fromUuid(state.tokenUuid)).catch(() => null) : null;
+    const secret = hiddenToken(rollToken) || Boolean(message.whisper?.length) ? { messageMode: "gm", rollMode: "gmroll" } : {};
     // (Follow-up audit C2, Consume Poison: a flat check — PF2e's, a d20 alone against the DC.)
     if (state.save === "flat") {
         const { Check, CheckModifier } = game.pf2e ?? {};
         if (!Check?.roll || !CheckModifier) return ui.notifications.warn("PF2e's check roller isn't available.");
-        return Check.roll(new CheckModifier(`${state.ability}: flat check`, { modifiers: [] }, []), { actor, type: "flat-check", identifier: `${PREFIX}${message.id}`, dc: { value: state.dc, label: `${state.ability} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
+        return Check.roll(new CheckModifier(`${state.ability}: flat check`, { modifiers: [] }, []), { actor, type: "flat-check", identifier: `${PREFIX}${message.id}`, ...secret, dc: { value: state.dc, label: `${state.ability} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
     }
     const statistic = actor.saves?.[state.save] ?? actor.getStatistic?.(state.save);
     if (!statistic) return ui.notifications.warn(`${state.name} has no ${state.save} save.`);
     // (A delayed save's traits — the fumes' poison —, as the roll options PF2e's bonuses key on.)
-    await statistic.roll({ dc: { value: state.dc, label: `${state.ability} DC` }, identifier: `${PREFIX}${message.id}`, skipDialog: true, ...(state.traits?.length ? { extraRollOptions: state.traits.map((trait) => `item:trait:${trait}`) } : {}) });
+    await statistic.roll({ dc: { value: state.dc, label: `${state.ability} DC` }, identifier: `${PREFIX}${message.id}`, skipDialog: true, ...secret, ...(state.traits?.length ? { extraRollOptions: state.traits.map((trait) => `item:trait:${trait}`) } : {}) });
 }
+
+// (For the tests: a card's button press, as its click.)
+export { press as pressRecurring };
