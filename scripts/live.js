@@ -27,6 +27,7 @@ import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
+import { playCapsize } from "./vessel.js";
 import { box, gridOf } from "./auras.js";
 import { latestReflectable, reflectedState, remainingRange } from "../src/live/reflect.js";
 import { applySwallow } from "./swallow.js";
@@ -540,6 +541,10 @@ async function cardForAbility(message) {
     if (!item?.actor || !["npc", "hazard"].includes(item.actor.type)) return;
     await ready;
     const plan = compile(item);
+    if (plan?.builtin === "capsize" && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1)) {
+        ui.notifications.warn("Use Capsize from the attacking token so its position is known.");
+        return;
+    }
     const sourceToken = message.token ?? item.actor.getActiveTokens(true, true)[0] ?? null;
     // A random effect table (batch 255): its die rolled in chat, the way it picks played as the ability; a bomb's table, its row
     // the Strike's results on a hit; random Strikes, the ones the dice give, for the GM to roll from the sheet.
@@ -640,6 +645,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
+    if (plan?.builtin === "capsize") return isActiveGM() ? playCapsize(item, plan, sourceToken, chosenTargets, sameLevel) : null;
     // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first. Recheck 16: any plan that holds to one creature in
     // reach.)
     if (plan?.recipient && (plan.builtin === "modes" || plan.resolution)) {

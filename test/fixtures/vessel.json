@@ -1,0 +1,269 @@
+{
+  "188": {
+    "pack": "fists-of-the-ruby-phoenix-bestiary",
+    "actor": "Mammoth Turtle",
+    "size": "grg",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "attack",
+            "move"
+          ]
+        },
+        "description": {
+          "value": "<p>The turtle tries to capsize an adjacent aquatic vessel of its size or smaller. The turtle must succeed at a @Check[athletics|dc:43] check (reduced by 5 for each size smaller the vessel is than the turtle) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "220": {
+    "pack": "hells-destiny-bestiary",
+    "actor": "Stygian Serpent",
+    "size": "grg",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "value": [
+            "attack"
+          ]
+        },
+        "description": {
+          "value": "<p>The sea serpent attempts to capsize an aquatic vessel of its size or smaller that it's adjacent to. It must succeed at an @Check[athletics|dc:35] check with a DC of 35 (reduced by 5 for each size smaller than the sea serpent) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "259": {
+    "pack": "lost-omens-bestiary",
+    "actor": "Tehialai-Thief-of-Ships",
+    "size": "grg",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "attack"
+          ]
+        },
+        "description": {
+          "value": "<p>Tehialai attempts to capsize an aquatic vessel of her size or smaller that she's adjacent to. She must succeed at a @Check[athletics|dc:33] check (reduced by 5 for each size smaller the vessel is) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "271": {
+    "pack": "lost-omens-bestiary",
+    "actor": "Maliadi",
+    "size": "grg",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "description": {
+          "value": "<p>The maliadi tries to capsize an adjacent aquatic vessel of its size or smaller.</p>\n<p>The maliadi must succeed at a @Check[athletics|dc:35] check (reduced by 5 for each size smaller the vessel is than the maliadi) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "287": {
+    "pack": "myth-speaker-bestiary",
+    "actor": "Mammoth Squid",
+    "size": "grg",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "value": [
+            "attack"
+          ]
+        },
+        "description": {
+          "value": "<p>The mammoth squid tries to capsize an adjacent aquatic vessel of its size or smaller. It must succeed at a @Check[athletics|dc:40] check (reduce the DC by 10 for each size smaller the vessel is than the mammoth squid) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "325": {
+    "pack": "pathfinder-bestiary-2",
+    "actor": "Giant Snapping Turtle",
+    "size": "grg",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "attack",
+            "move"
+          ]
+        },
+        "description": {
+          "value": "<p>The turtle tries to capsize an adjacent aquatic vessel of its size or smaller. The turtle must succeed at a @Check[athletics|dc:35] check (reduced by 5 for each size smaller the vessel is than the turtle) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "334": {
+    "pack": "pathfinder-monster-core",
+    "actor": "Sea Serpent",
+    "size": "grg",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "attack"
+          ]
+        },
+        "description": {
+          "value": "<p>The sea serpent attempts to capsize an aquatic vessel of its size or smaller that it's adjacent to. It must succeed at an @Check[athletics|dc:35] check with a DC of 35 (reduced by 5 for each size smaller than the sea serpent) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "336": {
+    "pack": "pathfinder-monster-core",
+    "actor": "Dragon Turtle",
+    "size": "huge",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "attack"
+          ]
+        },
+        "description": {
+          "value": "<p>The dragon turtle tries to capsize an adjacent aquatic vessel of their size or smaller. The dragon turtle must succeed at a @Check[athletics|dc:30] check (reduce the DC by 5 for each size smaller than the dragon turtle) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "343": {
+    "pack": "pathfinder-monster-core-2",
+    "actor": "Behemoth Hippopotamus",
+    "size": "huge",
+    "item": {
+      "type": "action",
+      "name": "Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "value": [
+            "attack"
+          ]
+        },
+        "description": {
+          "value": "<p>The behemoth hippopotamus tries to capsize an adjacent aquatic vessel of its size or smaller. The behemoth hippopotamus must succeed at an @Check[athletics] check with a DC of 30 (reduced by 5 for each size smaller the vessel is than the hippo) or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  },
+  "563": {
+    "pack": "strength-of-thousands-bestiary",
+    "actor": "I'iko Dragon",
+    "size": "sm",
+    "item": {
+      "type": "action",
+      "name": "Cunning Capsize",
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "attack"
+          ]
+        },
+        "description": {
+          "value": "<p>The i'iko dragon attempts to capsize an aquatic vessel of Medium size or smaller that they're on or adjacent to. They must succeed at an @Check[athletics|dc:25|name:Capsize a Boat] check with a DC of 25 or the pilot's Sailing Lore DC, whichever is higher.</p>"
+        },
+        "slug": null
+      }
+    }
+  }
+}

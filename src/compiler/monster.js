@@ -15,6 +15,7 @@ import { gmFallback } from "./gm-fallback.js";
 import { gmDecided } from "./gm-decided.js";
 import { secretCheck } from "./secret-checks.js";
 import { linkedReading } from "./linked.js";
+import { vesselReading } from "./vessel.js";
 import { readSummon } from "./summons.js";
 import { withWatchedTrigger } from "./watch.js";
 import { passiveRules, readReactions } from "./passive-rules.js";
@@ -12120,6 +12121,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     if (secret) return secret;
     const linked = source.type === "action" && linkedReading(source, base, none);
     if (linked) return linked;
+    const vessel = source.type === "action" && vesselReading(source);
+    if (vessel) return vessel;
     // (Batch 297, the user's call: creatures it summons, before the readings that kept them the GM's.)
     const summoned = source.type === "action" ? readSummon(modernItem(source), options) : null;
     if (summoned) return summoned;
