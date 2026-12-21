@@ -1,0 +1,1136 @@
+{
+ "Running Poison Strike | Scarlet Triad Poisoner": {
+  "pack": "age-of-ashes-bestiary",
+  "creature": "Scarlet Triad Poisoner",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [
+   {
+    "domain": "damage",
+    "key": "RollOption",
+    "option": "running-poison-strike",
+    "toggleable": true
+   },
+   {
+    "damageType": "poison",
+    "diceNumber": 2,
+    "dieSize": "d6",
+    "key": "DamageDice",
+    "predicate": [
+     "running-poison-strike"
+    ],
+    "selector": "melee-strike-damage"
+   }
+  ],
+  "description": "<p><strong>Frequency</strong> three times per day</p>\n<hr />\n<p><strong>Effect</strong> The poisoner Strides, poisoning their weapon as they move. The poisoner moves up to their Speed and makes a melee Strike that deals @Damage[2d8[poison]] damage. This has no effect on a Strike that already deals poison damage.</p>",
+  "strikes": [
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "versatile-p"
+    ],
+    "bonus": 19,
+    "damage": [
+     {
+      "damage": "1d6+10",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Crossbow",
+    "traits": [
+     "reload-1"
+    ],
+    "bonus": 19,
+    "damage": [
+     {
+      "damage": "2d8+6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "+1 Status to All Saves vs. Poison",
+    "description": ""
+   }
+  ]
+ },
+ "Amondi's Cruel Shiv | Amondi": {
+  "pack": "bastion-of-blasphemies-bestiary",
+  "creature": "Amondi",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "divine",
+   "move"
+  ],
+  "rules": [],
+  "description": "<p>Amondi Flies once, moving through a target creature's space; this movement doesn't trigger reactions. As she moves through the target's space, she makes a ghostly weapon Strike against the target. If she hits, she deals an additional @Damage[3d6[persistent,bleed]] damage, and the creature struck becomes @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} from the pain of the bloody wound.</p>",
+  "strikes": [
+   {
+    "name": "Ghostly Weapon",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d10+9",
+      "damageType": "void"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Malevolent Possession",
+    "description": "<p>The ghost attempts to possess an adjacent corporeal creature. This has the same effect as the @UUID[Compendium.pf2e.spells-srd.Item.wU6hNzK8Yfqdmc8m]{Possession} spell (@Check[will|dc:23]), except since the ghost doesn't have a physical body, it is unaffected by that restriction of the spell.</p>"
+   },
+   {
+    "name": "Rejuvenation",
+    "description": "<p>The three adventurers re-form after [[/gmr 2d4 #days]]{2d4 days} here in the crypts unless someone carries their respective urn of ashes down to the temple in Maiserene (area <strong>A9</strong>) to be cleansed by Shirail.</p>"
+   },
+   {
+    "name": "Site Bound",
+    "description": "<p>These three ghosts can only leave the crypts when Bastardhall appears on Golarion, and even then, they can't leave the island.</p>"
+   }
+  ]
+ },
+ "Gaseous Smash | Rotbomber": {
+  "pack": "blood-lords-bestiary",
+  "creature": "Rotbomber",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [
+   {
+    "key": "RollOption",
+    "option": "gaseous-smash",
+    "toggleable": true
+   },
+   {
+    "damageType": "bludgeoning",
+    "diceNumber": 4,
+    "dieSize": "d6",
+    "key": "DamageDice",
+    "predicate": [
+     "gaseous-smash"
+    ],
+    "selector": "necrotic-pustule-damage"
+   }
+  ],
+  "description": "<p><strong>Frequency</strong> once per round</p>\n<hr />\n<p><strong>Effect</strong> The rotbomber pulls two necrotic pustules from its body, one in each hand, and leaps into the air in an attempt to detonate them simultaneously on a hapless victim. The rotbomber Leaps up to 15 feet horizontally and 10 feet vertically to land in a square adjacent to a target creature and makes a necrotic pustule Strike against the target. If the Strike hits, it deals an additional @Damage[4d6[bludgeoning]] damage to the target. This counts as two attacks for the purposes of determining the rotbomber's multiple attack penalty, but the penalty does not increase until after the Gaseous Smash.</p>",
+  "strikes": [
+   {
+    "name": "Necrotic Pustule",
+    "traits": [
+     "splash",
+     "void"
+    ],
+    "bonus": 26,
+    "damage": [
+     {
+      "damage": "3d10+14",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 20,
+    "damage": [
+     {
+      "damage": "3d6+10",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "unarmed"
+    ],
+    "bonus": 24,
+    "damage": [
+     {
+      "damage": "3d8+12",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Necrotic Rot",
+    "description": "<p>Necrotic rot withers and corrupts living tissue at an alarming rate. An infected creature can't heal damage it takes from necrotic rot until it has been cured of the disease.</p>\n<p><strong>Saving Throw</strong> @Check[fortitude|dc:29]</p>\n<hr />\n<p><strong>Stage 1</strong> @Damage[2d6[void]] damage (1 day)</p>\n<p><strong>Stage 2</strong> @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1}</p>\n<p><strong>Stage 3</strong> @Damage[3d6[void]] damage and @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 2}</p>\n<p><strong>Stage 4</strong> dead, rising as a rotbomber immediately</p>"
+   },
+   {
+    "name": "Propulsive Pestilence",
+    "description": "<p>The pressurized necrotic gases within the rotbomber's pustules make them explode far more dramatically than most alchemists' bombs. The rotbomber's necrotic pustules deal splash damage to every creature within 15 feet of the target.</p>"
+   },
+   {
+    "name": "Slow",
+    "description": "<p>A rotbomber is permanently @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1} and can't use reactions.</p>"
+   },
+   {
+    "name": "Pressurized Pustules",
+    "description": "<p>When a rotbomber takes acid, fire, physical or sonic damage, there is a chance a prematurely developed pustule bursts open, determined by a @Check[flat|dc:11]. All creatures in a @Template[emanation|distance:10] must succeed at @Check[fortitude|dc:29] save or become @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2}. A creature that gets a critical failure becomes @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 3}. Any creature who attempts this save becomes temporarily immune to pressurized pustules for 24 hours.</p>"
+   },
+   {
+    "name": "Void Healing",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>"
+   }
+  ]
+ },
+ "Powerful Leap | Akila Stormheel": {
+  "pack": "fists-of-the-ruby-phoenix-bestiary",
+  "creature": "Akila Stormheel",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [
+   {
+    "damageType": "bludgeoning",
+    "key": "FlatModifier",
+    "predicate": [
+     "powerful-leap"
+    ],
+    "selector": "strike-damage",
+    "value": 8
+   },
+   {
+    "domain": "damage",
+    "key": "RollOption",
+    "option": "powerful-leap",
+    "toggleable": true
+   }
+  ],
+  "description": "<p>Akila Leaps either up to 50 feet horizontally and 10 feet vertically or up to 25 feet vertically and up to 10 feet horizontally. She can make a Strike at any point during the Leap. If she hits, she deals an extra @Damage[8[bludgeoning]] damage from the impact.</p>",
+  "strikes": [
+   {
+    "name": "Composite Longbow",
+    "traits": [
+     "deadly-2d10",
+     "magical",
+     "propulsive",
+     "volley-30"
+    ],
+    "bonus": 28,
+    "damage": [
+     {
+      "damage": "3d8+10",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Katar",
+    "traits": [
+     "agile",
+     "deadly-d6",
+     "magical"
+    ],
+    "bonus": 24,
+    "damage": [
+     {
+      "damage": "2d4+10",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Agile Faller",
+    "description": "<p>Akila takes half damage from falls.</p>"
+   },
+   {
+    "name": "Sneak Attack",
+    "description": "<p>Akila deals an extra 1d6 precision damage to @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} targets.</p>"
+   },
+   {
+    "name": "Change Shape",
+    "description": "<p>Akila's mask melds into her face and she takes on the form of a leopard, or she returns to her halfling form. As a leopard, the only Strikes she can make are a jaws Strike (which deals @Damage[(3d6+10)[piercing]] damage plus Grab) and an agile claws Strike (which deals @Damage[(3d4+10)[slashing]] damage).</p>\n<hr />\n<p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>"
+   },
+   {
+    "name": "Pounce",
+    "description": "<p>Akila Strides, then Strikes. If she was @UUID[Compendium.pf2e.conditionitems.Item.iU0fEDdBp3rXpTMC]{Hidden} at the start of this action, she remains hidden until after the Strike.</p>"
+   }
+  ]
+ },
+ "Knuckle Knock | Glaz Nixbrix": {
+  "pack": "outlaws-of-alkenstar-bestiary",
+  "creature": "Glaz Nixbrix",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p>Nixbrix Strides, @UUID[Compendium.pf2e.actionspf2e.Item.pprgrYQ1QnIDGZiy]{Climbs}, or @UUID[Compendium.pf2e.actionspf2e.Item.d5I6018Mci2SWokk]{Leaps} once, then Strikes with his buzz-saw knuckles. As long as this Strike is a success, he unleashes a devastating black powder explosion afterward that deals @Damage[1d6[fire]] damage to both him and the target of the Strike. He then Strides or Leaps once more, propelled by the blast.</p>",
+  "strikes": [
+   {
+    "name": "Buzz-Saw Knuckles",
+    "traits": [
+     "finesse",
+     "free-hand"
+    ],
+    "bonus": 14,
+    "damage": [
+     {
+      "damage": "2d6+5",
+      "damageType": "slashing"
+     },
+     {
+      "damage": "1d6",
+      "damageType": "bleed"
+     }
+    ]
+   },
+   {
+    "name": "Really Big Gun",
+    "traits": [
+     "deadly-d12",
+     "free-hand",
+     "volley-30"
+    ],
+    "bonus": 12,
+    "damage": [
+     {
+      "damage": "2d12",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Leap Away",
+    "description": "<p><strong>Trigger</strong> Nixbrix is targeted with a ranged attack</p>\n<p>Nixbrix Leaps up to 10 feet vertically and 30 feet horizontally, and he gains a +2 circumstance bonus to AC against the triggering attack.</p>"
+   },
+   {
+    "name": "Really Big Gun",
+    "description": "<p>Nixbrix has a custom-built, extra-large firearm mounted to the shoulder of his custom armor. Only he knows how to fire the contraption, which is inscrutable in the hands of anyone else. Whenever Nixbrix fires his Really Big Gun, the armor automatically reloads the weapon, but it doesn't finish reloading until the end of his next turn. He can only fire it, at most, every other round. He can take 6 shots with this weapon before all the ammunition is spent.</p>"
+   },
+   {
+    "name": "Custom Armor",
+    "description": "<p>Nixbrix's custom armor, which only he knows how to operate, grants him physical resistance. Once Nixbrix is reduced to fewer than half his Hit Points, or immediately upon being damaged by a critical hit, his custom armor breaks, causing the following effects: his Armor Class is reduced to 20, he loses his physical resistance, he can't use his really big gun, and his buzz-saw knuckles no longer cause persistent bleed damage.</p>"
+   },
+   {
+    "name": "Escape Route",
+    "description": "<p>Nixbrix flees the scene. He moves four times, each time using one of the following actions: Climb, Leap, Stand, Step, or Stride.</p>"
+   },
+   {
+    "name": "Buzz-Saw Knuckles",
+    "description": "<p>Nixbrix has custom-built knuckle-dusters called buzz-saw knuckles. Only he knows how to operate them.</p>"
+   }
+  ]
+ },
+ "Phalanx Charge | Skeleton Infantry": {
+  "pack": "pathfinder-monster-core-2",
+  "creature": "Skeleton Infantry",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The infantry is in a phalanx</p><hr /><p><strong>Effect</strong> The skeletons lower their longspears and charge. The troop Strides in a straight line until they're adjacent to an enemy then use Lower Spears!, dealing @Damage[(3d8+7)[piercing]] damage. Any creature that fails its save is also knocked @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}.</p>",
+  "strikes": [],
+  "others": [
+   {
+    "name": "Lower Spears!",
+    "description": "<p><span class=\"action-glyph\">1</span> to <span class=\"action-glyph\">3</span></p>\n<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The skeletons engage in a coordinated longspear attack against each enemy within @Template[emanation|distance:10]{10 feet} (@Check[reflex|dc:27|basic|options:area-effect] save). The damage depends on the number of actions.</p>\n<p><span class=\"action-glyph\">1</span> @Damage[2d8[piercing]|options:area-damage] damage</p>\n<p><span class=\"action-glyph\">2</span> @Damage[(3d8+7)[piercing]|options:area-damage] damage</p>\n<p><span class=\"action-glyph\">3</span> @Damage[(4d8+7)[piercing]|options:area-damage] damage</p>"
+   },
+   {
+    "name": "Form a Phalanx",
+    "description": "<p>Many of the skeletons raise their shields to protect others. The infantry gain a +2 circumstance bonus to AC until the start of their next turn.</p>"
+   },
+   {
+    "name": "Troop Movement",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.TroopMovement]</p>"
+   },
+   {
+    "name": "Hurl Javelins!",
+    "description": "<p>The troop's members throw a volley of javelins. Each creature in a @Template[type:burst|distance:10] within 30 feet of the troop takes @Damage[(2d6+10)[piercing]|options:area-damage] damage (@Check[reflex|dc:27|basic|options:area-effect] save). When the troop is reduced to 2 segments, this area decreases to a @Template[type:burst|distance:5].</p>"
+   },
+   {
+    "name": "Troop Defenses",
+    "description": "<p><strong>HP</strong> 180 (4 segments); <strong>Thresholds</strong> 120 (3 segments), 60 (2 segments);</p>\n<p>@Localize[PF2E.NPC.Abilities.Glossary.TroopDefenses]</p>"
+   }
+  ]
+ },
+ "Blazing-Talon Surge | Meleeka Sanvara (1-2)": {
+  "pack": "pfs-season-1-bestiary",
+  "creature": "Meleeka Sanvara (1-2)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [
+   {
+    "key": "RollOption",
+    "option": "blazing-talon-surge",
+    "toggleable": true
+   },
+   {
+    "damageType": "fire",
+    "diceNumber": 1,
+    "dieSize": "d4",
+    "key": "DamageDice",
+    "predicate": [
+     "blazing-talon-surge",
+     "rain-of-embers"
+    ],
+    "selector": "fire-talon-damage"
+   },
+   {
+    "key": "Note",
+    "outcome": [
+     "criticalSuccess",
+     "success"
+    ],
+    "predicate": [
+     "blazing-talon-surge",
+     "rain-of-embers"
+    ],
+    "selector": "fire-talon-attack",
+    "text": "PF2E.NPC.Abilities.Glossary.ImprovedGrab",
+    "title": "{item|name}",
+    "visibility": "owner"
+   }
+  ],
+  "description": "<p><strong>Requirements</strong> Meleeka is in Mastered Rain of Embers Stance</p>\n<hr />\n<p><strong>Effect</strong> Meleeka Strides twice. If she ends her movement within melee reach of at least one enemy, she can make a fire talon Strike against that enemy that deals an additional @Damage[1d4[fire]] damage. If she hits the target enemy, she can immediately @UUID[Compendium.pf2e.bestiary-ability-glossary-srd.Item.Tkd8sH4pwFIPzqTr]{Grab} them as a free action.</p>",
+  "strikes": [
+   {
+    "name": "Fire Talon",
+    "traits": [
+     "agile",
+     "finesse",
+     "fire",
+     "nonlethal",
+     "unarmed"
+    ],
+    "bonus": 11,
+    "damage": [
+     {
+      "damage": "1d4+2",
+      "damageType": "fire"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "nonlethal",
+     "unarmed"
+    ],
+    "bonus": 11,
+    "damage": [
+     {
+      "damage": "1d6+2",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Shuriken",
+    "traits": [
+     "agile",
+     "reload-0"
+    ],
+    "bonus": 11,
+    "damage": [
+     {
+      "damage": "1d4+2",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Explosive Deathdrop",
+    "description": "<p><strong>Requirements</strong> Meleeka is in Mastered Rain of Embers Stance and has a creature @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed} or @UUID[Compendium.pf2e.conditionitems.Item.VcDeM8A5oI6VqhbM]{Restrained}</p>\n<hr />\n<p><strong>Effect</strong> Meleeka lifts the creature high into the air and then slams it downward, causing a fiery explosion on impact. Meleeka attempts an @Check[athletics|defense:fortitude] check against the creature's Fortitude DC. She takes a -2 circumstance penalty to her check if the target is one size larger than her and a -4 circumstance penalty if it's larger than that. She gains a +2 circumstance bonus to her check if the target is one size smaller than her and a +4 circumstance bonus if it's smaller than that.</p>\n<hr />\n<p><strong>Critical Success</strong> As success, but the creature also takes @Damage[1[persistent,fire]] damage.</p>\n<p><strong>Success</strong> The creature takes @Damage[1d4[bludgeoning]] damage plus @Damage[1d4[fire]] damage and falls and lands @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} in an unoccupied square adjacent to her (Meleeka's choice).</p>\n<p>Upon landing, the creature is no longer grabbed.</p>\n<p><strong>Failure</strong> The creature is no longer grabbed.</p>\n<p><strong>Critical Failure</strong> As failure, but Meleeka falls prone.</p>"
+   },
+   {
+    "name": "Mastered Rain of Embers Stance",
+    "description": "<p><strong>Requirements</strong> Meleeka is unarmored</p>\n<hr />\n<p><strong>Effect</strong> Meleeka enters the stance of an enraged phoenix, channeling her pain into resolve and holding her fingers as rigid as deadly talons while moving with quick, flickering gestures that resemble dancing flames. Meleeka gains a +1 status bonus to AC and saving throws and fire resistance 2, though if her current Hit Points are not equal to her maximum number of Hit Points, this status bonus increases to +3 and the fire resistance to 3. The only Strikes Meleeka can make are fire talon Strikes.</p>\n<p>These deal @Damage[1d4[fire]] damage; are in the brawling group; and have the agile, finesse, nonlethal, and unarmed traits.</p>"
+   },
+   {
+    "name": "Grab",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Grab]</p>"
+   }
+  ]
+ },
+ "Blazing-Talon Surge | Meleeka Sanvara (3-4)": {
+  "pack": "pfs-season-1-bestiary",
+  "creature": "Meleeka Sanvara (3-4)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [
+   {
+    "key": "RollOption",
+    "option": "blazing-talon-surge",
+    "toggleable": true
+   },
+   {
+    "damageType": "fire",
+    "diceNumber": 1,
+    "dieSize": "d4",
+    "key": "DamageDice",
+    "predicate": [
+     "blazing-talon-surge",
+     "rain-of-embers"
+    ],
+    "selector": "fire-talon-damage"
+   },
+   {
+    "key": "Note",
+    "outcome": [
+     "criticalSuccess",
+     "success"
+    ],
+    "predicate": [
+     "blazing-talon-surge",
+     "rain-of-embers"
+    ],
+    "selector": "fire-talon-attack",
+    "text": "PF2E.NPC.Abilities.Glossary.ImprovedGrab",
+    "title": "{item|name}",
+    "visibility": "owner"
+   }
+  ],
+  "description": "<p><strong>Requirements</strong> Meleeka is in Mastered Rain of Embers Stance</p>\n<hr />\n<p><strong>Effect</strong> Meleeka Strides twice. If she ends her movement within melee reach of at least one enemy, she can make a fire talon Strike against that enemy that deals an additional @Damage[1d4[fire]] damage. If she hits the target enemy, she can immediately @UUID[Compendium.pf2e.bestiary-ability-glossary-srd.Item.Tkd8sH4pwFIPzqTr]{Grab} them as a free action.</p>",
+  "strikes": [
+   {
+    "name": "Fire Talon",
+    "traits": [
+     "agile",
+     "finesse",
+     "fire",
+     "nonlethal",
+     "unarmed"
+    ],
+    "bonus": 14,
+    "damage": [
+     {
+      "damage": "1d4+2",
+      "damageType": "fire"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "nonlethal",
+     "unarmed"
+    ],
+    "bonus": 14,
+    "damage": [
+     {
+      "damage": "1d6+2",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Shuriken",
+    "traits": [
+     "agile",
+     "reload-0"
+    ],
+    "bonus": 14,
+    "damage": [
+     {
+      "damage": "1d4+8",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Explosive Deathdrop",
+    "description": "<p><strong>Requirements</strong> Meleeka is in Mastered Rain of Embers Stance and has a creature @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed} or @UUID[Compendium.pf2e.conditionitems.Item.VcDeM8A5oI6VqhbM]{Restrained}</p>\n<hr />\n<p><strong>Effect</strong> Meleeka lifts the creature high into the air and then slams it downward, causing a fiery explosion on impact. Meleeka attempts an @Check[athletics|defense:fortitude] check against the creature's Fortitude DC. She takes a -2 circumstance penalty to her check if the target is one size larger than her and a -4 circumstance penalty if it's larger than that. She gains a +2 circumstance bonus to her check if the target is one size smaller than her and a +4 circumstance bonus if it's smaller than that.</p>\n<hr />\n<p><strong>Critical Success</strong> As success, but the creature also takes @Damage[2[persistent,fire]] damage.</p>\n<p><strong>Success</strong> The creature takes @Damage[1d6[bludgeoning]] damage plus @Damage[1d6[fire]] damage and falls and lands @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} in an unoccupied square adjacent to her (Meleeka's choice).</p>\n<p>Upon landing, the creature is no longer grabbed.</p>\n<p><strong>Failure</strong> The creature is no longer grabbed.</p>\n<p><strong>Critical Failure</strong> As failure, but Meleeka falls prone.</p>"
+   },
+   {
+    "name": "Mastered Rain of Embers Stance",
+    "description": "<p><strong>Requirements</strong> Meleeka is unarmored</p>\n<hr />\n<p><strong>Effect</strong> Meleeka enters the stance of an enraged phoenix, channeling her pain into resolve and holding her fingers as rigid as deadly talons while moving with quick, flickering gestures that resemble dancing flames. Meleeka gains a +1 status bonus to AC and saving throws and fire resistance 2, though if her current Hit Points are not equal to her maximum number of Hit Points, this status bonus increases to +3 and the fire resistance to 3. The only Strikes Meleeka can make are fire talon Strikes.</p>\n<p>These deal @Damage[1d4[fire]] damage; are in the brawling group; and have the agile, finesse, nonlethal, and unarmed traits.</p>"
+   },
+   {
+    "name": "Grab",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Grab]</p>"
+   }
+  ]
+ },
+ "Dirty Trick | Bandit Disciple (1-2)": {
+  "pack": "pfs-season-1-bestiary",
+  "creature": "Bandit Disciple (1-2)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "visual"
+  ],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> A bandit disciple is holding a pouch of fine sand.</p>\n<hr />\n<p><strong>Effect</strong> The disciple Strides. If they end their movement adjacent to an enemy, they can make a @Check[deception|name:Deception Check vs. Target Perception] check against that enemy's Perception DC.</p>\n<hr />\n<p><strong>Critical Success</strong> As success, and the enemy also takes 1 extra precision damage.</p>\n<p><strong>Success</strong> The enemy takes @Damage[1d4[fire]] damage and is @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} for 1 round.</p>\n<p><strong>Failure</strong> No effect.</p>\n<p><strong>Critical Failure</strong> The bandit disciple drops their pouch of fine sand, spilling and rendering it useless.</p>",
+  "strikes": [
+   {
+    "name": "Scimitar",
+    "traits": [
+     "forceful",
+     "sweep"
+    ],
+    "bonus": 6,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Hand Crossbow",
+    "traits": [
+     "reload-1"
+    ],
+    "bonus": 6,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Cheap Shot",
+    "description": "<p>The bandit disciple deals an extra 1 precision damage to @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} creatures.</p>"
+   }
+  ]
+ },
+ "Dirty Trick | Bandit Disciple (3-4)": {
+  "pack": "pfs-season-1-bestiary",
+  "creature": "Bandit Disciple (3-4)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "visual"
+  ],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> A bandit disciple is holding a pouch of fine sand.</p>\n<hr />\n<p><strong>Effect</strong> The disciple Strides. If they end their movement adjacent to an enemy, they can make a @Check[deception|name:Deception Check vs. Target Perception] check against that enemy's Perception DC.</p>\n<hr />\n<p><strong>Critical Success</strong> As success, and the enemy also takes 2 extra precision damage.</p>\n<p><strong>Success</strong> The enemy takes @Damage[1d4[piercing]] damage and is @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} for 1 round.</p>\n<p><strong>Failure</strong> No effect.</p>\n<p><strong>Critical Failure</strong> The bandit disciple drops their pouch of fine sand, spilling and rendering it useless.</p>",
+  "strikes": [
+   {
+    "name": "Scimitar",
+    "traits": [
+     "forceful",
+     "sweep"
+    ],
+    "bonus": 9,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Hand Crossbow",
+    "traits": [
+     "reload-1"
+    ],
+    "bonus": 9,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Cheap Shot",
+    "description": "<p>The bandit disciple deals an extra 1d4 precision damage to @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} creatures.</p>"
+   }
+  ]
+ },
+ "Torch and Go | Burnbearer": {
+  "pack": "quest-for-the-frozen-flame-bestiary",
+  "creature": "Burnbearer",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The burnbearer is flanking a creature</p>\n<hr />\n<p><strong>Effect</strong> The burnbearer sets the distracted enemy ablaze. The burnbearer makes a torch Strike against the flanked creature, then Steps. If the burnbearer's Strike deals damage to the flanked creature, the creature also takes @Damage[1[persistent,fire]] damage.</p>",
+  "strikes": [
+   {
+    "name": "Torch",
+    "traits": [],
+    "bonus": 6,
+    "damage": [
+     {
+      "damage": "1d4",
+      "damageType": "fire"
+     }
+    ]
+   },
+   {
+    "name": "Club",
+    "traits": [
+     "thrown-10"
+    ],
+    "bonus": 7,
+    "damage": [
+     {
+      "damage": "1d6+2",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Club",
+    "traits": [],
+    "bonus": 8,
+    "damage": [
+     {
+      "damage": "1d6+2",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Spurred by Death",
+    "description": "<p><strong>Trigger</strong> An ally within 30 feet reduces a creature to 0 HP</p>\n<hr />\n<p><strong>Effect</strong> The burnbearer Steps or Strides.</p>"
+   }
+  ]
+ },
+ "Unified Timeline | Ancient One (The Ashen Man's Anger)": {
+  "pack": "revenge-of-the-runelords-bestiary",
+  "creature": "Ancient One (The Ashen Man's Anger)",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [
+   "occult",
+   "teleportation"
+  ],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature ends its movement within 10 feet of the ancient one</p><hr /><p><strong>Effect</strong> Ancient ones exist spread out across infinite times and places simultaneously and can shift themselves through their catalog of potentialities. The ancient one teleports themself and the triggering creature into empty squares within 10 feet of their respective positions, though the triggering creature can't be moved into hazardous terrain or to a place it can't stand. An unwilling creature can resist the teleportation with a successful @Check[will|dc:42] save.</p>",
+  "strikes": [
+   {
+    "name": "Wretched Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d8+16",
+      "damageType": "slashing"
+     },
+     {
+      "damage": "2d6",
+      "damageType": "void"
+     }
+    ]
+   },
+   {
+    "name": "Timeflaying Blade",
+    "traits": [
+     "magical",
+     "reach-10",
+     "two-hand-d12"
+    ],
+    "bonus": 41,
+    "damage": [
+     {
+      "damage": "3d8+16",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Annihilation Ray",
+    "traits": [
+     "occult"
+    ],
+    "bonus": 35,
+    "damage": [
+     {
+      "category": "persistent",
+      "damage": "6d8",
+      "damageType": "void"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "The Connection Cuts Both Ways",
+    "description": "<p>Creatures the ancient one affected with a mental effect or communicated with telepathically within the last round can hijack the ancient one's telepathic connection; they automatically ignore the ancient one's immunity to auditory, emotion, and visual effects until the end of their current turn. They can additionally spend 1 Mythic Point as a free action to reach through the connection to manipulate the ancient one's mind, ignoring the ancient one's mythic resilience on Will saving throws.</p>"
+   },
+   {
+    "name": "No Breath",
+    "description": "<p>An ancient one doesn't breathe and is immune to effects that require breathing (such as inhaled poisons).</p>"
+   },
+   {
+    "name": "Otherworldly Mind",
+    "description": "<p>Whenever a creature targets the ancient one with a mental effect, that creature takes @Damage[6d8[mental]] damage (@Check[will|dc:39|basic] save). On a critical failure, the creature also becomes @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused} for [[/gmr 1d4 #rounds]]{1d4 rounds}.</p>"
+   },
+   {
+    "name": "Remove a Condition",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> The ancient one ends one condition affecting them.</p>"
+   },
+   {
+    "name": "Entropy Sense",
+    "description": "<p>The ancient one can predict the presence of a creature through supernatural insight into chaotic probabilities and chance and builds a perception of reality from this information, allowing them to \"see\" as a precise sense in the listed range. Invisible creatures are visible to them, but veil of privacy prevents a creature from being detected via entropy sense automatically (without a counteract check).</p>"
+   },
+   {
+    "name": "Dismantle All Life",
+    "description": "<p>Time and entropy end all things, even the undead. When the ancient one's Strikes hit a creature with void healing, they deal vitality damage instead of void damage. The ancient one can't use their Strikes to restore Hit Points to living or undead creatures.</p>"
+   },
+   {
+    "name": "Undying Myth",
+    "description": "<p><strong>Cost</strong> all of the Ancient One's Mythic Points</p>\n<p><strong>Trigger</strong> The ancient one would die and has at least 1 Mythic Point</p><hr /><p><strong>Effect</strong> The ancient one remains conscious, and recovers 50% of their maximum Hit Points.</p>"
+   },
+   {
+    "name": "Vision of Lost Meaning",
+    "description": "<p>The ancient one speaks without sound, contacting a creature within 120 feet telepathically to send out waves of visions that fill its mind with fragmented thoughts, unrealized chaos, and futures where its choices are never consequential. The target attempts a @Check[will|dc:42] save.</p><hr /><p><strong>Critical Success</strong> The target is unaffected.</p>\n<p><strong>Success</strong> The target is disoriented by the visions and is @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled} for 1 round.</p>\n<p><strong>Failure</strong> The target is overwhelmed by the visions and is @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused} for 1 minute.</p>\n<p><strong>Critical Failure</strong> As failure, but the target is also @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 3}.</p>"
+   },
+   {
+    "name": "Mythic Resilience (Will)",
+    "description": "<p>The creature treats its saving throws with the associated save as one degree of success better than it rolled. This is not cumulative with other effects that change their degree of success, like the incapacitation trait (except for rolling a natural 1 or 20). Each time the monster gains mythic resilience, choose one save. The ability should apply to the creature's highest saves first.</p>"
+   },
+   {
+    "name": "Slither Between Worlds",
+    "description": "<p>The ancient one instantly transports themself and any items they're wearing and holding from their current space to an unoccupied space within 100 feet they can see. Once per turn, the ancient one can spend 1 Mythic Point to slither between worlds as a free action on their turn.</p>"
+   },
+   {
+    "name": "Void Healing",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>"
+   },
+   {
+    "name": "Reroll",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p>\n<p><strong>Trigger</strong> The ancient one fails a check</p><hr /><p><strong>Effect</strong> The ancient one rerolls the check.</p>"
+   },
+   {
+    "name": "Recharge",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> The ancient one regains an expended spell.</p>"
+   }
+  ]
+ },
+ "Unified Timeline | The Ashen Man": {
+  "pack": "revenge-of-the-runelords-bestiary",
+  "creature": "The Ashen Man",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [
+   "occult",
+   "teleportation"
+  ],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature ends its movement within 10 feet of the ancient one</p><hr /><p><strong>Effect</strong> Ancient ones exist spread out across infinite times and places simultaneously and can shift themselves through their catalog of potentialities. The ancient one teleports themself and the triggering creature into empty squares within 10 feet of their respective positions, though the triggering creature can't be moved into hazardous terrain or to a place it can't stand. An unwilling creature can resist the teleportation with a successful @Check[will|dc:46] save.</p>",
+  "strikes": [
+   {
+    "name": "Wretched Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 44,
+    "damage": [
+     {
+      "damage": "4d6+21",
+      "damageType": "slashing"
+     },
+     {
+      "damage": "2d6",
+      "damageType": "void"
+     }
+    ]
+   },
+   {
+    "name": "Doomsday Scepter",
+    "traits": [
+     "backswing",
+     "magical",
+     "reach-10",
+     "shove"
+    ],
+    "bonus": 44,
+    "damage": [
+     {
+      "damage": "2d6",
+      "damageType": "void"
+     },
+     {
+      "damage": "4d10+21",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Annihilation Ray",
+    "traits": [
+     "occult"
+    ],
+    "bonus": 41,
+    "damage": [
+     {
+      "category": "persistent",
+      "damage": "8d8",
+      "damageType": "void"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "The Connection Cuts Both Ways",
+    "description": "<p>Creatures the ancient one affected with a mental effect or communicated with telepathically within the last round can hijack the ancient one's telepathic connection; they automatically ignore the ancient one's immunity to auditory, emotion, and visual effects until the end of their current turn. They can additionally spend 1 Mythic Point as a free action to reach through the connection to manipulate the ancient one's mind, ignoring the ancient one's mythic resilience on Will saving throws.</p>"
+   },
+   {
+    "name": "No Breath",
+    "description": "<p>An ancient one doesn't breathe and is immune to effects that require breathing (such as inhaled poisons).</p>"
+   },
+   {
+    "name": "Otherworldly Mind",
+    "description": "<p>Whenever a creature targets the ancient one with a mental effect, that creature takes @Damage[8d8[mental]] damage (@Check[will|dc:43|basic] save). On a critical failure, the creature also becomes @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused} for [[/gmr 1d4 #rounds]]{1d4 rounds}.</p>"
+   },
+   {
+    "name": "Cohesion Vulnerability",
+    "description": "<p>The Ashen Man is repulsed by an orderly reality. Whenever the Ashen Man sees a creature that was injured restored to its full Hit Points, he becomes obsessed with correcting the defiance of entropy. He takes @Damage[8d6[mental]] damage and can't use actions with the concentrate trait until he's dealt damage to that creature that reduces their Hit Point total from its maximum value.</p>"
+   },
+   {
+    "name": "Multiple Reactions",
+    "description": "<p>The Ashen Man's untethered relationship with time gives him an additional reaction each round, though he still can't use more than one reaction on the same triggering action.</p>"
+   },
+   {
+    "name": "Curse of Destiny",
+    "description": "<p>When the Ashen Man hits a creature with a doomsday scepter Strike, he inflicts the cursed destiny held in trust for all creatures who live: a promise of future death. The target must succeed at a @Check[fortitude|dc:46] save or become @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 2}. On a critical failure, the target additionally becomes @UUID[Compendium.pf2e.conditionitems.Item.3uh1r86TzbQvosxv]{Doomed 1} or increases its current doomed value by 1.</p>"
+   },
+   {
+    "name": "Feast on Destruction",
+    "description": "<p>120 feet. Wait long enough and reality always proves that all things begin so they can end. The Ashen Man is empowered whenever this belief is vindicated. When a creature in the aura gains the @UUID[Compendium.pf2e.conditionitems.Item.yZRUzMqrMmfLu0V1]{Dying} condition or increases its dying value, the Ashen Man becomes @UUID[Compendium.pf2e.conditionitems.Item.nlCjDvLMf2EkV2dl]{Quickened} for 1 round. He can use the extra action only to Stride or Strike.</p>"
+   },
+   {
+    "name": "Remove a Condition",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> The Ashen Man ends one condition affecting him.</p>"
+   },
+   {
+    "name": "Entropy Sense",
+    "description": "<p>The ancient one can predict the presence of a creature through supernatural insight into chaotic probabilities and chance and builds a perception of reality from this information, allowing them to \"see\" as a precise sense in the listed range. Invisible creatures are visible to them, but veil of privacy prevents a creature from being detected via entropy sense automatically (without a counteract check).</p>"
+   },
+   {
+    "name": "Dismantle All Life",
+    "description": "<p>Time and entropy end all things, even the undead. When the ancient one's Strikes hit a creature with void healing, they deal vitality damage instead of void damage. The ancient one can't use their Strikes to restore Hit Points to living or undead creatures.</p>"
+   },
+   {
+    "name": "Constant Spells",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ConstantSpells]</p>"
+   },
+   {
+    "name": "Unravel Reality",
+    "description": "<p>The Ashen Man holds aloft his doomsday scepter then swings it violently downward as he rips the quintessence of the planes apart in a @Template[type:line|distance:60], creating difficult terrain and dealing @Damage[24d6[spirit]|options:area-damage] damage to each creature in the area (@Check[fortitude|dc:46|basic] save). The Ashen Man can't Unravel Reality again for [[/gmr 1d4 #Recharge Unravel Reality]]{1d4 rounds}.</p>"
+   },
+   {
+    "name": "Mutually Assured",
+    "description": "<p><strong>Trigger</strong> A creature within 10 feet deals damage to the Ashen Man</p><hr /><p><strong>Effect</strong> Reality hurtles toward destruction. The Ashen Man makes a wretched claw Strike against the triggering creature.</p>"
+   },
+   {
+    "name": "Undying Myth",
+    "description": "<p><strong>Cost</strong> all of the Ancient One's Mythic Points</p>\n<p><strong>Trigger</strong> The Ashen Man would die and has at least 1 Mythic Point</p><hr /><p><strong>Effect</strong> The Ashen Man remains standing and conscious, and recovers 50% of his maximum Hit Points.</p>"
+   },
+   {
+    "name": "Visions of the Forever",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p>\n<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The Ashen Man shrinks the distance separating all creatures in a @Template[type:emanation|distance:120], brushing up against their minds and granting them vivid, waking dreams. All who share the hallucination experience entire millennia in an instant, rushed into a bleak future where they alone are stranded as the last living person in a destroyed world of ash and ruin. There, as the sole survivor of an empty reality where even the gods have fallen, they hear the Ashen Man's voice ring through their minds a final time, demanding an explanation that justifies their fate. Each affected creature attempts a @Check[will|dc:46] save.</p><hr /><p><strong>Critical Success</strong> The creature is unaffected and can break the telepathic contact, dismissing the vision.</p>\n<p><strong>Success</strong> The creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} and @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1} for 1 round by the unnerving vision.</p>\n<p><strong>Failure</strong> The creature is filled with dread and compelled to answer the Ashen Man's question, becoming @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} and slowed 1 for 1 minute. It can't reduce its frightened value below 1 for as long as it remains slowed.</p>\n<p><strong>Critical Failure</strong> As failure, but @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 4} and @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 2}. In addition, the creature is @UUID[Compendium.pf2e.conditionitems.Item.sDPxOjQ9kx2RZE8D]{Fleeing} for 1 round.</p>"
+   },
+   {
+    "name": "Mythic Resilience (Fortitude and Will)",
+    "description": "<p>The creature treats its saving throws with the associated save as one degree of success better than it rolled. This is not cumulative with other effects that change their degree of success, like the incapacitation trait (except for rolling a natural 1 or 20). Each time the monster gains mythic resilience, choose one save. The ability should apply to the creature's highest saves first.</p>"
+   },
+   {
+    "name": "Slither Between Realities",
+    "description": "<p><strong>Frequency</strong> once per round</p>\n<p><strong>Trigger</strong> The Ashen Man begins or ends his turn</p><hr /><p><strong>Effect</strong> The Great Beyond loses track of the Ashen Man, and he slips between reality's cracks, instantly transporting himself and any items he's wearing and holding from his current space to an unoccupied space within 100 feet that he can see.</p>"
+   },
+   {
+    "name": "Void Healing",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>"
+   },
+   {
+    "name": "Reroll",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p>\n<p><strong>Trigger</strong> The Ashen Man fails a check</p><hr /><p><strong>Effect</strong> The Ashen Man rerolls the check.</p>"
+   },
+   {
+    "name": "Doomsday Scepter",
+    "description": "<p>When the Ashen Man turns his attention to a world, a projection of that planet manifests among the branches of the <em>doomsday scepter</em> he carries. He can wield this device in combat as a greatclub. If he releases his grip on the <em>doomsday scepter</em> or it's disarmed, it vanishes, after which the Ashen Man can cause it to appear in his hand again as a free action with the concentrate trait during his turn.</p>"
+   },
+   {
+    "name": "Recharge",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> The Ashen Man regains an expended spell.</p>"
+   }
+  ]
+ },
+ "Unified Timeline | Ancient One": {
+  "pack": "revenge-of-the-runelords-bestiary",
+  "creature": "Ancient One",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [
+   "occult",
+   "teleportation"
+  ],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature ends its movement within 10 feet of the ancient one</p><hr /><p><strong>Effect</strong> Ancient ones exist spread out across infinite times and places simultaneously and can shift themselves through their catalog of potentialities. The ancient one teleports themself and the triggering creature into empty squares within 10 feet of their respective positions, though the triggering creature can't be moved into hazardous terrain or to a place it can't stand. An unwilling creature can resist the teleportation with a successful @Check[will|dc:42] save.</p>",
+  "strikes": [
+   {
+    "name": "Wretched Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d8+16",
+      "damageType": "slashing"
+     },
+     {
+      "damage": "2d6",
+      "damageType": "void"
+     }
+    ]
+   },
+   {
+    "name": "Annihilation Ray",
+    "traits": [
+     "occult"
+    ],
+    "bonus": 35,
+    "damage": [
+     {
+      "category": "persistent",
+      "damage": "6d8",
+      "damageType": "void"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "The Connection Cuts Both Ways",
+    "description": "<p>Creatures the ancient one affected with a mental effect or communicated with telepathically within the last round can hijack the ancient one's telepathic connection; they automatically ignore the ancient one's immunity to auditory, emotion, and visual effects until the end of their current turn. They can additionally spend 1 Mythic Point as a free action to reach through the connection to manipulate the ancient one's mind, ignoring the ancient one's mythic resilience on Will saving throws.</p>"
+   },
+   {
+    "name": "No Breath",
+    "description": "<p>An ancient one doesn't breathe and is immune to effects that require breathing (such as inhaled poisons).</p>"
+   },
+   {
+    "name": "Otherworldly Mind",
+    "description": "<p>Whenever a creature targets the ancient one with a mental effect, that creature takes @Damage[6d8[mental]] damage (@Check[will|dc:39|basic] save). On a critical failure, the creature also becomes @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused} for [[/gmr 1d4 #rounds]]{1d4 rounds}.</p>"
+   },
+   {
+    "name": "Remove a Condition",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> The ancient one ends one condition affecting them.</p>"
+   },
+   {
+    "name": "Entropy Sense",
+    "description": "<p>The ancient one can predict the presence of a creature through supernatural insight into chaotic probabilities and chance and builds a perception of reality from this information, allowing them to \"see\" as a precise sense in the listed range. Invisible creatures are visible to them, but veil of privacy prevents a creature from being detected via entropy sense automatically (without a counteract check).</p>"
+   },
+   {
+    "name": "Dismantle All Life",
+    "description": "<p>Time and entropy end all things, even the undead. When the ancient one's Strikes hit a creature with void healing, they deal vitality damage instead of void damage. The ancient one can't use their Strikes to restore Hit Points to living or undead creatures.</p>"
+   },
+   {
+    "name": "Undying Myth",
+    "description": "<p><strong>Cost</strong> all of the Ancient One's Mythic Points</p>\n<p><strong>Trigger</strong> The ancient one would die and has at least 1 Mythic Point</p><hr /><p><strong>Effect</strong> The ancient one remains conscious, and recovers 50% of their maximum Hit Points.</p>"
+   },
+   {
+    "name": "Vision of Lost Meaning",
+    "description": "<p>The ancient one speaks without sound, contacting a creature within 120 feet telepathically to send out waves of visions that fill its mind with fragmented thoughts, unrealized chaos, and futures where its choices are never consequential. The target attempts a @Check[will|dc:42] save.</p><hr /><p><strong>Critical Success</strong> The target is unaffected.</p>\n<p><strong>Success</strong> The target is disoriented by the visions and is @UUID[Compendium.pf2e.conditionitems.Item.TkIyaNPgTZFBCCuh]{Dazzled} for 1 round.</p>\n<p><strong>Failure</strong> The target is overwhelmed by the visions and is @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused} for 1 minute.</p>\n<p><strong>Critical Failure</strong> As failure, but the target is also @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 3}.</p>"
+   },
+   {
+    "name": "Mythic Resilience (Will)",
+    "description": "<p>The creature treats its saving throws with the associated save as one degree of success better than it rolled. This is not cumulative with other effects that change their degree of success, like the incapacitation trait (except for rolling a natural 1 or 20). Each time the monster gains mythic resilience, choose one save. The ability should apply to the creature's highest saves first.</p>"
+   },
+   {
+    "name": "Slither Between Worlds",
+    "description": "<p>The ancient one instantly transports themself and any items they're wearing and holding from their current space to an unoccupied space within 100 feet they can see. Once per turn, the ancient one can spend 1 Mythic Point to slither between worlds as a free action on their turn.</p>"
+   },
+   {
+    "name": "Void Healing",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>"
+   },
+   {
+    "name": "Reroll",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p>\n<p><strong>Trigger</strong> The ancient one fails a check</p><hr /><p><strong>Effect</strong> The ancient one rerolls the check.</p>"
+   },
+   {
+    "name": "Recharge",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> The ancient one regains an expended spell.</p>"
+   }
+  ]
+ },
+ "Puncturing Charge | Aurochs Herd": {
+  "pack": "triumph-of-the-tusk-bestiary",
+  "creature": "Aurochs Herd",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The aurochs herd has formed a Circle of Horns</p><hr /><p><strong>Effect</strong> The aurochs herd Strides to an enemy and makes a Horn Strike, dealing @Damage[(3d8+8)[piercing]] damage plus @UUID[Compendium.pf2e.bestiary-ability-glossary-srd.Item.LbnsT8yXchHMQT3t]{Improved Knockdown}.</p>",
+  "strikes": [],
+  "others": [
+   {
+    "name": "Troop Movement",
+    "description": "<p>Whenever the aurochs herd Strides, it first Forms Up as a free action to condense into a 20-by-20-foot area (minus any missing squares,) and then moves up to its Speed. This works just like a Gargantuan creature moving; for instance, if any of the herd's squares enter difficult terrain, the extra movement cost applies to the whole troop.</p>"
+   },
+   {
+    "name": "Horn",
+    "description": "<p><span class=\"action-glyph\">1</span> to <span class=\"action-glyph\">3</span></p>\n<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The aurochs herd makes a melee attack against each enemy in a @Template[emanation|distance:5] (@Check[reflex|dc:22|basic|options:area-effect] save). The damage depends on the number of actions.</p>\n<p><span class=\"action-glyph\">1</span> @Damage[(2d8+8)[piercing]|options:area-damage] damage</p>\n<p><span class=\"action-glyph\">2</span> @Damage[(2d8+10)[piercing]|options:area-damage] damage</p>\n<p><span class=\"action-glyph\">3</span> @Damage[(2d10+9)[piercing]|options:area-damage] damage</p>"
+   },
+   {
+    "name": "Trample",
+    "description": "<p>Huge or smaller, hoof (@Damage[(3d6+6)[bludgeoning]] damage; @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} creatures take @Damage[(4d6+6)[bludgeoning]] damage), @Check[reflex|dc:25|basic] save (any creature that fails its save is knocked prone).</p><hr /><p>@Localize[PF2E.NPC.Abilities.Glossary.Trample]</p>"
+   },
+   {
+    "name": "Circle of Horns",
+    "description": "<p>The largest males in the herd form a ring of protection around the more vulnerable members. The herd gains a +2 circumstance bonus to AC until the start of its next turn.</p>"
+   },
+   {
+    "name": "Form Up",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.FormUp]</p>"
+   },
+   {
+    "name": "Troop Defenses",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.TroopDefenses]</p>"
+   },
+   {
+    "name": "Stampede",
+    "description": "<p><strong>Trigger</strong> The aurochs herd's Hit Points drops below a threshold</p><hr /><p><strong>Effect</strong> The aurochs herd uses Trample but moves in a direction directly opposite of the threat; the DC increases to @Check[reflex|dc:27|basic] and the bludgeoning damage increases to @Damage[(4d6+6)[bludgeoning]] (@UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} creatures take @Damage[(5d6+6)[bludgeoning]] damage instead).</p>"
+   }
+  ]
+ }
+}

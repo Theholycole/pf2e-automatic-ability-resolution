@@ -3131,6 +3131,181 @@ function compileModes(item, options) {
     return { builtin: "modes", actions: Number(item.system?.actions?.value) || 1, modes };
 }
 
+// (Follow-up audit C3, movement: a move and then one Strike or check, each from its own printed words — Running Poison Strike, Amondi's Cruel
+// Shiv, Gaseous Smash, Powerful Leap, Knuckle Knock, Phalanx Charge, Blazing-Talon Surge, Dirty Trick, Torch and Go, Unified Timeline,
+// Puncturing Charge. The move is the GM's, on the board, told in the notes; what comes after it the module's. The sheet's own toggle used only
+// where it adds exactly what's printed, on that Strike alone (nativeToggleFor); where it adds something else, the card adds the printed
+// damage and says to leave the switch off. null otherwise.)
+function movingStrikes(item, actor) {
+    const type = item.system?.actionType?.value;
+    if (!["action", "reaction"].includes(type)) return null;
+    const html = String(item.system?.description?.value ?? "");
+    const damages = inlineTags(html, "Damage").map((raw) => readDamage(raw));
+    const checks = inlineTags(html, "Check").map((raw) => readCheck(raw));
+    const words = htmlToPlainText(html.replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/@Damage\[(?:[^[\]]|\[[^\]]*\])*\](?:\{[^}]*\})?/g, "DMG").replace(/@Check\[[^\]]*\](?:\{[^}]*\})?/g, "CHECK")).replace(/\s+/g, " ").trim();
+    const owner = actor ?? item.actor ?? item.parent;
+    const actions = Number(item.system?.actions?.value) || 1;
+    const NAME = "(?:The |An? )?[\\w' -]+?";
+    const PRO = "(?:its|his|her|their)";
+    const rules = item.system?.rules ?? [];
+    const toggle = rules.find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
+    const activity = (rest) => ({ builtin: "strike-activity", actions, strides: 0, attackBonus: 0, damageBonus: 0, offGuard: false, requires: null, oncePerFight: false, bound: true, ...rest, onHit: { conditions: [], critical: null, push: null, damage: [], save: null, size: null, ...rest.onHit } });
+    const requirement = (text) => (text ? { requires: text.replace(/\.$/, ""), gateRequires: true } : {});
+    // (A sheet toggle that isn't the printed bonus: never armed; the GM told to leave it off.)
+    const mismatch = (want) => (toggle ? [`Its sheet's ${item.name} switch adds ${want} — not what's printed; leave it off: the card adds the printed damage.`] : []);
+    const dice = (formula) => /^(\d+)d(\d+)\[(\w+)\]$/.exec(String(formula ?? ""));
+    const sheetDice = (formula, strikeName) => {
+        const m = dice(formula);
+        return m && strikeName ? nativeToggleFor(item, [{ dice: Number(m[1]), die: Number(m[2]), type: m[3] }], (selector) => selector === `${strikeName.replace(/\s+/g, "-")}-damage`) : null;
+    };
+    const sheetRule = () => {
+        const rule = rules.find((entry) => entry?.key === "DamageDice" || entry?.key === "FlatModifier");
+        if (!rule) return "something";
+        return rule.key === "FlatModifier" ? `${rule.value} ${rule.damageType ?? ""}`.trim() : `${rule.diceNumber}${rule.dieSize} ${rule.damageType ?? ""}`.trim();
+    };
+    let match;
+    // Running Poison Strike.
+    if ((match = new RegExp(`^Frequency (once|twice|three times) per day Effect ${NAME} Strides, poisoning ${PRO} weapon as (?:they|it|he|she) moves?\\. ${NAME} moves up to ${PRO} Speed and makes a melee Strike that deals DMG damage\\. This has no effect on a Strike that already deals poison damage\\.$`, "i").exec(words)) && damages[0]) {
+        const native = sheetDice(damages[0], null);
+        return activity({
+            strike: null, strikeRanged: false, strides: 1,
+            onHit: { damage: native ? [] : [damages[0]] },
+            ...(native ? { nativeToggle: native } : {}),
+            notes: ["Move its token first: it Strides up to its Speed.", `${match[1][0].toUpperCase()}${match[1].slice(1)} per day.`, "No extra poison on a Strike that already deals poison damage.", ...(native ? [] : mismatch(sheetRule()))]
+        });
+    }
+    // Amondi's Cruel Shiv.
+    if ((match = new RegExp(`^${NAME} Flies once, moving through a target creature['’]s space; this movement doesn['’]t trigger reactions\\. As (?:she|he|it|they) moves? through the target['’]s space, (?:she|he|it|they) makes? an? ([\\w' -]+?) Strike against the target\\. If (?:she|he|it|they) hits?, (?:she|he|it|they) deals? an additional DMG damage, and the creature struck becomes (Sickened|Frightened|Enfeebled|Clumsy|Drained|Stupefied) (\\d+)\\b[^.]*\\.$`, "i").exec(words)) && damages[0]) {
+        return activity({
+            strike: sheetStrikeName(owner, match[1].toLowerCase()), strides: 1,
+            onHit: { damage: [damages[0]], conditions: [{ slug: match[2].toLowerCase(), value: Number(match[3]), duration: null }] },
+            notes: ["Move its token first: it Flies once, through the target's space; this movement doesn't trigger reactions.", "The Strike is at the creature whose space it passes through."]
+        });
+    }
+    // Gaseous Smash.
+    if ((match = new RegExp(`^Frequency once per round Effect [^.]+\\. ${NAME} Leaps up to (\\d+) feet horizontally and (\\d+) feet vertically to land in a square adjacent to a target creature and makes an? ([\\w' -]+?) Strike against the target\\. If the Strike hits, it deals an additional DMG damage to the target\\. This counts as two attacks for the purposes of determining ${NAME}['’]s multiple attack penalty, but the penalty does not increase until after (?:the )?[\\w' -]+?\\.$`, "i").exec(words)) && damages[0]) {
+        const strike = sheetStrikeName(owner, match[3].toLowerCase());
+        const native = sheetDice(damages[0], strike);
+        return activity({
+            strike, strides: 1, countsAs: 2,
+            onHit: { damage: native ? [] : [damages[0]] },
+            ...(native ? { nativeToggle: native } : {}),
+            notes: [`Move its token first: it Leaps up to ${match[1]} feet horizontally and ${match[2]} feet vertically, landing next to the target.`, "Once per round.", "It counts as two attacks for its multiple attack penalty — the penalty goes up by two steps only after this Strike.", ...(native || !toggle ? [] : mismatch(sheetRule()))]
+        });
+    }
+    // Powerful Leap.
+    if ((match = new RegExp(`^${NAME} Leaps either up to (\\d+) feet horizontally and (\\d+) feet vertically or up to (\\d+) feet vertically and up to (\\d+) feet horizontally\\. (?:She|He|It|They) can make a Strike at any point during the Leap\\. If (?:she|he|it|they) hits?, (?:she|he|it|they) deals? an extra DMG damage from the impact\\.$`, "i").exec(words)) && damages[0]) {
+        const flat = /^(\d+)\[(\w+)\]$/.exec(damages[0]);
+        // (Its sheet's +8 sits on every Strike's damage while on — never switched; a GM who has it on already has the bonus.)
+        const sheet = flat ? nativeToggleFor(item, [{ value: Number(flat[1]) }], (selector) => selector === "strike-damage", { broad: true }) : null;
+        const leapNote = `Move its token first: it Leaps either up to ${match[1]} feet horizontally and ${match[2]} feet vertically, or up to ${match[3]} feet vertically and ${match[4]} feet horizontally; its Strike can come at any point of the Leap.`;
+        return activity({
+            strike: null, strides: 1,
+            onHit: { damage: [damages[0]] },
+            ...(sheet ? { sheetToggle: sheet } : {}),
+            notes: [leapNote]
+        });
+    }
+    // Knuckle Knock.
+    if ((match = new RegExp(`^${NAME} Strides, Climbs, or Leaps once, then Strikes with ${PRO} ([\\w' -]+?)\\. As long as this Strike is a success, (?:he|she|it|they) unleashes? [^.]*? explosion afterward that deals DMG damage to both (?:him|her|it|them) and the target of the Strike\\. (?:He|She|It|They) then (Strides or Leaps) once more, propelled by the blast\\.$`, "i").exec(words)) && damages[0]) {
+        return activity({
+            strike: sheetStrikeName(owner, match[1].toLowerCase()), strides: 1,
+            // (The blast's own damage — not the Strike's: never doubled on a critical hit.)
+            onHit: { damage: [damages[0]], criticalUndoubled: true },
+            notes: ["Move its token first: it Strides, Climbs or Leaps once.", `On a hit the blast deals ${damages[0].replace(/\[(\w+)\]$/, " $1")} to it as well — roll that on it. On a miss, no blast.`, `Then it ${match[2].toLowerCase()} once more (move its token).`]
+        });
+    }
+    // Phalanx Charge, Puncturing Charge: a troop's move, then its area attack at the printed damage, with prone.
+    const troopArea = (abilityName, area, statistic, dc, damage, prone, notes, need) => ({
+        ...base(item),
+        targeting: { target: "each enemy in the area", range: null, area: { type: "emanation", value: area } },
+        trigger: { event: "use" },
+        resolution: { kind: "save", check: { roll: "save", statistic, basic: true, against: { dc: "fixed", value: dc } }, sharedDamage: { rollOnce: true, components: [{ id: "0", formula: damage, type: null, category: null }] }, outcomes: {
+            criticalSuccess: { damage: { mode: "shared", multiplier: 0, sourceComponentIds: [] }, effects: [] },
+            success: { damage: { mode: "shared", multiplier: 0.5, sourceComponentIds: ["0"] }, effects: [] },
+            failure: { damage: { mode: "shared", multiplier: 1, sourceComponentIds: ["0"] }, effects: prone ? [{ kind: "condition", slug: "prone", value: null, duration: null }] : [] },
+            criticalFailure: { damage: { mode: "shared", multiplier: 2, sourceComponentIds: ["0"] }, effects: prone ? [{ kind: "condition", slug: "prone", value: null, duration: null }] : [] }
+        } },
+        saveOptions: ["area-effect"], damageOptions: ["area-damage"], showNotes: true, notes, ...requirement(need)
+    });
+    const troopAttack = (name) => {
+        const other = [...(owner?.items ?? [])].find((entry) => entry?.type === "action" && String(entry.name).replace(/!$/, "").toLowerCase() === name.replace(/!$/, "").toLowerCase());
+        const text = String(other?.system?.description?.value ?? "");
+        const template = /@Template\[(?:type:)?emanation\|distance:(\d+)\]/i.exec(text);
+        const save = inlineTags(text, "Check").map((raw) => readCheck(raw)).find((check) => check?.save && check.dc && check.basic);
+        return template && save ? { area: Number(template[1]), statistic: save.statistic, dc: save.dc, once: /\bFrequency once per round\b/i.test(htmlToPlainText(text)) } : null;
+    };
+    if ((match = new RegExp(`^Requirements (${NAME} is in a phalanx) Effect [^.]+\\. ${NAME} Strides in a straight line until (?:they['’]re|it['’]s) adjacent to an enemy then uses? (Lower Spears!?), dealing DMG damage\\. Any creature that fails its save is also knocked Prone\\.$`, "i").exec(words)) && damages[0]) {
+        const spears = troopAttack(match[2]);
+        if (spears) return troopArea(item.name, spears.area, spears.statistic, spears.dc, damages[0], true, ["Move the troop first: it Strides in a straight line until it's adjacent to an enemy.", `Then its ${match[2]} at each enemy within ${spears.area} feet, at this damage.`, ...(spears.once ? [`${match[2]} is once per round — this use counts.`] : [])], match[1].replace(/^(?:The )?[\w' -]+? (is|has) /, "It $1 "));
+    }
+    if ((match = new RegExp(`^Requirements (${NAME} has formed a Circle of Horns) Effect ${NAME} Strides to an enemy and makes a ([\\w' -]+?) Strike, dealing DMG damage plus Improved Knockdown\\.$`, "i").exec(words)) && damages[0]) {
+        const horn = troopAttack(match[2]);
+        if (horn) return troopArea(item.name, horn.area, horn.statistic, horn.dc, damages[0], true, ["Move the troop first: it Strides to an enemy.", `Its ${match[2]} attack at each enemy within ${horn.area} feet, at this damage; a creature that fails is knocked prone (Improved Knockdown).`, ...(horn.once ? [`${match[2]} is once per round — this use counts.`] : [])], match[1].replace(/^(?:The )?[\w' -]+? (is|has) /, "It $1 "));
+    }
+    // Blazing-Talon Surge.
+    if ((match = new RegExp(`^Requirements (${NAME} is in [\\w' -]+? Stance) Effect ${NAME} Strides twice\\. If (?:she|he|it|they) ends? (?:her|his|its|their) movement within melee reach of at least one enemy, (?:she|he|it|they) can make an? ([\\w' -]+?) Strike against that enemy that deals an additional DMG damage\\. If (?:she|he|it|they) hits? the target enemy, (?:she|he|it|they) can immediately Grab them as a free action\\.$`, "i").exec(words)) && damages[0]) {
+        // (Its sheet's die needs the stance's own roll option too — never armed: the card adds the printed die, the switch left off.)
+        return activity({
+            strike: sheetStrikeName(owner, match[2].toLowerCase()), strides: 2,
+            onHit: { damage: [damages[0]] },
+            ...requirement(match[1].replace(/^[\w' -]+? is/, "It is")),
+            notes: ["Move its token first: it Strides twice; the Strike only if it ends within melee reach of an enemy.", "On a hit it can Grab that creature as a free action — the GM's choice, applied by hand.", ...(toggle ? [`Leave its sheet's ${item.name} switch off: the card adds the printed die.`] : [])]
+        });
+    }
+    // Dirty Trick.
+    if ((match = new RegExp(`^Requirements (${NAME} is holding [^.]+)\\. Effect ${NAME} Strides\\. If (?:they|it|he|she) ends? ${PRO} movement adjacent to an enemy, (?:they|it|he|she) can make a CHECK check against that enemy['’]s Perception DC\\. Critical Success As success, and the enemy also takes (\\d+) extra precision damage\\. Success The enemy takes DMG damage and is (Blinded|Dazzled) for (1 round|\\d+ rounds)\\. Failure No effect\\. Critical Failure (.+)$`, "i").exec(words)) && damages[0] && checks[0]?.statistic && !checks[0].save) {
+        const condition = { kind: "condition", slug: match[3].toLowerCase(), value: null, duration: readDuration(`for ${match[4]}`) };
+        const hurt = (formulas) => ({ ...none(), damage: { mode: "formulas", formulas: formulas.map((formula) => ({ formula })), rollScope: "outcome" }, effects: [structuredClone(condition)] });
+        return {
+            ...base(item),
+            targeting: { target: "an enemy adjacent to it", range: "touch", area: null },
+            trigger: { event: "use" },
+            recipient: { count: 1, living: false, within: 5 },
+            resolution: { kind: "check", check: { roll: "skill", statistic: checks[0].statistic, against: { dc: "target", statistic: "perception" } }, sharedDamage: null, outcomes: {
+                criticalSuccess: hurt([damages[0], `${match[2]}[precision]`]),
+                success: hurt([damages[0]]),
+                failure: none(),
+                criticalFailure: { ...none(), manualInstructions: [`${match[5].replace(/\.$/, "")} — it can't use ${item.name} again until it has more.`] }
+            } },
+            showNotes: true,
+            notes: ["Move its token first: it Strides; the check only if it ends adjacent to an enemy."],
+            ...requirement(match[1].replace(/^(?:A|The) [\w' -]+? is/, "It is"))
+        };
+    }
+    // Torch and Go.
+    if ((match = new RegExp(`^Requirements (${NAME} is flanking a creature) Effect [^.]+\\. ${NAME} makes an? ([\\w' -]+?) Strike against the flanked creature, then Steps\\. If ${NAME}['’]s Strike deals damage to the flanked creature, the creature also takes DMG damage\\.$`, "i").exec(words)) && damages[0]) {
+        const strike = sheetStrikeName(owner, match[2].toLowerCase());
+        const fire = {
+            ...base(item, { time: "free" }),
+            targeting: { target: "the creature its Strike hit and damaged", range: "touch", area: null },
+            trigger: { event: "strike-activity" },
+            lockTargets: true,
+            resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: { damage: { mode: "formulas", formulas: [{ formula: damages[0] }], rollScope: "outcome" }, effects: [] }, failure: none(), criticalFailure: none() } }
+        };
+        return activity({
+            strike, strikeRanged: false,
+            series: { count: 1, target: "any", strikes: [strike], perVictim: { gate: "damaged", plan: fire } },
+            ...requirement(match[1].replace(/^[\w' -]+? is/, "It is")),
+            notes: ["Only at the creature it's flanking.", "Then it Steps (move its token)."]
+        });
+    }
+    // Unified Timeline.
+    if ((match = new RegExp(`^Trigger A creature ends its movement within (\\d+) feet of ${NAME} Effect [^.]+\\. ${NAME} teleports themself and the triggering creature into empty squares within (\\d+) feet of their respective positions, though the triggering creature can['’]t be moved into hazardous terrain or to a place it can['’]t stand\\. An unwilling creature can resist the teleportation with a successful CHECK save\\.$`, "i").exec(words)) && checks[0]?.save && checks[0].dc && type === "reaction") {
+        const moved = { ...none(), manualInstructions: [`{target} is teleported: move its token to an empty square within ${match[2]} feet of where it is — not into hazardous terrain or a place it can't stand.`] };
+        return {
+            ...base(item),
+            targeting: { target: "the triggering creature", range: `${match[1]} feet`, area: null },
+            trigger: { event: "use" },
+            recipient: { count: 1, living: false, within: Number(match[1]) },
+            resolution: { kind: "save", check: { roll: "save", statistic: checks[0].statistic, basic: false, against: { dc: "fixed", value: checks[0].dc } }, sharedDamage: null, outcomes: { criticalSuccess: none(), success: none(), failure: moved, criticalFailure: structuredClone(moved) } },
+            showNotes: true,
+            notes: [`It teleports itself too: move its token to an empty square within ${match[2]} feet of where it is.`, "A willing creature doesn't roll — move it by hand instead of using the card."]
+        };
+    }
+    return null;
+}
+
 // (Follow-up audit C2, timers: what lasts until a time, a later check or the next Strike — Consume Poison's flat check at each turn's end, Thorned
 // Armor's flat check to move away, Temporal Eddies' afterimages until the end of its next turn, Designate Quarry's quarry, Brace Door's brace until
 // the start of its next turn, Freeze Blade's minute of slowing battleaxe hits, Whispering Scythe's soul for the next scythe Strike, Scorn Fate's
@@ -12318,7 +12493,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     }
     if (slug === "engulf") return engulf(item, actor);
     // Used in one of several ways (two breath weapons): a plan for each.
-    const modes = wickedBite(item) ?? chosenWays(item, actor) ?? timedReadings(item, actor) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
+    const modes = wickedBite(item) ?? chosenWays(item, actor) ?? timedReadings(item, actor) ?? movingStrikes(item, actor) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
     if (modes) return modes;
     // Damage by the number of actions spent (a troop's attacks): one plan, the damage for each count.
     const byActions = actionCountSave(item, actor) ?? flurryByActions(item, actor);
