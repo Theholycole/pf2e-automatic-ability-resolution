@@ -2162,7 +2162,7 @@ async function heldEffects(actor, strike, context, target, message) {
     const hit = ["success", "criticalSuccess"].includes(context.outcome);
     const sourceToken = message.token ?? null;
     // (Astra's C2 hold 3: an Effect PF2e has expired but not yet removed rides nothing; one card per ability on one hit, however many of its
-    // Effects the creature has. Hold 4: one soul at a time — the first of an ability's waiting Effects.)
+    // Effects the creature has.)
     const lasting = (effect) => !effect.isExpired && !effect.system?.expired;
     const done = new Set();
     for (const effect of [...(actor.itemTypes?.effect ?? [])]) {
@@ -2175,37 +2175,50 @@ async function heldEffects(actor, strike, context, target, message) {
             const item = rider.ability ? await Promise.resolve(fromUuid(rider.ability)).catch(() => null) : null;
             await postCard({ plan: rider.plan, item: item ?? { name: rider.abilityName ?? effect.name, uuid: null, actor }, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "free" } });
         }
-        const waiting = flags.nextStrike;
-        const nextKey = `next:${waiting?.ability ?? effect.name}`;
-        if (!waiting || strikeKey(waiting.strike) !== name || done.has(nextKey)) continue;
-        done.add(nextKey);
-        // (Astra's C2 recheck 2: its mark, removal and that Strike's damage one at a time on the creature — matching damage that comes while the
-        // mark is being written waits for it, then takes the soul exactly once.)
-        await serially(heldKey(actor), () => soulAtStrike(actor, effect, strike, context, message, sourceToken, hit));
     }
 }
-async function soulAtStrike(actor, held, strike, context, message, sourceToken, hit) {
-    {
-        const effect = (actor.itemTypes?.effect ?? []).find((each) => each.id === held.id);
-        const next = effect?.flags?.[MODULE_ID]?.nextStrike;
-        if (!next) return;
-        const what = `<strong>${htmlEscape(next.ability ?? effect.name)}</strong>`;
-        // (Hold 4: an earlier hit whose damage was never rolled — the soul went with that hit; gone before this Strike's damage can take its die.)
-        if (next.hit) {
-            const gone = await removeHeld(actor, effect, sourceToken);
-            await noteToGM(actor, sourceToken, [gone ? `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled — its soul went with that hit, so this Strike doesn't get the die.` : `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled, and its effect couldn't be removed — remove it by hand before this Strike's damage roll.`]);
-            return;
-        }
-        if (!hit) {
-            const gone = await removeHeld(actor, effect, sourceToken);
-            await noteToGM(actor, sourceToken, [gone ? `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — gone.` : `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — but its effect couldn't be removed; remove it by hand.`]);
-            return;
-        }
-        const mark = { origin: message.flags?.pf2e?.origin?.uuid ?? strike?.uuid ?? null, token: uuidOf(sourceToken), target: context.target?.token ?? null };
-        await Promise.resolve(effect.setFlag?.(MODULE_ID, "nextStrike", { ...next, hit: mark })).catch(() => null);
-        const marked = (actor.itemTypes?.effect ?? []).find((each) => each.id === effect.id)?.flags?.[MODULE_ID]?.nextStrike?.hit;
-        if (!marked || !mark.origin || !mark.token || !mark.target) await noteToGM(actor, sourceToken, [`${what}: couldn't tie it to that ${htmlEscape(strike.name)} hit — remove its effect by hand after this Strike's damage roll.`]);
+
+const hasSoul = (actor) => actor?.itemTypes?.effect?.some((effect) => effect.flags?.[MODULE_ID]?.nextStrike);
+async function markSoul(strike, message, context) {
+    const actor = strike?.actor;
+    if (!["npc", "hazard"].includes(actor?.type)) return;
+    const effect = actor.itemTypes?.effect?.find((each) => {
+        const waiting = each.flags?.[MODULE_ID]?.nextStrike;
+        return waiting && !each.isExpired && !each.system?.expired && strikeKey(waiting.strike) === strikeKey(strike.name);
+    });
+    if (!effect) return;
+    const hit = ["success", "criticalSuccess"].includes(context.outcome);
+    await soulAtStrike(actor, effect, strike, context, message, message.token ?? null, hit)
+        .catch((error) => console.warn(`${MODULE_ID} | a held soul`, error));
+}
+
+// Reserve the holder's queue before looking up the weapon. The damage hook can arrive during either lookup.
+// The attack context already names the target, so marking a soul never needs to wait for its document.
+async function strikeWithSoul(holder, origin, message, context) {
+    return serially(heldKey(holder), async () => {
+        const strike = await fromUuid(origin);
+        if (strike?.actor && strike.actor.uuid === holder.uuid) await markSoul(strike, message, context);
+        return strike;
+    });
+}
+async function soulAtStrike(actor, effect, strike, context, message, sourceToken, hit) {
+    const next = effect.flags[MODULE_ID].nextStrike;
+    const what = `<strong>${htmlEscape(next.ability ?? effect.name)}</strong>`;
+    // (Hold 4: an earlier hit whose damage was never rolled — the soul went with that hit; gone before this Strike's damage can take its die.)
+    if (next.hit) {
+        const gone = await removeHeld(actor, effect, sourceToken);
+        await noteToGM(actor, sourceToken, [gone ? `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled — its soul went with that hit, so this Strike doesn't get the die.` : `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled, and its effect couldn't be removed — remove it by hand before this Strike's damage roll.`]);
+        return;
     }
+    if (!hit) {
+        const gone = await removeHeld(actor, effect, sourceToken);
+        await noteToGM(actor, sourceToken, [gone ? `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — gone.` : `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — but its effect couldn't be removed; remove it by hand.`]);
+        return;
+    }
+    const mark = { origin: message.flags?.pf2e?.origin?.uuid ?? strike?.uuid ?? null, token: uuidOf(sourceToken), target: context.target?.token ?? null };
+    await Promise.resolve(effect.setFlag?.(MODULE_ID, "nextStrike", { ...next, hit: mark })).catch(() => null);
+    const marked = (actor.itemTypes?.effect ?? []).find((each) => each.id === effect.id)?.flags?.[MODULE_ID]?.nextStrike?.hit;
+    if (!marked || !mark.origin || !mark.token || !mark.target) await noteToGM(actor, sourceToken, [`${what}: couldn't tie it to that ${htmlEscape(strike.name)} hit — remove its effect by hand after this Strike's damage roll.`]);
 }
 // (Holds 3 and 4: the removal read back; the creature's own sheet switch for the same roll option, still on, told.)
 async function removeHeld(actor, effect, sourceToken) {
@@ -2297,12 +2310,19 @@ export async function cardsForRiders(message) {
     // (2026-11-03, the Foundry test of Knockback Strike: PF2e's own unarmed attack has no item on the actor — its origin, "…Item.
     // xxPF2ExUNARMEDxx", resolves to nothing — so a Strike feat's card never came for a fist Strike. That Strike, from the actor's own
     // Strike list.)
-    const strike = (origin ? await fromUuid(origin) : null) ?? (await unarmedStrike(message, origin));
+    const holder = message.token?.actor ?? message.actor;
+    const queued = origin && hasSoul(holder);
+    let strike = null;
+    if (origin) strike = queued ? await strikeWithSoul(holder, origin, message, context) : await fromUuid(origin);
+    strike ??= await unarmedStrike(message, origin);
     const actor = strike?.actor;
     // (2026-10-30: a character's Strike after one of its Strike feats, which the feat module plays as Strike activities; nothing else of the
     // monsters' below.)
     const character = actor?.type === "character";
     if (!actor || (!character && !["npc", "hazard"].includes(actor.type))) return;
+    if (!character && (!queued || holder.uuid !== actor.uuid) && hasSoul(actor)) {
+        await serially(heldKey(actor), () => markSoul(strike, message, context));
+    }
     const hit = ["success", "criticalSuccess"].includes(context.outcome);
     const targetToken = context.target?.token ? await fromUuid(context.target.token) : null;
     const target = targetToken?.object ?? targetToken;

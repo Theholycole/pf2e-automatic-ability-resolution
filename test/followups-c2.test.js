@@ -444,3 +444,48 @@ test("recheck 2 (Astra's races): two Whispering Scythe cards applied together ma
         }
     } finally { users[0].isSelf = undefined; game.modules.get = () => null; foundry.applications.api.DialogV2.confirm = async () => false; }
 });
+
+test("Whispering Scythe: damage arriving during the weapon or victim lookup consumes only the matching soul", async () => {
+    const lookup = globalThis.fromUuid;
+    const confirm = foundry.applications.api.DialogV2.confirm;
+    const moduleFor = game.modules.get;
+    const self = users[0].isSelf;
+    users[0].isSelf = true;
+    useCore();
+    foundry.applications.api.DialogV2.confirm = async () => true;
+    try {
+        for (const delayed of ["weapon", "victim"]) {
+            fresh();
+            const c = creature("Whispering Scythe | Harlo Krant");
+            const [a, b] = foes("Struck", "Other");
+            const weapon = c.weapon("Scythe");
+            const actor = c.t.actor;
+            await play(c, [c.t]);
+            assert.equal(actor.itemTypes.effect.length, 1);
+            const damage = (target) => live.nextStrikeAfterDamage({ actor, token: c.t, flags: { pf2e: {
+                origin: { uuid: weapon.uuid }, context: { type: "damage-roll", target: { token: target.uuid } }
+            } } });
+            let release, started;
+            const gate = new Promise((resolve) => { release = resolve; });
+            const waiting = new Promise((resolve) => { started = resolve; });
+            globalThis.fromUuid = async (uuid) => {
+                if (uuid === (delayed === "weapon" ? weapon.uuid : a.uuid)) { started(); await gate; }
+                return lookup(uuid);
+            };
+            const strike = attack(c.t, a, weapon, "success");
+            await waiting;
+            const other = damage(b);
+            const matching = damage(a);
+            release();
+            await Promise.all([strike, other, matching]);
+            globalThis.fromUuid = lookup;
+            assert.equal(actor.itemTypes.effect.length, 0, delayed);
+            assert.doesNotMatch(gmLines(), /couldn't tie/);
+        }
+    } finally {
+        globalThis.fromUuid = lookup;
+        users[0].isSelf = self;
+        game.modules.get = moduleFor;
+        foundry.applications.api.DialogV2.confirm = confirm;
+    }
+});
