@@ -1038,6 +1038,18 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         if (basic?.resolution && tokens.length) await postCard({ plan: basic, item, sourceActor: item.actor, sourceToken, tokens, warning: "After its Strike, hit or miss." });
     }
     if (plan?.builtin === "multi-strike" && plan.secondOffGuard) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${plan.secondOffGuard === "hit" ? "if the first Strike hits, " : ""}the target is off-guard against the second Strike (−2 AC for that roll).`]);
+    // (Follow-up audit C4: what comes before its Strike — Sudden Throw's Perception check, Gut Shot's off-guard and its own 1d4 — each its card,
+    // at the creature it Strikes (one, checked first) or on itself; one refused, nothing posted or armed.)
+    if (plan?.builtin === "strike-activity" && plan.atUse?.length) {
+        const own = sourceToken ? [sourceToken.object ?? sourceToken] : [];
+        const at = (card) => (card.self ? own : [...chosenTargets]);
+        for (const card of plan.atUse) {
+            if (card.self && !own.length) { ui.notifications?.warn?.(`${item.name}: use it from its token on the scene.`); return; }
+            const refused = card.recipient ? recipientRefusal(card, item.name, sourceToken, at(card)) : null;
+            if (refused) { ui.notifications?.warn?.(refused); return; }
+        }
+        for (const card of plan.atUse) await postCard({ plan: card, item, sourceActor: item.actor, sourceToken, tokens: at(card), warning: (card.notes ?? []).join(" ") || null });
+    }
     // (Batch 108: what its Strike gains for the roll — deadly or fatal, counting as more attacks — a note for the GM.)
     // (Batch 109: only at an animal or humanoid, Flay's.)
     // (Batch 112: what its text leaves the GM — the armor it damages, the cover it ignores.)
@@ -2459,6 +2471,8 @@ export async function cardsForRiders(message) {
                         const safe = htmlEscape;
                 await noteToGM(actor, message.token ?? null, [`<strong>${safe(pending.item.name)}</strong>: ${safe(used?.name ?? "its Strike")} — ${degree}${target?.name ? ` against ${safe(target.name)}` : ""}. The GM applies its printed result.`]);
             } else if (hit && target?.actor && !(pending.critOnly && context.outcome !== "criticalSuccess")) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
+            // (Follow-up audit C4, Gruesome Strike: immune whatever the result — a miss too, its immunity alone.)
+            else if (!hit && pending.plan.strikeImmunity && target?.actor) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
             // (Follow-up audit A3: a failure that still deals damage — its card by that degree.)
             else if (context.outcome === "failure" && pending.plan.onHit?.missDamage?.length && target?.actor) await activityCard(message, pending, { actor, strike: used, target, targetToken, context });
             // (Focused Assault, batch 43: a failure, not a critical one, still deals the Strike's damage.)
@@ -2924,6 +2938,22 @@ async function activityCard(message, pending, { actor, strike, target, targetTok
         await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: that ${htmlEscape(strike.name)} Strike already deals ${htmlEscape(unless)} damage — nothing more.`]);
         return;
     }
+    // (Follow-up audit C4, Gruesome Strike: "Regardless of the result, the creature is temporarily immune … for 24 hours" — a creature already immune
+    // gets nothing; otherwise its immunity whatever the Strike's degree, then what a hit brings.)
+    const strikeImmunity = pending.plan.strikeImmunity;
+    if (strikeImmunity && target?.actor) {
+        const slug = immunityKey(pending.plan, pending.item?.name);
+        if (isImmune(immunityFlags(target.actor), { slug, source: actor.uuid })) {
+            await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: ${htmlEscape(target.name ?? "that creature")} is immune to it — nothing more.`]);
+            return;
+        }
+        await target.actor.createEmbeddedDocuments("Item", [immunityEffect(MODULE_ID, strikeImmunity, {
+            ability: { name: pending.item?.name ?? "Strike", slug, img: pending.item?.img },
+            source: { actorUuid: actor.uuid, name: (message.token ?? pending.token)?.name ?? actor.name },
+            time: { worldTime: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null }
+        })]);
+        if (!["success", "criticalSuccess"].includes(context.outcome)) return;
+    }
     // (Blazing-Talon Surge: "within melee reach of at least one enemy … against that enemy" — an enemy, within that Strike's reach of its token.)
     if (pending.plan.hitGate === "enemy-in-reach" && !enemyInReach(message.token ?? pending.token ?? null, target, strike)) {
         await noteToGM(actor, message.token ?? pending.token ?? null, [`<strong>${htmlEscape(pending.item?.name ?? "")}</strong>: ${htmlEscape(target?.name ?? "that creature")} isn't an enemy within its melee reach — no extra damage or Grab from it.`]);
@@ -2943,11 +2973,18 @@ async function activityCard(message, pending, { actor, strike, target, targetTok
     }
     const row = rider.plan?.resolution?.outcomes?.[context.outcome];
     const empty = row && row.damage?.mode === "none" && !row.effects?.length && !row.forcedMovement && !row.nativeEffects;
-    if (rider.plan && !(empty && pending.plan.onHit?.missDamage?.length)) await activityResults(message, pending, rider, { actor, strike, target, targetToken, context, sourceToken });
+    // (Follow-up audit C4, Retributive Glare: a rider a critical hit alone brings — a plain hit's empty row, no card.)
+    if (rider.plan && !(empty && (pending.plan.onHit?.missDamage?.length || pending.plan.onHit?.criticalDamage?.length))) await activityResults(message, pending, rider, { actor, strike, target, targetToken, context, sourceToken });
     // (Batch 127, Clobber: its save only against an off-guard target — a line for the GM.)
     // (Follow-up audit A3: a failure's damage — its degree's row only; a save or skill action comes with a hit alone, Hit 'Em Hard's with a critical one.)
     const landed = ["success", "criticalSuccess"].includes(context.outcome);
     if (!landed) return;
+    // (Follow-up audit C4, My Fight!: "a DC 7 flat check (or a DC 12 flat check if … a critical success)" — the critical hit's own save.)
+    const criticalSave = context.outcome === "criticalSuccess" ? pending.plan.onHit?.criticalSave : null;
+    if (criticalSave?.resolution) {
+        await postCard({ plan: criticalSave, item: pending.item, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "activity" } });
+        return;
+    }
     if (rider.save && rider.saveOn && rider.saveOn !== context.outcome) return;
     // (Knuckle Knock: its blast at the creature hit and itself, one roll for both — onHit.withSource.)
     if (rider.save && fitsSize(target.actor.size, rider.size)) await postCard({ plan: rider.save, item: pending.item, sourceActor: actor, sourceToken, tokens: pending.plan.onHit?.withSource && sourceToken ? [target, sourceToken.object ?? sourceToken] : [target], rider: { strikeName: strike.name, cost: "activity" }, ...(rider.saveIf === "off-guard" ? { warning: "Only if the target is off-guard." } : {}) });

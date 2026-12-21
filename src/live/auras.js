@@ -42,7 +42,8 @@ export function isImmune(flagsList, { slug, source }) {
 // source: { actorUuid, name }; time: { worldTime, initiative }.
 export function immunityEffect(moduleId, immunity, { ability, source, time }) {
     const all = immunity.against === "all";
-    const unit = ["rounds", "minutes", "hours", "days"].includes(immunity.duration.unit) ? immunity.duration.unit : "minutes";
+    // (Follow-up audit C4, Trigger Memory: "after which the character is immune" — for good, "unlimited".)
+    const unit = ["rounds", "minutes", "hours", "days", "unlimited"].includes(immunity.duration.unit) ? immunity.duration.unit : "minutes";
     return {
         name: `Immune: ${ability.name}${all ? " (all)" : ` (${source.name})`}`,
         type: "effect",
@@ -50,7 +51,7 @@ export function immunityEffect(moduleId, immunity, { ability, source, time }) {
         flags: { [moduleId]: { immunity: { slug: ability.slug, source: all ? null : source.actorUuid } } },
         system: {
             description: { value: `<p>Temporarily immune to ${all ? `every ${ability.name}` : `${source.name}'s ${ability.name}`}.</p>${immunity.raw ? `<p><em>${immunity.raw}</em></p>` : ""}` },
-            duration: { value: immunity.duration.value, unit, expiry: "turn-start", sustained: false },
+            duration: unit === "unlimited" ? { value: -1, unit, expiry: null, sustained: false } : { value: immunity.duration.value, unit, expiry: "turn-start", sustained: false },
             start: { value: time.worldTime, initiative: time.initiative ?? null },
             tokenIcon: { show: false },
             rules: []

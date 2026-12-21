@@ -264,6 +264,12 @@ const CRITICAL_TRIP = "On a critical hit, it can also attempt an Athletics check
 
 const isFoe = (monster, token) => !!token.actor?.isOfType?.("creature") && token.id !== monster.id && !token.hidden && token.disposition !== monster.disposition;
 
+// A trigger's distance in feet: a number, or "reach" — its longest melee reach (Follow-up audit C4).
+function withinFeet(actor, within) {
+    if (within !== "reach") return Number(within) || 0;
+    return Math.max(5, ...meleeStrikes(actor, null).map((strike) => strike.reach));
+}
+
 // Its melee Strikes a reaction may use, with their reach: [{ slug, label, reach }].
 function meleeStrikes(actor, name) {
     // (A "melee Strike" with no name, batch 63's and Stand Still's: any of them.)
@@ -875,7 +881,8 @@ async function defend(message, context, scene, combat, attacker) {
                 ? targetActor.alliance != null && guardActor.isAllyOf(targetActor)
                 : guard.token.disposition === targetToken.disposition && ![0, globalThis.CONST?.TOKEN_DISPOSITIONS?.SECRET ?? -2].includes(targetToken.disposition);
             if (guard.token.id === targetToken.id || !isFoe(guard.token, attacker) || !allied) continue;
-            const entry = guard.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "attacked" && plan.trigger.allies && !(plan.trigger.within && feetBetween(guard.token, attacker, gridOf(scene)) > plan.trigger.within));
+            // (Follow-up audit C4, Retaliate: "a creature within the thorn guardian's reach" — within: "reach", its longest melee reach.)
+            const entry = guard.reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "attacked" && plan.trigger.allies && !(plan.trigger.within && feetBetween(guard.token, attacker, gridOf(scene)) > withinFeet(guard.actor, plan.trigger.within)));
             if (entry) await offer({ kind: "card", item: entry.item, monster: guard.token, actor: guard.actor, target: attacker, trigger: `attacked ${targetToken.name}`, ...(entry.plan.trigger.confirm ? { confirm: entry.plan.trigger.confirm } : {}), ...(entry.plan.trigger.release ? { release: true } : {}), note: "It comes before the attack roll: if its result stops the attack, set the roll aside." });
         }
     }
@@ -924,7 +931,8 @@ async function defend(message, context, scene, combat, attacker) {
         // Only a hit it could undo (turning a miss into a critical miss rarely matters).
         // (Only melee or only ranged attacks when the trigger says so; what else it does, a note: "then Strides up to half its Speed".)
         // (Batch 248: a spell attack only, spellOnly.)
-        if (plan.builtin === "ac-reaction" && Number.isFinite(dc) && hit && (!plan.against || (plan.against === "ranged") === ranged) && (!plan.spellOnly || spellAttack)) {
+        // (Follow-up audit C4, Nauseating Glyphs: "hit by a weapon Strike" — not a spell attack, strikeOnly.)
+        if (plan.builtin === "ac-reaction" && Number.isFinite(dc) && hit && (!plan.against || (plan.against === "ranged") === ranged) && (!plan.spellOnly || spellAttack) && !(plan.strikeOnly && spellAttack)) {
             const change = higherAC({ total: roll?.total, dc, natural: roll?.dice?.[0]?.total ?? null, outcome: context.outcome }, plan.value);
             if (change) return offer({ kind: "ac", item, monster: mine.token, actor: mine.actor, target: attacker, trigger: `rolled ${degreeWords(change.before)} against it`, note: plan.notes?.join(" ") || null, attack: { messageId: message.id, value: plan.value, ...change } });
         }
@@ -1188,8 +1196,9 @@ async function mishapAnswers(scene, token, why, targetId = null) {
     for (const { token: monster, actor, reactions } of reactors(scene, combat)) {
         if (!isFoe(monster, token) || !sameLevel(monster, token)) continue;
         const entry = reactions.find(({ plan }) => plan.trigger?.reaction && plan.trigger.event === "foe-mishap" && (!plan.trigger.onSelf || targetId === monster.id));
-        if (!entry || (entry.plan.trigger.within && feetBetween(monster, token, grid) > entry.plan.trigger.within)) continue;
-        await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: why, free: !!entry.plan.trigger.free });
+        if (!entry || (entry.plan.trigger.within && feetBetween(monster, token, grid) > withinFeet(actor, entry.plan.trigger.within))) continue;
+        // (Follow-up audit C4, Counter-Charge: what the module can't see — a Stride within reach first, a melee weapon — the GM confirms.)
+        await offer({ kind: "card", item: entry.item, monster, actor, target: token, trigger: why, free: !!entry.plan.trigger.free, ...(entry.plan.trigger.confirm ? { confirm: entry.plan.trigger.confirm } : {}) });
     }
 }
 
@@ -2101,6 +2110,18 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
                 // (Batch 87, Occult Ward: the save's result, for the GM to apply.)
                 ? `${state.ability.name}: +${state.attack.value} to the save makes it ${degreeWords(state.attack.after, true)}. Apply that result instead.`
                 : `${state.ability.name}: +${state.attack.value} AC makes it ${degreeWords(state.attack.after)}. Apply its damage (if any) for that result.`;
+        // (Follow-up audit C4, Nauseating Glyphs: then its glare "on any adjacent creature" — the attacker when it's beside it; with none beside it,
+        // on itself; otherwise the GM targets the one, the card refusing any farther.)
+        const after = state.attack.what ? null : compile(await fromUuid(state.ability.uuid))?.afterUse;
+        if (after?.resolution) {
+            const attacker = state.target ? await fromUuid(state.target.tokenUuid).catch(() => null) : null;
+            const beside = tokensAround(monster, 5).filter((token) => (token.document ?? token).id !== monster.id);
+            const nextTo = attacker && beside.some((token) => (token.document ?? token).id === attacker.id);
+            const tokens = nextTo ? [attacker.object ?? attacker] : beside.length ? [] : [monster.object ?? monster];
+            const item = await fromUuid(state.ability.uuid);
+            await postCard({ plan: tokens.length ? { ...after, lockTargets: true } : after, item, sourceActor: actor, sourceToken: monster, tokens, warning: tokens.length ? null : "Target the one adjacent creature it glares at, then Use my targets." });
+            result += nextTo ? ` Its glare is on ${attacker.name}.` : beside.length ? " Target the adjacent creature for its glare." : ` No creature beside it: the glare is on ${state.monster.name}.`;
+        }
     } else if (state.kind === "misfortune") {
         const attack = game.messages.get(state.attack.messageId);
         if (!attack) throw new Error("The attack roll is gone.");

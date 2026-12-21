@@ -1,0 +1,789 @@
+{
+ "Sudden Throw | Carman Rajani": {
+  "pack": "abomination-vaults-bestiary",
+  "creature": "Carman Rajani",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "flourish"
+  ],
+  "rules": [],
+  "description": "<p>Carman quickly draws a thrown weapon and makes a ranged Strike with it. His target must succeed at a @Check[perception|dc:22] check or be caught @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} by the attack.</p>",
+  "strikes": [
+   {
+    "name": "Light Hammer",
+    "traits": [
+     "agile"
+    ],
+    "bonus": 16,
+    "damage": [
+     {
+      "damage": "1d6+4",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Light Hammer",
+    "traits": [
+     "agile",
+     "thrown-20"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "1d6+4",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Longsword",
+    "traits": [
+     "magical",
+     "versatile-p"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "2d8+8",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Sneak Attack",
+    "description": "<p>Carman deals an extra 2d6 precision damage to @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} creatures.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Skillful Catch",
+    "description": "<p><strong>Trigger</strong> Carman is targeted with a ranged attack by a thrown weapon and has a hand free</p>\n<hr />\n<p><strong>Effect</strong> Carman gains a +2 circumstance bonus to his AC against the triggering attack. If the attack misses, Carman catches the weapon and can immediately make a ranged Strike with it.</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Surprise Attacker",
+    "description": "<p>On the first round of combat, creatures that haven't acted yet are @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} to Carman.</p>",
+    "actionType": "passive"
+   }
+  ],
+  "id": "95"
+ },
+ "Trigger Memory | The Guest": {
+  "pack": "gatewalkers-bestiary",
+  "creature": "The Guest",
+  "actions": null,
+  "actionType": "free",
+  "traits": [
+   "emotion",
+   "fear",
+   "mental",
+   "occult"
+  ],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A gatewalker attempts to Strike a Guest or target a Guest with a spell</p>\n<hr />\n<p><strong>Effect</strong> The first time a gatewalker (including any PC) attempts to Strike a Guest or target it with a spell, a repressed memory from their Missing Moment surfaces. For a brief instant, the character recalls facing down a much larger and fully formed saumen kar, one with four horns and glowing runes on its fur. This memory of the character's first encounter with Ainamuuren evokes waves of fear and shame. The character must make a successful @Check[will|dc:25] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure), after which the character is immune to Trigger Memory.</p>",
+  "strikes": [
+   {
+    "name": "Claw",
+    "traits": [
+     "unarmed",
+     "versatile-b"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "2d6 + 10",
+      "damageType": "slashing"
+     },
+     {
+      "damage": "1d6",
+      "damageType": "cold"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Frozen Wind",
+    "description": "<p>The guest exhales a blast of freezing wind from its body in a @Template[cone|distance:20]. All creatures in this area take @Damage[8d6[cold]|options:area-damage] (@Check[reflex|dc:25|basic|options:area-effect]). The Guest can't use Frozen Wind again for [[/gmr 1d4 #Recharge Frozen Wind]]{1d4 rounds}.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Stunning Critical",
+    "description": "<p>If a Guest critically hits a creature with a claw Strike, the target must make a @Check[fortitude|dc:25] save or be @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1}.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Fall Apart",
+    "description": "<p>When one of the Guests dies, its body falls apart into a tangle of meat, gristle, fur, bone, and gore. All creatures within a @Template[emanation|distance:10] (other than other Guests) must make a @Check[will|dc:22] save to avoid becoming @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 4} on a critical failure) at the sight and smell of this fate.</p>",
+    "actionType": "passive"
+   }
+  ],
+  "id": "198"
+ },
+ "Retributive Glare | Fiendish Viro Ahala": {
+  "pack": "hellbreakers-bestiary",
+  "creature": "Fiendish Viro Ahala",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature within 60 feet damages Viro</p><hr /><p><strong>Effect</strong> Viro burns the one that hurt them with his gaze. He makes a flaming gaze Strike against the triggering creature. This ranged attack doesn't trigger reactions, and if it's a critical hit, the target also takes @Damage[1d8[persistent,fire]] damage.</p>",
+  "strikes": [
+   {
+    "name": "Longsword",
+    "traits": [
+     "magical",
+     "versatile-p"
+    ],
+    "bonus": 18,
+    "damage": [
+     {
+      "damage": "1d8+9",
+      "damageType": "slashing"
+     },
+     {
+      "damage": "1d6",
+      "damageType": "fire"
+     }
+    ]
+   },
+   {
+    "name": "Flaming Gaze",
+    "traits": [
+     "fire",
+     "magical",
+     "unholy"
+    ],
+    "bonus": 16,
+    "damage": [
+     {
+      "damage": "2d10+3",
+      "damageType": "fire"
+     }
+    ]
+   },
+   {
+    "name": "Gauntlet",
+    "traits": [
+     "agile",
+     "free-hand"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "1d4+9",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "+3 Status to Reflex Saves vs. Area Effects",
+    "description": "",
+    "actionType": "passive"
+   },
+   {
+    "name": "Wrathful Strike",
+    "description": "<p>Viro makes a longsword Strike. This counts as two attacks for his multiple attack penalty. If the Strike hits, it deals an additional die of weapon damage and 1d4 persistent bleed damage.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "+1 Status to All Saves vs. Magic",
+    "description": "",
+    "actionType": "passive"
+   },
+   {
+    "name": "At-Will Spells",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.AtWillSpells]</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Furious Viper Cut",
+    "description": "<p><strong>Requirements</strong> Viro's last action was a longsword Strike that dealt damage</p><hr /><p><strong>Effect</strong> The sword transforms into a snake and bites at the target of the required Strike. The target takes @Damage[2d6[poison]] damage (@Check[fortitude|dc:24|basic] save). On a failure, the target is also racked with terrible pain, becoming @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure).</p>",
+    "actionType": "action"
+   }
+  ],
+  "id": "208"
+ },
+ "Gruesome Strike | Hellknight Paralictor": {
+  "pack": "hells-destiny-bestiary",
+  "creature": "Hellknight Paralictor",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> Your Strikes currently deal extra damage from your champion's reaction.</p><hr /><p>Make a Strike against the creature that triggered your champion's reaction. If you hit, double the extra damage the target takes from your reaction, and the target must succeed at a @Check[fortitude|dc:40] save or be @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1}. Regardless of the result, the creature is temporarily immune to your Gruesome Strike for 24 hours.</p>",
+  "strikes": [
+   {
+    "name": "Shield Bash",
+    "traits": [
+     "magical",
+     "unholy"
+    ],
+    "bonus": 33,
+    "damage": [
+     {
+      "damage": "1d4+17",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Mace",
+    "traits": [
+     "magical",
+     "shove",
+     "unholy"
+    ],
+    "bonus": 35,
+    "damage": [
+     {
+      "damage": "3d6+17",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Shield Block",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ShieldBlock]</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Defensive Advance",
+    "description": "<p>With the protection of your shield, you dive into battle! You Raise your Shield and Stride. If you end your movement within melee reach of at least one enemy, you can make a melee Strike against that enemy.</p>\n<p>You can use Defensive Advance while Burrowing, Climbing, Flying, or Swimming instead of Striding if you have the corresponding movement type.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Champion's Aura",
+    "description": "<p>You're surrounded by an aura in a 15-foot emanation. It has the aura and divine traits. Any follower of your deity within the aura immediately knows you're a champion of your deity. This aura is used as the range for your champion's reaction and for various other effects. You can suppress or resume the aura as a single action, which has the concentrate trait, and it ends if you fall @UUID[Compendium.pf2e.conditionitems.Item.fBnFDH2MTzgFijKf]{Unconscious}.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Exalted Iron Command",
+    "description": "<p><strong>Trigger</strong> An enemy in your champion's aura damages you</p><hr /><p><strong>Effect</strong> You put an impertinent foe who dared harm you in their proper place. You command each enemy in your champion's aura to kneel before you in obedience. If they dare to refuse, they must pay the price in pain and anguish. The enemy must choose one of the following options.</p><ul><li><p><strong>Kneel</strong> The enemy drops @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} as a free action.</p></li><li><p><strong>Refuse</strong> You deal @Damage[(5d6)[mental],(5)[persistent,mental]] damage to the enemy.</p></li></ul><p>Regardless of which option the enemy chose, your Strikes against it deal 3 extra spirit damage until the end of your next turn.</p>\n<p>@UUID[Compendium.pf2e.feat-effects.Item.2a6fuugiPpICe3Li]{Effect: Champion's Extra Damage}</p>",
+    "actionType": "reaction"
+   }
+  ],
+  "id": "233"
+ },
+ "My Fight! | Exthenios": {
+  "pack": "myth-speaker-bestiary",
+  "creature": "Exthenios",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature other than the target of Engaging Duel takes a hostile action against Exthenios or uses a spell or ability that affects the target of Engaging Duel</p>\n<p><strong>Requirements</strong> Exthenios has a creature under the effects of Engaging Duel</p><hr /><p><strong>Effect</strong> Exthenios makes a melee Strike against the triggering creature, or a void bolt Strike if the creature isn't within his reach. If the Strike is a success, the creature must attempt a @Check[flat|dc:7] (or a @Check[flat|dc:12] if Exthenios's Strike was a critical success). On a failure, the triggering action is disrupted.</p>",
+  "strikes": [
+   {
+    "name": "Aerekostes",
+    "traits": [
+     "fatal-d12",
+     "magical"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d8+8",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Void Bolt",
+    "traits": [
+     "magical"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d8+8",
+      "damageType": "void"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Unimpeded",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> Exthenios automatically ends one effect that would give him a circumstance penalty to Speed. When he attempts to @UUID[Compendium.pf2e.actionspf2e.Item.SkZAQRkLLkmBQNB9]{Escape} an effect that has him @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized}, @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed}, or @UUID[Compendium.pf2e.conditionitems.Item.VcDeM8A5oI6VqhbM]{Restrained}, he automatically succeeds.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Mythic Skill (Acrobatics)",
+    "description": "<p><strong>Cost</strong> 1 Mythic Point</p><hr /><p><strong>Effect</strong> The creature attempts its next skill check with a +4 bonus and is considered to have mythic proficiency for that check. This applies to one skill when this ability is gained and a second skill if the creature is 12th level or higher.</p>",
+    "actionType": "free"
+   },
+   {
+    "name": "Precise Duelist",
+    "description": "<p>Exthenios deals an extra 1d6 precision damage to the target of his Engaging Duel.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Reactive Strike",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ReactiveStrike]</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Death Grip",
+    "description": "<p>Exthenios clutches Aerekostes with a literal death grip. Attempts to @UUID[Compendium.pf2e.actionspf2e.Item.Dt6B1slsBy8ipJu9]{Disarm} him of the weapon are treated as one degree of success lower.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Mythic Resilience (Reflex and Will)",
+    "description": "<p>The creature treats its saving throws with the associated save as one degree of success better than it rolled. This is not cumulative with other effects that change their degree of success, like the incapacitation trait (except for rolling a natural 1 or 20). Each time the monster gains mythic resilience, choose one save. The ability should apply to the creature's highest saves first.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Shield Block",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ShieldBlock]</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Void Healing",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.NegativeHealing]</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Mythic Power",
+    "description": "<p>The creature has a pool of 3 Mythic Points, and can spend those Mythic Points for any of the actions it has.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Engaging Duel",
+    "description": "<p>Exthenios singles out a creature he can see, calling them to face him directly. Exthenios gains a +1 circumstance bonus to Strikes and DCs against the targeted creature. If the creature takes an action that affects anyone other than themselves or Exthenios, this bonus increases to +2 until the end of Exthenios's next turn. Exthenios takes a \u20131 circumstance penalty to all checks and DCs against any creature other than the target of the Engaging Duel. These effects last until Exthenios uses Engaging Duel again.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.lgXXJFF0JstWTwom]{Effect: Engaging Duel (Unengaged Target)}</p>",
+    "actionType": "action"
+   }
+  ],
+  "id": "286"
+ },
+ "Gut Shot | Powderkeg Punk Gunner": {
+  "pack": "outlaws-of-alkenstar-bestiary",
+  "creature": "Powderkeg Punk Gunner",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per round</p>\n<p><strong>Requirements</strong> The gunner is flanked by two or more creatures and the gunner's pistol is loaded</p>\n<hr />\n<p><strong>Effect</strong> The gunner turns their pistol on themself and pulls the trigger, firing through their own gut to catch the foe behind them unawares. The gunner makes a flintlock pistol Strike against an adjacent creature, who becomes @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} against this Strike. The gunner takes @Damage[1d4[piercing]] damage.</p>",
+  "strikes": [
+   {
+    "name": "Flintlock Pistol",
+    "traits": [
+     "concussive",
+     "fatal-d8",
+     "reload-1"
+    ],
+    "bonus": 7,
+    "damage": [
+     {
+      "damage": "1d4",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "agile",
+     "finesse",
+     "nonlethal",
+     "unarmed"
+    ],
+    "bonus": 4,
+    "damage": [
+     {
+      "damage": "1d4",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Blaze of Glory",
+    "description": "<p><strong>Trigger</strong> The Powderkeg Punk takes fire damage</p>\n<p>The Powderkeg Punk @UUID[Compendium.pf2e.actionspf2e.Item.2u915NdUyQan6uKF]{Demoralizes} the creature that dealt the fire damage. Demoralize loses the auditory trait and gains the visual trait, and the Powderkeg Punk doesn't take a penalty if the creature doesn't understand their language. The Powderkeg Punk can use this reaction even if the triggering damage reduced the Punk to 0 Hit Points.</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Toss and Shoot",
+    "description": "<p><strong>Requirements</strong> The gunner is holding a loaded firearm</p>\n<hr />\n<p><strong>Effect</strong> The gunner Interacts to draw an alchemist's fire, throws it at a point within 30 feet, and then shoots the bomb in midair. Creatures within a @Template[burst|distance:10]{10-foot radius} of the shot bomb must succeed at a @Check[reflex|dc:15] save or take the splash and persistent damage from the alchemist's fire.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Sneak Attack",
+    "description": "<p>The gunner deals an additional 1d6 precision damage to @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} creatures.</p>",
+    "actionType": "passive"
+   }
+  ],
+  "id": "306"
+ },
+ "Vomit | Captured Dezullon": {
+  "pack": "outlaws-of-alkenstar-bestiary",
+  "creature": "Captured Dezullon",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> The dezullon is damaged by an attack</p>\n<hr />\n<p><strong>Effect</strong> The dezullon vomits the contents of its stomach into an adjacent unoccupied space, filling the space with either a dead body or still-moving zombie (a body is in one of the dezullons, a zombie is in the other). Creatures adjacent to the dezullon must succeed at a @Check[reflex|dc:28] save or be splashed with a dose of the dezullon's amnesia venom.</p>",
+  "strikes": [
+   {
+    "name": "Acid Glob",
+    "traits": [
+     "acid"
+    ],
+    "bonus": 23,
+    "damage": [
+     {
+      "damage": "4d8",
+      "damageType": "acid"
+     }
+    ]
+   },
+   {
+    "name": "Vine",
+    "traits": [
+     "acid",
+     "agile"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "3d6+8",
+      "damageType": "bludgeoning"
+     },
+     {
+      "damage": "3d6",
+      "damageType": "acid"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Stench",
+    "description": "<p>30 feet. A creature entering the emanation must attempt a @Check[fortitude|dc:27|options:area-effect,inflicts:sickened,inflicts:slowed] save. On a failure, the creature is @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1}, and on a critical failure is also @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1}. While within the aura, the creature takes a -2 circumstance penalty to saves to recover from the sickened condition. A creature that succeeds at the save is temporarily immune to this effect for 1 minute.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Constrict",
+    "description": "<p>@Damage[(2d6+2)[bludgeoning]] damage, @Check[fortitude|dc:27|basic]</p>\n<hr />\n<p><em>Note: A DC was not provided for this ability by Paizo. The DC present here is a moderate DC for the creature level according to the Gamemastery Guide creature building Tables.</em></p>\n<hr />\n<p>@Localize[PF2E.NPC.Abilities.Glossary.Constrict]</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Root",
+    "description": "<p>Until the next time it acts, the dezullon appears to be a normal pitcher plant. It has an automatic result of 41 (44 in forests or swamps) on Deception checks and DCs to pass as a non-creature plant.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Regeneration 15 (Deactivated by Fire)",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Regeneration]</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Amnesia Venom",
+    "description": "<p><strong>Saving Throw</strong> @Check[fortitude|dc:29]</p>\n<hr />\n<p><strong>Maximum Duration</strong> 6 rounds</p>\n<p><strong>Stage 1</strong> @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} (1 round)</p>\n<p><strong>Stage 2</strong> off-guard and @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 1} (1 round)</p>\n<p><strong>Stage 3</strong> @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused}, off-guard, and @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} (1 round)</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Grab",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Grab]</p>",
+    "actionType": "action"
+   }
+  ],
+  "id": "312"
+ },
+ "Felling Ambush | Ambush Copse": {
+  "pack": "pathfinder-monster-core-2",
+  "creature": "Ambush Copse",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature moves within 10 feet of the ambush copse</p>\n<p><strong>Requirements</strong> The ambush copse is disguised as trees or logs</p><hr /><p><strong>Effect</strong> The ambush copse makes a log Strike against the triggering creature. If the attack hits, the creature must attempt a @Check[reflex|dc:30|options:inflicts:prone] save or be knocked @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}.</p>",
+  "strikes": [
+   {
+    "name": "Log",
+    "traits": [
+     "backswing",
+     "forceful",
+     "reach-20",
+     "sweep"
+    ],
+    "bonus": 27,
+    "damage": [
+     {
+      "damage": "3d12+14",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Caber",
+    "traits": [
+     "thrown-40"
+    ],
+    "bonus": 25,
+    "damage": [
+     {
+      "damage": "3d12+6",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Berserk",
+    "description": "<p>An ambush copse that sees fire or axes has a chance of going berserk. At the start of its turn, if it is aware of an axe or a fre the size of a lit torch or larger, the ambush copse must succeed at a @Check[flat|dc:5] or go berserk. A berserk ambush copse can't use concentrate actions and wildly attacks the nearest living creature, or the nearest object if no creatures are nearby.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Blinding Branches",
+    "description": "<p><strong>Trigger</strong> A creature within 20 feet of the ambush copse leaves a square during a move action it's using</p>\n<p><strong>Requirements</strong> The triggering creature is in forest terrain</p><hr /><p><strong>Effect</strong> The ambush copse's elemental energy animates nearby tree branches to swat at the creature's face. The triggering creature must succeed at a @Check[reflex|dc:30|options:inflicts:blinded] save or become @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} for 1 round.</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Sunder Objects",
+    "description": "<p>When an ambush copse damages an item or structure, it deals an additional @Damage[15[untyped]] damage to that item or structure.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Feign Copse",
+    "description": "<p>Until the next time it acts, the ambush copse appears to be a harmless patch of trees or logs. It has an automatic result of 43 (45 in forests) on Deception checks and DCs to pass as trees or logs.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Pounding Smash",
+    "description": "<p>Regardless of whether the Strike hits or misses, the ambush copse's melee Strikes create a 5-foot-square of difficult terrain in the target's space.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Pulverizing Barrage",
+    "description": "<p>The ambush copse makes three log Strikes, each at a \u20132 penalty, all targeting the same creature. The ambush copse's multiple attack penalty doesn't increase until after it has made all three attacks. The ambush copse gains the @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} condition until the beginning of its next turn.</p>",
+    "actionType": "action"
+   }
+  ],
+  "id": "345"
+ },
+ "Voltaic Surge | Technic Zombie (3-4)": {
+  "pack": "pfs-season-1-bestiary",
+  "creature": "Technic Zombie (3-4)",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [
+   "electricity"
+  ],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> The technic zombie critically hits a creature with a fist Strike</p>\n<hr />\n<p><strong>Effect</strong> The Technic zombie releases a jolt of electricity through its fist, dealing @Damage[1d8[electricity]] damage to the target. Additionally, the target becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} for 1 round (@Check[reflex|dc:15|traits:damaging-effect] negates)</p>\n<p><strong>Frequency</strong> once per minute</p>",
+  "strikes": [
+   {
+    "name": "Fist",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 8,
+    "damage": [
+     {
+      "damage": "1d10 + 4",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Improved Push",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ImprovedPush]</p>",
+    "actionType": "free"
+   }
+  ],
+  "id": "362"
+ },
+ "Voltaic Surge | Technic Zombie (5-6)": {
+  "pack": "pfs-season-1-bestiary",
+  "creature": "Technic Zombie (5-6)",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [
+   "electricity"
+  ],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> The technic zombie critically hits a creature with a fist Strike</p>\n<hr />\n<p><strong>Effect</strong> The Technic zombie releases a jolt of electricity through its fist, dealing @Damage[2d6[electricity]] damage to the target. Additionally, the target becomes @UUID[Compendium.pf2e.conditionitems.Item.i3OJZU2nk64Df3xm]{Clumsy 2} for 1 round (@Check[reflex|dc:18|traits:damaging-effect] negates)</p>\n<p><strong>Frequency</strong> once per minute</p>",
+  "strikes": [
+   {
+    "name": "Fist",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 12,
+    "damage": [
+     {
+      "damage": "1d10 + 4",
+      "damageType": "bludgeoning"
+     },
+     {
+      "damage": "1d6",
+      "damageType": "electricity"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Improved Push",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ImprovedPush]</p>",
+    "actionType": "free"
+   }
+  ],
+  "id": "367"
+ },
+ "Counter-Charge | Rhino Warriors": {
+  "pack": "quest-for-the-frozen-flame-bestiary",
+  "creature": "Rhino Warriors",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature Strides within reach of the warrior and critically fails to Strike the warrior with a melee weapon</p><hr /><p><strong>Effect</strong> The rhino warrior knocks the creature to the ground, and the triggering creature falls @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} and takes @Damage[(2d6+5)[bludgeoning]] damage. The rhino warrior is @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} until the end of their next turn.</p>",
+  "strikes": [
+   {
+    "name": "Pick",
+    "traits": [
+     "fatal-d10"
+    ],
+    "bonus": 14,
+    "damage": [
+     {
+      "damage": "1d6+7",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Dig In",
+    "description": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The rhino warrior makes two pick Strikes against a creature within reach. The rhino warrior rolls only one attack roll for both Strikes, then compares the result against the creature's AC. The rhino warrior's multiple attack penalty doesn't increase until after both Strikes.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Str",
+    "description": "<p>+5, <strong>Dex</strong>+2, <strong>Con</strong>+3, <strong>Int</strong>-1, <strong>Wis</strong>+1, <strong>Cha</strong>+0</p>",
+    "actionType": "passive"
+   }
+  ],
+  "id": "475"
+ },
+ "Retaliate | Thorn Guardian": {
+  "pack": "strength-of-thousands-bestiary",
+  "creature": "Thorn Guardian",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [],
+  "rules": [
+   {
+    "domain": "damage",
+    "key": "RollOption",
+    "option": "retaliate",
+    "toggleable": true
+   },
+   {
+    "damageType": "bleed",
+    "diceNumber": 2,
+    "dieSize": "d6",
+    "key": "DamageDice",
+    "predicate": [
+     "retaliate"
+    ],
+    "selector": "briar-damage"
+   }
+  ],
+  "description": "<p><strong>Trigger</strong> A creature within the thorn guardian's reach attacks the guardian's ward</p>\n<hr />\n<p><strong>Effect</strong> The thorn guardian makes a briar Strike against the triggering creature. If it hits, it deals an additional @Damage[2d6[bleed]].</p>",
+  "strikes": [
+   {
+    "name": "Briar",
+    "traits": [],
+    "bonus": 30,
+    "damage": [
+     {
+      "damage": "3d12+12",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Interpose",
+    "description": "<p><strong>Requirements</strong> The thorn guardian is Bonded with or adjacent to its ward</p>\n<hr />\n<p><strong>Effect</strong> The thorn guardian interposes itself between the ward and its foes, granting its ward a +2 circumstance bonus to AC until the start of the thorn guardian's next turn.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.7PjBr9LsVB0Jjzyu]{Effect: Interpose}</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Bond with Ward",
+    "description": "<p><strong>Requirements</strong> The thorn guardian is adjacent to its ward</p><hr />\n<p><strong>Effect</strong> The thorn guardian enters its ward's space and encases the creature. This doesn't interfere with its ward's senses or actions. The thorn guardian occupies the same space as its ward and moves with its ward.</p>\n<p>While worn, the thorn guardian establishes a constant @UUID[Compendium.pf2e.spells-srd.Item.d7Lwx6KAs47MtF0q]{Share Life} effect with its ward. Attacks that target the thorn guardian target the ward instead but use the higher AC or saving throw values between the thorn guardian and the ward. Area effects apply to both the thorn guardian and the ward, as normal for an area effect.</p>",
+    "actionType": "action"
+   },
+   {
+    "name": "Attack of Opportunity",
+    "description": "<p>@Localize[PF2E.NPC.Abilities.Glossary.AttackOfOpportunity]</p>",
+    "actionType": "reaction"
+   },
+   {
+    "name": "Extra Reaction",
+    "description": "<p>A thorn guardian gains an additional reaction each turn but can use this extra reaction only to Retaliate.</p>",
+    "actionType": "passive"
+   },
+   {
+    "name": "Fly Free",
+    "description": "<p><strong>Requirements</strong> The thorn guardian is Bonded with its Ward</p><hr /><p><strong>Effect</strong> The thorn guardian removes itself from the ward and enters an adjacent space.</p>",
+    "actionType": "action"
+   }
+  ],
+  "id": "581"
+ },
+ "Nauseating Glyphs | Lord Pandelay": {
+  "pack": "the-dead-gods-hand-bestiary",
+  "creature": "Lord Pandelay",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [
+   "mental",
+   "occult",
+   "visual"
+  ],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> Lord Pandelay is hit by a weapon Strike</p><hr /><p><strong>Effect</strong> The runes on Lord Pandelay's ebon regalia flash in an unpleasant shimmering blast of light, increasing Pandelay's AC against the strike by 2 to AC 26, potentially causing the strike to miss or not be a critical hit. Pandelay reflexively directs this light to focus on any adjacent creature; that creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 1} from the blast of color (@UUID[Compendium.pf2e.conditionitems.Item.fesd1n5eVhpCSS18]{Sickened 2} on a critical failure). If there are no viable targets to direct this flash of light onto in an adjacent space (such as if Pandelay uses this reaction against a creature who uses a weapon with reach or a ranged weapon), then the nauseating glyphs affect Pandelay himself, and he must attempt the @Check[will|dc:21] save.</p>",
+  "strikes": [
+   {
+    "name": "Twinslayer",
+    "traits": [
+     "magical",
+     "versatile-p"
+    ],
+    "bonus": 16,
+    "damage": [
+     {
+      "damage": "2d8+6",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": [
+   {
+    "name": "Activate Glyph",
+    "description": "<p>Lord Pandelay focuses his concentration on Twinslayer, causing one of the glyphs on the blade to glow and granting the sword one of three different effects, chosen from below.</p><ul><li><p><strong>Enervating Glyph</strong> (void) Twinslayer shimmers with seething black energy, and then Pandelay fires a beam of darkness from the blade, targeting a creature within 30 feet and dealing @Damage[4d6[void]] damage (@Check[fortitude|dc:24|basic] save)</p></li><li><p><strong>Pallid Glyph</strong> (mental) Twinslayer glows with a pale white sheen that inflicts overwhelming pain. This activation lasts for 1 minute or until Pandelay Activates Glyph again. When a creature takes damage from a Strike from Twinslayer, they must attempt a @Check[fortitude|dc:24] save with the following effects.</p><hr /><p><strong>Critical Success</strong> The creature is unaffected and is temporarily immune to the pallid glyph for 24 hours.</p>\n<p><strong>Success</strong> The creature is unaffected.</p>\n<p><strong>Failure</strong> The creature becomes @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} from the pain until the end of Pandelay's next turn.</p>\n<p><strong>Critical Failure</strong> As failure, but the creature also falls @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone} from the pain.</p></li><li><p><strong>Twinstriking Glyph</strong> Twinslayer glows with coruscating red light for 1 minute or until Pandelay Activates Glyph again. During this time, a creature that takes damage from a strike from Twinslayer becomes marked, the wound glowing with flickering red radiance until the end of Pandelay's turn.</p>\n<p>If Pandelay damages a different creature with a Strike from Twinslayer while a previous victim has been marked earlier that same round, the new creature struck becomes marked, and the previous target loses the mark. If that target is within 30 feet of Pandelay when it loses their mark, they take @Damage[1d6[persistent,bleed]] damage as blood pours from the previously marked wound.</p></li></ul>",
+    "actionType": "action"
+   }
+  ],
+  "id": "583"
+ }
+}

@@ -76,7 +76,8 @@ test("strike assist binds the attack mode: Palzu's ranged Jax, Felling Throw's o
     assert.deepEqual([palzu.strike, palzu.strikeRanged], ["Jax", true]);
     const urnak = plan("s-urnak", armed("s-urnak"));
     assert.deepEqual([urnak.strike, urnak.strikeRanged], ["Felling Throw", true]);
-    assert.match(plan(95, armed(95)).before, /DC 22 Perception/);
+    // (Follow-up audit C4: Sudden Throw's Perception check now its own card before the Strike — DC 22, off-guard to that Strike on a failure.)
+    assert.deepEqual([plan(95, armed(95)).atUse[0].resolution.check.statistic, plan(95, armed(95)).atUse[0].resolution.check.against.value], ["perception", 22]);
     assert.match(plan("s-portal", armed("s-portal")).before, /Off-Guard/);
 });
 
