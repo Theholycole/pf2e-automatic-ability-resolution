@@ -25,6 +25,7 @@ import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
+import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
 import { box, gridOf } from "./auras.js";
 import { latestReflectable, reflectedState, remainingRange } from "../src/live/reflect.js";
@@ -182,6 +183,9 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     basics = basicActions;
     ready = loaded;
     injectStyles();
+    Hooks.on("deleteItem", item => {
+        if (isActiveGM() && item.type === "condition") endQi(item).catch(error => console.warn(MODULE_ID, error));
+    });
     listenForPresses();
     // (2026-10-29) The physical items PF2e deletes (the last dose of a consumable), for a card posted after: its level for an incapacitation save.
     Hooks.on("deleteItem", (item) => remember(item));
@@ -633,6 +637,8 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
     // (Recheck 105: another of its abilities ends a series of Strikes still open — Thunderous Tail stopped early.)
     if (item?.actor?.uuid && pendingActivities.get(item.actor.uuid)?.plan?.series && plan?.builtin !== "strike-activity") await retirePending(item.actor.uuid);
+    if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
+    if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
     // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first. Recheck 16: any plan that holds to one creature in
     // reach.)
@@ -642,7 +648,16 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     }
     // (Follow-up audit C2: a requirement the module can't see — Remove Face's "Impersonating a creature with a face", Whispering Scythe's "holding
     // his scythe" — the GM says yes on its words first; no, and nothing is posted.)
+    const quarry = plan?.shadow ? chosenTargets[0]?.actor?.uuid : null;
     if (plan?.gateRequires && plan.requires && !(await confirmPrinted(item, sourceToken, plan))) return;
+    if (plan?.shadow) {
+        if (toggleOn(item.actor, "all", "mimic-shadow")) return ui.notifications.warn("Turn off the sheet's Mimic Shadow switch first. It also affects bystanders.");
+        const target = chosenTargets[0];
+        const current = await fromUuid(uuidOf(target)).catch(() => null);
+        if (!quarry || current?.actor?.uuid !== quarry) return ui.notifications.warn("The target changed. Choose its shadow again.");
+        if (quarry === item.actor.uuid) return ui.notifications.warn("Choose another creature's shadow.");
+        return startShadow(item.actor, shadowUse => postCard({ plan: { ...plan, shadowUse }, item, sourceActor: item.actor, sourceToken, tokens: [current] }));
+    }
     // (2026-10-27: a card turned back, plan.reflect — reflectCard, at the user's own targets.)
     if (plan?.reflect) {
         await reflectCard({ plan, item, userToken: sourceToken, targets: [...(chosenTargets ?? [])] });
@@ -1151,6 +1166,36 @@ function heldStill(holder, target, binding) {
     if (binding.hold === "known" && (now !== "known" || (binding.effects.length && !binding.effects.some((id) => current.effects.includes(id))))) return false;
     if (binding.hold === "unknown" && now !== "unknown") return false;
     return true;
+}
+
+// For Body Strike select the grabbed creature and the attack target. When
+// both are held the GM must identify which one is being swung.
+async function bodyCard(item, plan, sourceToken, tokens) {
+    const source = sourceToken?.document ?? sourceToken;
+    const refused = recipientRefusal({ recipient: { count: 2, within: plan.recipient.within } }, item.name, source, tokens);
+    if (refused) return ui.notifications.warn("Select the grabbed creature and the Strike target. " + refused);
+    const docs = tokens.map(t => t.document ?? t);
+    if (new Set([source, ...docs].map(t => t.actor.uuid)).size !== 3) return ui.notifications.warn("Body Strike needs three different creatures including the attacker.");
+    const choices = docs.filter(t => ["known", "unknown"].includes(holdState(source, t)));
+    if (!choices.length) return ui.notifications.warn("The attacker must have one of these creatures grabbed.");
+    for (const held of choices) {
+        const victim = { token: held.uuid, actor: held.actor.uuid, binding: holdBinding(held, holdState(source, held), source.actor.uuid) };
+        const target = docs.find(t => t !== held);
+        const actorUuid = target.actor.uuid;
+        if (!await confirmWords(item, source, "Body Strike", "Is " + held.name + " held by " + source.name + " and swung at " + target.name + "?")) continue;
+        if (target.actor?.uuid !== actorUuid || held.actor?.uuid !== victim.actor || !heldStill(source, held, victim.binding)) return ui.notifications.warn("The target or hold changed.");
+        return postCard({ plan: { ...plan, heldVictim: victim }, sourceActor: item.actor, sourceToken, item, tokens: [target], gmOnly: hiddenTokenOf(held) });
+    }
+}
+
+async function bodyParticipants(state) {
+    const victim = state.plan.heldVictim;
+    const [source, target, held] = await Promise.all([state.source.tokenUuid, state.targets[0].tokenUuid, victim.token].map(uuid => fromUuid(uuid)));
+    if (!source || !held || !target || source.actor?.uuid !== state.source.actorUuid || target.actor?.uuid !== state.targets[0].actorUuid ||
+        held.actor?.uuid !== victim.actor || !heldStill(source, held, victim.binding) ||
+        recipientRefusal({ recipient: { count: 2, within: state.plan.recipient.within } }, state.ability.name, source, [held, target]))
+        throw new Error("Body Strike's hold, reach or creatures changed. Nothing applied.");
+    return held;
 }
 
 async function confirmHold(item, sourceToken, target, plan) {
@@ -2172,6 +2217,11 @@ async function heldEffects(actor, strike, context, target, message) {
     for (const effect of [...(actor.itemTypes?.effect ?? [])]) {
         if (!lasting(effect)) continue;
         const flags = effect.flags?.[MODULE_ID] ?? {};
+        const shadow = hit && shadowHit(effect, target, strike);
+        if (shadow && !done.has("shadow")) {
+            done.add("shadow");
+            await postCard({ plan: shadow.hit, item: { name: "Mimic Shadow", uuid: shadow.ability }, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "free" } });
+        }
         const rider = flags.strikeRider;
         const riderKey = `rider:${rider?.ability ?? rider?.abilityName ?? effect.name}`;
         if (rider?.plan && hit && target?.actor && strikeKey(rider.strike) === name && !done.has(riderKey)) {
@@ -2871,6 +2921,12 @@ async function activityCard(message, pending, { actor, strike, target, targetTok
     if (!rider) return;
     const sourceToken = message.token ?? pending.token ?? null;
     // (Follow-up audit A3: a degree whose row brings nothing — Cruel Shot's hit with its sheet's own dice — no card.)
+    if (pending.plan.linkedQi) {
+        const refusal = recipientRefusal({ recipient: { count: 1, living: true } }, pending.item.name, sourceToken, [target]);
+        if (refusal) return ui.notifications.warn(refusal);
+        if (toggleOn(actor, "damage", "disrupt-qi")) return ui.notifications.warn("Disrupt Qi is on at the sheet. Check its damage and apply Enfeebled by hand.");
+        rider.plan.linkedQi = pending.plan.linkedQi;
+    }
     const row = rider.plan?.resolution?.outcomes?.[context.outcome];
     const empty = row && row.damage?.mode === "none" && !row.effects?.length && !row.forcedMovement && !row.nativeEffects;
     if (rider.plan && !(empty && pending.plan.onHit?.missDamage?.length)) await activityResults(message, pending, rider, { actor, strike, target, targetToken, context, sourceToken });
@@ -2973,12 +3029,12 @@ async function rollTarget(message, target) {
     const item = (castLevel ? null : itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null)) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
-    const secret = state.check.secret ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
+    const secret = state.check.secret || (state.gmOnly && (state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
     // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
     if (state.check.kind === "save" && state.check.statistic === "flat") {
         const { Check, CheckModifier } = game.pf2e ?? {};
         if (!Check?.roll || !CheckModifier) throw new Error("PF2e's check roller isn't available.");
-        return Check.roll(new CheckModifier(`${state.ability.name}: flat check`, { modifiers: [] }, []), { actor, type: "flat-check", identifier, item, dc: { value: state.check.dc, label: `${state.ability.name} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
+        return Check.roll(new CheckModifier(`${state.ability.name}: flat check`, { modifiers: [] }, []), { actor, type: "flat-check", ...secret, identifier, item, dc: { value: state.check.dc, label: `${state.ability.name} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
     }
     if (state.check.kind === "save") {
         const statistic = actor?.getStatistic?.(state.check.statistic);
@@ -3010,6 +3066,10 @@ async function rollTarget(message, target) {
         if (!Check?.roll || !CheckModifier || !Modifier) throw new Error("PF2e's check roller isn't available.");
         const extra = state.check.bonus ? [new Modifier({ label: state.ability.name, modifier: state.check.bonus.value, type: state.check.bonus.type })] : [];
         const check = new CheckModifier(state.ability.name, { modifiers: [] }, [new Modifier({ slug: "base", label: state.ability.name, modifier: state.check.modifier, type: "untyped" }), ...extra]);
+        if (state.plan?.bodyStrike) {
+            await bodyParticipants(state);
+            return Check.roll(check, { actor: source, type: "attack-roll", identifier, item, dc: { value: target.dc }, options: new Set(["item:magical"]), domains: ["attack-roll"], traits: ["attack", "magical"], skipDialog: false, ...(state.gmOnly ? { messageMode: "gm" } : {}) });
+        }
         return Check.roll(check, { actor: source, type: "skill-check", identifier, item, dc: { value: target.dc, label: `${target.name}'s ${statisticLabel(state.check.against)} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
     }
     const statistic = source?.getStatistic?.(state.check.statistic);
@@ -3524,6 +3584,7 @@ async function applyCardNow(message) {
     if (!state || state.status !== "open") return null;
     if (state.kind !== "effect" && !state.targets.length) throw new Error(ownArea(state.plan) ? "nobody is in its area now; nothing was applied. Press Refresh area after creatures move in." : "this card has no targets; nothing was applied.");
     if (state.kind !== "effect" && !allRolled(state)) throw new Error("Not every target has rolled yet.");
+    if (state.plan?.bodyStrike) await bodyParticipants(state);
     // (Recheck 37: on the creature it holds — still held, not by another, before anything's applied.)
     if (state.plan?.targeting?.held || state.plan?.heldBinding) {
         const holder = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
@@ -3952,13 +4013,30 @@ export async function applyChange(change, state) {
             const DamageRoll = damageRollClass();
             const roll = await new DamageRoll(parts.length === 1 ? parts[0] : `{${parts.join(",")}}`).evaluate();
             const item = itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null);
+            const held = state.plan?.bodyStrike ? await bodyParticipants(state) : null;
             const before = hitPointsOf(actor);
             // (2026-10-27: its roll options and the resistance and immunities it ignores, src/live/card.js damageExtras.)
             const { rollOptions, ...ignores } = damageExtras(state.plan);
-            await actor.applyDamage({ damage: roll, token: token ?? undefined, item: item ?? undefined, ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores });
-            const taken = Math.max(0, before - hitPointsOf(actor));
+            const options = { damage: roll, token: token ?? undefined, item: item ?? undefined, ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores };
+            let receipt;
+            if (held || state.plan?.illusionCost) receipt = await linkedDamage(actor, options);
+            else await actor.applyDamage(options);
+            const taken = Math.max(0, receipt?.lost ?? before - hitPointsOf(actor));
             if (!TAKEN.has(state)) TAKEN.set(state, new Map());
             TAKEN.get(state).set(change.target, (TAKEN.get(state).get(change.target) ?? 0) + taken);
+            if (held && !receipt) return "No damage receipt. Check the target's loss and apply half to the grabbed creature by hand.";
+            if (held && taken >= 2) {
+                const amount = Math.floor(taken / 2);
+                try {
+                    const damage = await new DamageRoll(amount + "[bludgeoning]").evaluate();
+                    const current = await fromUuid(held.uuid);
+                    if (current?.actor?.uuid !== state.plan.heldVictim.actor) throw new Error("changed victim");
+                    await linkedDamage(current.actor, { damage, token: current, item: item ?? undefined, rollOptions: new Set(["item:magical"]) });
+                    return "The grabbed creature takes half (" + amount + " bludgeoning before its own resistances).";
+                } catch {
+                    return "The Strike landed. Check the grabbed creature's " + amount + " bludgeoning by hand before applying any missing damage.";
+                }
+            }
             return null;
         }
         case "condition": {
@@ -3969,7 +4047,9 @@ export async function applyChange(change, state) {
                 const roll = await new DamageRoll(`(${change.damage?.formula ?? dice ?? change.damage?.amount ?? 1})[${["persistent", change.damage?.type ?? "untyped", ...(change.damage?.materials ?? [])].join(",")}]`).evaluate();
                 // (Recheck 52: its first application with the card's damage options — an area's "area-damage" — as the damage change gets them.)
                 const { rollOptions, ...ignores } = damageExtras(state.plan);
-                await actor.applyDamage({ damage: roll, token: token ?? undefined, ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores });
+                const options = { damage: roll, token: token ?? undefined, ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores };
+                if (state.plan?.linkedQi) return disrupt(actor, state.plan.linkedQi, () => linkedDamage(actor, options));
+                await actor.applyDamage(options);
                 return null;
             }
             // Already slowed (batch 75): "a failed save causes it to be Petrified permanently" — the worse condition, for its time or for good.
@@ -4063,6 +4143,8 @@ export async function applyChange(change, state) {
             if (change.effect?.kind === "disarm") return disarm(actor, change.effect, target);
             if (change.effect?.kind === "modifier") return penaltyEffect(actor, change.effect.modifier, state, change.against ?? null);
             if (change.effect?.kind === "native") return nativeEffect(actor, change.effect, state, state.targets.find((entry) => entry.id === change.target)?.degree ?? null);
+            if (change.effect?.kind === "note" && state.plan?.shadow) return markShadow(state, actor);
+            if (change.effect?.kind === "note" && state.plan?.shadowFear) return raiseFear(actor, setCondition);
             if (change.effect?.kind === "note") return noteEffect(actor, change.effect.note, state);
             // (2026-10-16: a condition floor — "can't reduce its sickened value below 1 while the persistent fire damage lasts", the item
             // module's save rows; scripts/floors.js.)

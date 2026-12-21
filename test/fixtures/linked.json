@@ -1,0 +1,427 @@
+{
+  "231": {
+    "_id": "XuZFJ9wkHj2JlxCJ",
+    "img": "systems/pf2e/icons/actions/TwoActions.webp",
+    "name": "Disrupt Qi",
+    "sort": 1300000,
+    "system": {
+      "actionType": {
+        "value": "action"
+      },
+      "actions": {
+        "value": 2
+      },
+      "category": "offensive",
+      "description": {
+        "value": "<p>The Golden Fiend Sister attempts an unarmed Strike against a living creature. On a hit, the creature takes @Damage[3d6[persistent,void]] damage and is @UUID[Compendium.pf2e.conditionitems.Item.MIRkyAjyBeXivMa7]{Enfeebled 2} until the persistent damage ends.</p>"
+      },
+      "publication": {
+        "license": "ORC",
+        "remaster": true,
+        "title": ""
+      },
+      "rules": [
+        {
+          "domain": "damage",
+          "key": "RollOption",
+          "option": "disrupt-qi",
+          "toggleable": true
+        },
+        {
+          "category": "persistent",
+          "damageType": "void",
+          "diceNumber": 3,
+          "dieSize": "d6",
+          "key": "DamageDice",
+          "predicate": [
+            "disrupt-qi",
+            "item:category:unarmed",
+            "target:mode:living"
+          ],
+          "selector": "strike-damage"
+        }
+      ],
+      "slug": null,
+      "traits": {
+        "value": [
+          "void"
+        ]
+      },
+      "_migration": {
+        "version": 0.959,
+        "previous": null
+      }
+    },
+    "type": "action",
+    "_stats": {
+      "coreVersion": "14.361",
+      "systemId": "pf2e",
+      "systemVersion": "8.6.1",
+      "compendiumSource": null
+    },
+    "effects": []
+  },
+  "322": {
+    "_id": "BZfKFoVLNm5bmKHc",
+    "img": "systems/pf2e/icons/actions/OneAction.webp",
+    "name": "Mimic Shadow",
+    "sort": 400000,
+    "system": {
+      "actionType": {
+        "value": "action"
+      },
+      "actions": {
+        "value": 1
+      },
+      "category": "offensive",
+      "description": {
+        "value": "<p><strong>Requirements</strong> The target must be casting a shadow</p>\n<hr />\n<p><strong>Effect</strong> The peryton Flies, going no higher than 20 feet over the target creature. The target creature must succeed at a @Check[will|dc:21] save or the peryton's shadow changes to match that cast by the target creature. With their shadow so transformed, the peryton gains a +2 status bonus to attack and damage rolls against that creature.</p>\n<p>In addition, each time the peryton successfully Strikes that creature, the creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}, or increase its frightened condition by 1 if it's already frightened. This is an emotion and fear effect. The shadow remains transformed for 1 hour or until the peryton Mimics a Shadow again, whichever comes first.</p>"
+      },
+      "publication": {
+        "license": "OGL",
+        "remaster": false,
+        "title": ""
+      },
+      "rules": [
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "attack",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "strike-damage",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "RollOption",
+          "option": "mimic-shadow",
+          "toggleable": true
+        }
+      ],
+      "slug": null,
+      "traits": {
+        "rarity": "common",
+        "value": [
+          "emotion",
+          "fear",
+          "occult",
+          "shadow"
+        ]
+      },
+      "_migration": {
+        "version": 0.959,
+        "previous": null
+      }
+    },
+    "type": "action",
+    "_stats": {
+      "coreVersion": "14.361",
+      "systemId": "pf2e",
+      "systemVersion": "8.6.1",
+      "compendiumSource": null
+    },
+    "effects": []
+  },
+  "410": {
+    "_id": "BZfKFoVLNm5bmKHc",
+    "img": "systems/pf2e/icons/actions/OneAction.webp",
+    "name": "Mimic Shadow",
+    "sort": 600000,
+    "system": {
+      "actionType": {
+        "value": "action"
+      },
+      "actions": {
+        "value": 1
+      },
+      "category": "offensive",
+      "description": {
+        "value": "<p><strong>Requirements</strong> The target must be casting a shadow</p>\n<hr />\n<p><strong>Effect</strong> The peryton Flies, going no higher than 20 feet over the target creature. The target creature must succeed at a @Check[will|dc:21] save or the peryton's shadow changes to match that cast by the target creature. With their shadow so transformed, the peryton gains a +2 status bonus to attack and damage rolls against that creature.</p>\n<p>In addition, each time the peryton successfully Strikes that creature, the creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}, or increase its frightened condition by 1 if it's already frightened. This is an emotion and fear effect. The shadow remains transformed for 1 hour or until the peryton Mimics a Shadow again, whichever comes first.</p>"
+      },
+      "publication": {
+        "license": "OGL",
+        "remaster": false,
+        "title": ""
+      },
+      "rules": [
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "attack",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "strike-damage",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "RollOption",
+          "option": "mimic-shadow",
+          "toggleable": true
+        }
+      ],
+      "slug": null,
+      "traits": {
+        "rarity": "common",
+        "value": [
+          "emotion",
+          "fear",
+          "occult",
+          "shadow"
+        ]
+      },
+      "_migration": {
+        "version": 0.959,
+        "previous": null
+      }
+    },
+    "type": "action",
+    "_stats": {
+      "coreVersion": "14.361",
+      "systemId": "pf2e",
+      "systemVersion": "8.6.1",
+      "compendiumSource": null
+    },
+    "effects": []
+  },
+  "411": {
+    "_id": "BZfKFoVLNm5bmKHc",
+    "img": "systems/pf2e/icons/actions/OneAction.webp",
+    "name": "Mimic Shadow",
+    "sort": 600000,
+    "system": {
+      "actionType": {
+        "value": "action"
+      },
+      "actions": {
+        "value": 1
+      },
+      "category": "offensive",
+      "description": {
+        "value": "<p><strong>Requirements</strong> The target must be casting a shadow</p>\n<hr />\n<p><strong>Effect</strong> The peryton Flies, going no higher than 20 feet over the target creature. The target creature must succeed at a @Check[will|dc:21] save or the peryton's shadow changes to match that cast by the target creature. With their shadow so transformed, the peryton gains a +2 status bonus to attack and damage rolls against that creature.</p>\n<p>In addition, each time the peryton successfully Strikes that creature, the creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}, or increase its frightened condition by 1 if it's already frightened. This is an emotion and fear effect. The shadow remains transformed for 1 hour or until the peryton Mimics a Shadow again, whichever comes first.</p>"
+      },
+      "publication": {
+        "license": "OGL",
+        "remaster": false,
+        "title": ""
+      },
+      "rules": [
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "attack",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "strike-damage",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "RollOption",
+          "option": "mimic-shadow",
+          "toggleable": true
+        }
+      ],
+      "slug": null,
+      "traits": {
+        "rarity": "common",
+        "value": [
+          "emotion",
+          "fear",
+          "occult",
+          "shadow"
+        ]
+      },
+      "_migration": {
+        "version": 0.959,
+        "previous": null
+      }
+    },
+    "type": "action",
+    "_stats": {
+      "coreVersion": "14.361",
+      "systemId": "pf2e",
+      "systemVersion": "8.6.1",
+      "compendiumSource": null
+    },
+    "effects": []
+  },
+  "420": {
+    "_id": "BZfKFoVLNm5bmKHc",
+    "img": "systems/pf2e/icons/actions/OneAction.webp",
+    "name": "Mimic Shadow",
+    "sort": 400000,
+    "system": {
+      "actionType": {
+        "value": "action"
+      },
+      "actions": {
+        "value": 1
+      },
+      "category": "offensive",
+      "description": {
+        "value": "<p><strong>Requirements</strong> The target must be casting a shadow</p>\n<hr />\n<p><strong>Effect</strong> The peryton Flies, going no higher than 20 feet over the target creature. The target creature must succeed at a @Check[will|dc:21] save or the peryton's shadow changes to match that cast by the target creature. With their shadow so transformed, the peryton gains a +2 status bonus to attack and damage rolls against that creature.</p>\n<p>In addition, each time the peryton successfully Strikes that creature, the creature must succeed at a @Check[will|dc:21] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}, or increase its frightened condition by 1 if it's already frightened. This is an emotion and fear effect. The shadow remains transformed for 1 hour or until the peryton Mimics a Shadow again, whichever comes first.</p>"
+      },
+      "publication": {
+        "license": "OGL",
+        "remaster": false,
+        "title": ""
+      },
+      "rules": [
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "attack",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "FlatModifier",
+          "predicate": [
+            "mimic-shadow"
+          ],
+          "selector": "strike-damage",
+          "type": "status",
+          "value": 2
+        },
+        {
+          "key": "RollOption",
+          "option": "mimic-shadow",
+          "toggleable": true
+        }
+      ],
+      "slug": null,
+      "traits": {
+        "rarity": "common",
+        "value": [
+          "emotion",
+          "fear",
+          "occult",
+          "shadow"
+        ]
+      },
+      "_migration": {
+        "version": 0.959,
+        "previous": null
+      }
+    },
+    "type": "action",
+    "_stats": {
+      "coreVersion": "14.361",
+      "systemId": "pf2e",
+      "systemVersion": "8.6.1",
+      "compendiumSource": null
+    },
+    "effects": []
+  },
+  "500": {
+    "_id": "MUgyfEz1NCVww05E",
+    "img": "systems/pf2e/icons/default-icons/action.svg",
+    "name": "Lasting Illusion",
+    "sort": 1900000,
+    "system": {
+      "actionType": {
+        "value": "action"
+      },
+      "actions": {
+        "value": 1
+      },
+      "category": "offensive",
+      "description": {
+        "value": "<p>The fulthrethu sustains an @UUID[Compendium.pf2e.spells-srd.Item.f8SBoXiXQjlCKqly]{Illusory Creature} spell. When an <em>illusory creature</em> spell is sustained in this way, the illusion isn't automatically destroyed if it's hit by an attack or fails a save. Instead, the fulthrethu takes @Damage[3d6[mental]] damage and must attempt a @Check[flat|dc:5]. On a failure, the <em>illusory creature</em> spell ends. The fulthrethu can sustain an <em>illusory creature</em> spell for up to 8 hours.</p>"
+      },
+      "publication": {
+        "license": "OGL",
+        "remaster": false,
+        "title": ""
+      },
+      "rules": [],
+      "slug": null,
+      "traits": {
+        "value": [
+          "concentrate"
+        ]
+      },
+      "_migration": {
+        "version": 0.959,
+        "previous": null
+      }
+    },
+    "type": "action",
+    "_stats": {
+      "coreVersion": "14.361",
+      "systemId": "pf2e",
+      "systemVersion": "8.6.1",
+      "compendiumSource": null
+    },
+    "effects": []
+  },
+  "546": {
+    "_id": "Cj8UIWLOhEQ5yNgA",
+    "img": "systems/pf2e/icons/actions/OneAction.webp",
+    "name": "Body Strike",
+    "sort": 1100000,
+    "system": {
+      "actionType": {
+        "value": "action"
+      },
+      "actions": {
+        "value": 1
+      },
+      "category": "offensive",
+      "description": {
+        "value": "<p><strong>Requirements</strong> The doprillu has a creature @UUID[Compendium.pf2e.conditionitems.Item.kWc1fhmv9LBiTuei]{Grabbed}</p>\n<hr />\n<p><strong>Effect</strong> The doprillu swings the grabbed creature as a weapon. This Strike has a +30 attack modifier and deals @Damage[(3d8+16)[bludgeoning]] damage. The Strike is magical and has a reach of 10 feet. On a hit, the grabbed creature takes half the damage dealt to the target.</p>"
+      },
+      "publication": {
+        "license": "OGL",
+        "remaster": false,
+        "title": ""
+      },
+      "rules": [],
+      "slug": null,
+      "traits": {
+        "rarity": "common",
+        "value": []
+      },
+      "_migration": {
+        "version": 0.959,
+        "previous": null
+      }
+    },
+    "type": "action",
+    "_stats": {
+      "coreVersion": "14.361",
+      "systemId": "pf2e",
+      "systemVersion": "8.6.1",
+      "compendiumSource": null
+    },
+    "effects": []
+  }
+}
