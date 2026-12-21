@@ -5444,10 +5444,12 @@ function injectStyles() {
 .pf2e-aar-card .aar-applied li { font-size: 0.9em; }
 .pf2e-aar-card .aar-hint { font-size: 0.9em; font-style: italic; }
 .pf2e-aar-card .aar-warning { margin: 0.25rem 0; font-size: 0.9em; font-weight: bold; color: #b26a00; }
-.pf2e-aar-card .aar-actions { display: flex; align-items: center; gap: 0.25rem; margin: 0.25rem 0; font-size: 0.9em; }
+.pf2e-aar-card .aar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin: 0.25rem 0; font-size: 0.9em; }
 .pf2e-aar-card .aar-actions button { flex: 0 0 auto; width: auto; line-height: 1.4; padding: 0 0.6rem; }
+.pf2e-aar-card .aar-actions button[data-aar-action="move-pick"] { flex: 1 1 100%; width: auto; max-width: 100%; height: auto; min-height: 1.8em; white-space: normal; line-height: 1.3; padding: 0.15rem 0.6rem; }
 .pf2e-aar-card .aar-actions button.aar-chosen { font-weight: bold; opacity: 1; box-shadow: 0 0 0 2px #b26a00 inset; }
 .pf2e-aar-card .aar-modes { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.pf2e-aar-card .aar-modes button { max-width: 100%; overflow-wrap: anywhere; height: auto; min-height: 1.8em; white-space: normal; line-height: 1.3; }
 .pf2e-aar-card .aar-notes { margin: 0.25rem 0; padding-left: 1.1rem; font-size: 0.9em; }
 .pf2e-aar-card .aar-cast { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .pf2e-aar-card .aar-cast label { display: flex; align-items: center; gap: 0.2rem; flex: 0 0 auto; }

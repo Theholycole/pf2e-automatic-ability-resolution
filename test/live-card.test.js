@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { abilitySlug, actionCounts, allRolled, cardCheck, cardHTML, damageExtras, changeLines, checkLine, createCard, createCastCard, createModeCard, incapacitates, itemRecord, parseIdentifier, recordRoll, rollIdentifier, standInSource } from "../src/live/card.js";
+import { abilitySlug, actionCounts, allRolled, cardCheck, cardHTML, damageExtras, changeLines, checkLine, createCard, createEffectCard, createCastCard, createModeCard, incapacitates, itemRecord, parseIdentifier, recordRoll, rollIdentifier, standInSource } from "../src/live/card.js";
 
 const breath = {
     source: { name: "Avalanche Breath", slug: "avalanche-breath" },
@@ -318,4 +318,15 @@ test("2026-10-27: the user's own skill against a fixed DC, its rows on each targ
 test("2026-10-27: a card's damage carries the plan's roll options and the resistance and immunities it ignores (Hunter's Dawn, Soulspark Candle)", () => {
     assert.deepEqual(damageExtras({ resolution: {} }), {});
     assert.deepEqual(damageExtras({ damageOptions: ["item:rune:property:ghost-touch", ""], resolution: { ignoreResistance: [{ value: null, types: ["fire"] }], ignoreImmunity: "fire" } }), { rollOptions: ["item:rune:property:ghost-touch"], ignoreResistance: [{ value: null, types: ["fire"] }], ignoreImmunity: ["fire"] });
+});
+
+// (Astra's UI sweep 12-21: an empty card tells only the GMs to target; others see a waiting line; a closed card says neither.)
+test("empty card: targeting hint for GMs, a waiting line for players, nothing once closed", () => {
+    const plan = { source: { name: "Probe" }, targeting: { target: null, range: null, area: null }, resolution: { kind: "effect", applications: [{ kind: "native-spell-effect", uuid: "Compendium.x.y.Item.z", label: "Effect: Probe", recipients: "targets" }] } };
+    const card = createEffectCard({ plan, ability: { name: "Probe" }, source: { actorUuid: "Actor.c", tokenUuid: null, name: "Chief" }, targets: [] });
+    const html = cardHTML(card);
+    assert.match(html, /data-aar-gm-text="true">No targets: target the creatures, then press Use my targets/);
+    assert.match(html, /data-aar-player-text="true">Waiting for the GM to choose targets/);
+    assert.doesNotMatch(cardHTML({ ...card, status: "applied" }), /No targets|Waiting for the GM/);
+    assert.doesNotMatch(cardHTML({ ...card, plan: { ...plan, lockTargets: true } }), /No targets|Waiting for the GM/);
 });

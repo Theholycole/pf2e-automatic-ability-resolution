@@ -272,6 +272,10 @@ export function checkLine(state) {
 
 // The card's HTML. Buttons carry data-aar-action ("roll", "roll-all", "targets",
 // "apply") and data-target-id; the Foundry side shows each to whoever may press it.
+// (Astra's UI sweep 12-21: the targeting hint only where someone may still target — the GM's instruction for GMs, a waiting line for
+// everyone else; nothing on a closed or locked card.)
+const targetHint = (state, gmText) => state.status !== "open" || state.plan?.lockTargets || state.plan?.trigger?.followUp?.strict || state.plan?.trigger?.nextHit ? ""
+    : `<p class="aar-hint" data-aar-gm-text="true">${gmText}</p><p class="aar-hint" data-aar-player-text="true">Waiting for the GM to choose targets.</p>`;
 export function cardHTML(state) {
     const exit = state.status === "applied" && state.plan?.objectAction?.kind === "inhabit" && !state.exited &&
         (state.noSave || ["failure", "criticalFailure"].includes(state.targets[0]?.degree))
@@ -317,7 +321,7 @@ export function cardHTML(state) {
     const pendingControls = state.status !== "open" && state.pendingStages?.length ? `<footer class="aar-controls"><button type="button" data-aar-action="stage" data-gm-only="true">Post the next save</button></footer>` : "";
     const results = state.results.length ? `<ul class="aar-applied"${state.check.secret ? ' data-aar-gm-text="true"' : ""}>${state.results.map((line) => `<li>${escape(line)}</li>`).join("")}</ul>` : "";
     // (Recheck 34: an area fixed by the printed text — nobody eligible in it; Refresh area after creatures move.)
-    const empty = state.targets.length ? "" : state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? `<p class="aar-hint">No eligible creature is in its area. After creatures move, press Refresh area.</p>` : `<p class="aar-hint">No targets: target the creatures, then press Use my targets.</p>`;
+    const empty = state.targets.length ? "" : state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? targetHint(state, "No eligible creature is in its area. After creatures move, press Refresh area.") : targetHint(state, "No targets: target the creatures, then press Use my targets.");
     const rider = state.rider ? ` <span class="aar-rider">after ${escape(state.rider.strikeName)}</span>` : state.cause ? ` <span class="aar-rider">${escape(state.cause)}</span>` : "";
     const warning = state.warning ? `<p class="aar-warning">${escape(state.warning)}</p>` : "";
     // (Recheck 37: a move through creatures up to a size — its limits on the card: the size, how far it moves, each creature once.)
@@ -345,11 +349,11 @@ function effectCardHTML(state) {
     const rows = state.targets.map((target) => `<li class="aar-target" data-target-id="${escape(target.id)}"><span class="aar-name">${escape(target.name)}</span><span class="aar-result">${allies && !target.allied ? "not an ally: left out" : target.allied ? "ally" : "foe"}</span></li>`).join("");
     const ready = self || state.targets.some((target) => !allies || target.allied);
     const controls = state.status === "open"
-        ? `<footer class="aar-controls">${self ? "" : `<button type="button" data-aar-action="targets" data-gm-only="true">Use my targets</button>`}<button type="button" data-aar-action="apply" data-gm-only="true"${ready ? "" : " disabled"}>Apply</button></footer>`
+        ? `<footer class="aar-controls">${self || state.plan?.lockTargets ? "" : `<button type="button" data-aar-action="targets" data-gm-only="true">Use my targets</button>`}<button type="button" data-aar-action="apply" data-gm-only="true"${ready ? "" : " disabled"}>Apply</button></footer>`
         : "";
     const results = state.results.length ? `<ul class="aar-applied">${state.results.map((line) => `<li>${escape(line)}</li>`).join("")}</ul>` : "";
     const warning = state.warning ? `<p class="aar-warning">${escape(state.warning)}</p>` : "";
-    const empty = self || state.targets.length ? "" : `<p class="aar-hint">No targets: target the creatures, then press Use my targets.</p>`;
+    const empty = self || state.targets.length ? "" : targetHint(state, "No targets: target the creatures, then press Use my targets.");
     return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong><span class="aar-check">${escape(application.label ?? "Effect")} ${escape(effectRecipients(state))}</span></header>${warning}${empty}${rows ? `<ul class="aar-targets">${rows}</ul>` : ""}${results}${controls}</section>`;
 }
 
