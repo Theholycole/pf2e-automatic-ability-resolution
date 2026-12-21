@@ -25,6 +25,7 @@ import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
+import { playSecret } from "./secret-checks.js";
 import { box, gridOf } from "./auras.js";
 import { latestReflectable, reflectedState, remainingRange } from "../src/live/reflect.js";
 import { applySwallow } from "./swallow.js";
@@ -632,6 +633,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (!plan?.trigger?.followUp) lastStrikes.delete(item?.actor?.uuid);
     // (Recheck 105: another of its abilities ends a series of Strikes still open — Thunderous Tail stopped early.)
     if (item?.actor?.uuid && pendingActivities.get(item.actor.uuid)?.plan?.series && plan?.builtin !== "strike-activity") await retirePending(item.actor.uuid);
+    if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
     // (Recheck 13: in an encounter or not — the way-picker too — its creature checked first. Recheck 16: any plan that holds to one creature in
     // reach.)
     if (plan?.recipient && (plan.builtin === "modes" || plan.resolution)) {

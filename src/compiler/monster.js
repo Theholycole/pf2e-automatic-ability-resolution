@@ -13,6 +13,7 @@
 import { multiSave } from "./multi-save.js";
 import { gmFallback } from "./gm-fallback.js";
 import { gmDecided } from "./gm-decided.js";
+import { secretCheck } from "./secret-checks.js";
 import { readSummon } from "./summons.js";
 import { withWatchedTrigger } from "./watch.js";
 import { passiveRules, readReactions } from "./passive-rules.js";
@@ -12091,6 +12092,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     // (2026-10-13: the user's own choices come first — an ability they kept the GM's stays so, whatever a later reading makes of it.)
     const decided = source.type === "action" ? gmDecided((options.actor ?? source.actor ?? source.parent)?.name, source.name) : null;
     if (decided) return { builtin: "no-effect", gm: decided };
+    const secret = source.type === "action" && secretCheck(source);
+    if (secret) return secret;
     // (Batch 297, the user's call: creatures it summons, before the readings that kept them the GM's.)
     const summoned = source.type === "action" ? readSummon(modernItem(source), options) : null;
     if (summoned) return summoned;
