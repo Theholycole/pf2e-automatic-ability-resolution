@@ -399,7 +399,7 @@ async function postSaveMirror(card, state, tokens, gms, sourceHidden) {
     const traits = saveTraitsOf(state);
     if (traits.length) check.traits = traits;
     // (Recheck 33: the printed save options — "area-effect" — as words, so the owner's roll carries what the GM's does.)
-    const saveOptions = [...(state.check.rollOptions ?? []), ...(state.plan?.saveOptions ?? [])].filter((option) => /^(?:area-effect|inflicts:[a-z-]+)$/.test(option));
+    const saveOptions = [...(state.check.rollOptions ?? []), ...(state.plan?.saveOptions ?? [])].filter((option) => /^(?:area-effect|inflicts:[a-z-]+|item:trait:[a-z-]+)$/.test(option));
     if (saveOptions.length) check.rollOptions = [...new Set(saveOptions)];
     // (Recheck 3: a row already rolled — kept through a retarget — is made "rolled", no button: one renderer for making and refreshing.)
     const targets = playerRows.map((target) => ({ id: target.id, name: target.name, actorUuid: target.actorUuid, tokenUuid: target.tokenUuid, done: target.degree ? "rolled" : null }));
