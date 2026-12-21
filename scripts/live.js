@@ -25,6 +25,7 @@ import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
 import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
+import { chooseSkill, crackedGround, sharedEffect, setUpShared } from "./shared-actions.js";
 import { attachPrevious, followShadow, together, wirePrevious } from "./previous.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
@@ -245,6 +246,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
     Hooks.on("pf2e.endTurn", (combatant) => {
         if (isActiveGM()) cardsForGrabTurn(combatant, "end").catch((error) => console.error(`${MODULE_ID} | grab-turn card`, error));
     });
+    setUpShared();
     Hooks.on("renderChatMessageHTML", (message, html) => { wireCard(message, html); wireMirror(message, html); wireSeriesEnd(message, html); wirePrevious(message, html); });
     Hooks.on("updateToken", (token, changes, options) => {
         if (["x","y","elevation","level"].some(key => key in changes)) previousWindows.delete(token.actor?.uuid);
@@ -550,7 +552,7 @@ async function cardForAbility(message) {
     if (!item?.actor || !["npc", "hazard"].includes(item.actor.type)) return;
     await ready;
     const plan = compile(item);
-    if (plan?.previous && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
+    if ((plan?.previous || plan?.sharedAction) && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use this from the token that made the Strike.");
     if (plan?.objectAction && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use the ability from the source token so the object is measured on its scene.");
@@ -662,11 +664,49 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
     if (plan?.previous) {
         if (!isActiveGM()) return;
-        const ready = await previousUse(item, plan, sourceToken, chosenTargets, priorStrike, windowBefore);
+        const quake = plan.previous === "quake";
+        const ready = await previousUse(item, plan, sourceToken, quake ? [] : chosenTargets, priorStrike, windowBefore);
         if (!ready) return;
         plan = ready.plan;
+        if (quake) {
+            const tokens = areaRecipients(plan, sourceToken) ?? [];
+            const bound = tokens.map(t => [uuidOf(t), t.actor.uuid]);
+            await crackedGround(sourceToken, item, plan.targeting.area, gmConfirms);
+            if (!tokens.length) return;
+            const live = await Promise.all(bound.map(([uuid]) => fromUuid(uuid)));
+            if ((await tokenActor(uuidOf(sourceToken)))?.uuid !== item.actor.uuid || live.some((t,i) => t?.actor?.uuid !== bound[i][1]))
+                return ui.notifications.warn("The creatures changed during the terrain preview. Resolve the shockwave by hand.");
+            return postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens: live });
+        }
         chosenTargets = [ready.target];
         if (plan.previous !== "flay") return postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens: chosenTargets });
+    }
+    if (plan?.sharedAction) {
+        if (!isActiveGM() || !sourceToken) return ui.notifications.warn("Use this from its token.");
+        const bindings = [sourceToken, ...chosenTargets].map(t => [uuidOf(t), t.actor?.uuid]);
+        const check = () => recipientRefusal(plan, item.name, sourceToken, chosenTargets);
+        if (plan.limit && chosenTargets.length > plan.limit) return ui.notifications.warn("Choose up to four creatures.");
+        const refused = check();
+        if (refused) return ui.notifications.warn(refused);
+        if (plan.sharedAction === "deck" && !await gmConfirms(item.name, "Is the manifestation on the deck of the Unsinkable, with all and only its foes aboard targeted?")) return;
+        if (plan.sharedAction === "talk") {
+            const statistic = await chooseSkill(plan.skills);
+            if (!statistic) return;
+            plan = { ...plan, talkUse: { id: foundry.utils.randomID(), actors: chosenTargets.map(t => t.actor.uuid) },
+                resolution: { ...plan.resolution, check: { ...plan.resolution.check, statistic } } };
+        }
+        const live = await Promise.all(bindings.map(([uuid]) => fromUuid(uuid)));
+        if (live.some((t,i) => !t?.actor || t.actor.uuid !== bindings[i][1])) return ui.notifications.warn("One of the creatures changed.");
+        sourceToken = live[0];
+        chosenTargets = live.slice(1);
+        const problem = check();
+        if (problem) return ui.notifications.warn(problem);
+        if (plan.sharedAction === "stars") {
+            const other = chosenTargets[0].actor;
+            const ally = other.uuid === item.actor.uuid || (item.actor.isAllyOf?.(other) ?? (item.actor.alliance && item.actor.alliance === other.alliance));
+            if (!ally && !enemyOf(sourceToken,chosenTargets[0])) return ui.notifications.warn("Choose an ally or enemy.");
+        }
+        return postCard({ plan, item, sourceActor: item.actor, sourceToken, tokens: chosenTargets });
     }
     if (plan?.hitAction) {
         if (!isActiveGM()) return;
@@ -2226,6 +2266,8 @@ function recipientRefusal(plan, name, source, tokens) {
     const from = source?.document ?? source;
     const grid = from?.parent ? gridOf(from.parent) : null;
     for (const token of list) {
+        if (plan.sharedAction === "deck" && ((token.document ?? token).parent?.id !== from?.parent?.id || !sameLevel(from,token.document ?? token)))
+            return "Target only foes on the same deck.";
         const to = token.document ?? token;
         const actor = token.actor ?? to.actor;
         // (Recheck 13: a creature — not a hazard or an object — and not dead.)
@@ -2323,6 +2365,12 @@ async function previousUse(item, plan, source, targets, prior, window) {
     const here = async () => (await tokenActor(prior.from))?.uuid === item.actor.uuid &&
         (await tokenActor(window.target))?.uuid === victim.actor && sameTurn(window.turn, source);
     if (!target || window.victim !== victim.actor || !await here()) return refuse("The turn or one of the creatures changed.");
+    if (plan.previous === "quake") {
+        const damage = Object.values(strike.system?.damageRolls ?? {});
+        if (!enemyOf(source, target) || !window.damage?.lost || window.damage.actor !== victim.actor ||
+            !damage.some(d => d.damageType === "bludgeoning")) return refuse("The Strike must have dealt bludgeoning damage to an enemy.");
+        if (damage.some(d => d.damageType !== "bludgeoning") && !await gmConfirms(item.name, "Did the enemy lose HP or temporary HP to bludgeoning damage?")) return null;
+    }
     if (plan.previous === "shroud") {
         if (name !== "shadow tendril" || strike.isRanged || recipientRefusal({ recipient: { count: 1, within: 5 } }, item.name, source, [target]))
             return refuse("Use this after hitting an adjacent creature with Shadow Tendril.");
@@ -3389,7 +3437,7 @@ async function rollTarget(message, target) {
     const item = (castLevel ? null : itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null)) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
-    const secret = state.check.secret || (state.gmOnly && (state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
+    const secret = state.check.secret || (state.gmOnly && (state.plan?.sharedAction || state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
     // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
     if (state.check.kind === "save" && state.check.statistic === "flat") {
         const { Check, CheckModifier } = game.pf2e ?? {};
@@ -4306,7 +4354,7 @@ async function grantImmunity(state, applied = null) {
             source: { actorUuid: state.source.actorUuid, name: state.source.name },
             time: { worldTime: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null }
         });
-        if (state.plan?.curse) {
+        if (state.plan?.curse || state.plan?.sharedAction === "stars") {
             try { await actor.createEmbeddedDocuments("Item", [data]); } catch { /* Verify below. */ }
             if (!isImmune(immunityFlags(actor), { slug, source })) {
                 lines.push(`${target.name}: mark the 24-hour immunity by hand. The effect was not saved.`);
@@ -4538,6 +4586,8 @@ export async function applyChange(change, state) {
             if (change.effect?.kind === "disarm") return disarm(actor, change.effect, target);
             if (change.effect?.kind === "modifier") return penaltyEffect(actor, change.effect.modifier, state, change.against ?? null);
             if (change.effect?.kind === "native") return nativeEffect(actor, change.effect, state, state.targets.find((entry) => entry.id === change.target)?.degree ?? null);
+            if (change.effect?.kind === "note" && ["talk", "stars"].includes(state.plan?.sharedAction))
+                return sharedEffect(state, target, enemyOf);
             if (change.effect?.kind === "note" && ["shroud","tooth"].includes(state.plan?.previous))
                 return attachPrevious(state, actor, target);
             if (change.effect?.kind === "note" && state.plan?.shadow) return markShadow(state, actor);

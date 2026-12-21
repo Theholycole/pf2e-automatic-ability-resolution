@@ -1,0 +1,979 @@
+{
+  "172": {
+    "others": [
+      {
+        "_id": "6Im6yVbupb7ZwxRR",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Head",
+        "sort": 200000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 35
+          },
+          "damageRolls": {
+            "btz4sz7kjpkerja61r7p": {
+              "damage": "5d8+17",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "deadly-d10",
+              "reach-10",
+              "sweep",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "V2SRD7d6QfFybptJ",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "74cLU2MrVnolap6z"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Kanabo",
+        "sort": 400000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 33
+          },
+          "damageRolls": {
+            "ksy3hrfjqdjc07j6w9ui": {
+              "damage": "5d10+15",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "backswing",
+              "reach-15",
+              "shove",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "dbJED9hM0V1nxtYX",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fist",
+        "sort": 300000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 35
+          },
+          "damageRolls": {
+            "vy6wn5cuasrvcomw9wwg": {
+              "damage": "5d6+17",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "nonlethal",
+              "reach-10",
+              "unarmed",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "TBxdfnUH9qg7g6Z8",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Earth-Shattering Strike",
+      "sort": 1000000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> Tino's previous action was to successfully Strike an enemy with a weapon that dealt bludgeoning damage</p>\n<hr />\n<p><strong>Effect</strong> A shockwave blasts out from the force of Tino's strike. Tino attempts a single Athletics check again the Fortitude DC of all enemies within 15 feet. Regardless of the result of the check, all terrain within the area becomes difficult terrain as the ground is cracked into loose shards.</p>\n<hr />\n<p><strong>Critical Success</strong> Tino pushes the creature 10 feet, knocks it @UUID[Compendium.pf2e.conditionitems.Item.j91X7x0XSomq8d60]{Prone}, and deals @Damage[6d6[bludgeoning]] damage to it.</p>\n<p><strong>Success</strong> Tino pushes the creature 10 feet and knocks it prone.</p>\n<p><strong>Failure</strong> Tino pushes the creature 10 feet.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Tino (Oni Form)",
+    "pack": "fists-of-the-ruby-phoenix-bestiary",
+    "level": 18
+  },
+  "206": {
+    "others": [
+      {
+        "_id": "Jwldu2ychfP6sxks",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fist",
+        "sort": 1300000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 12
+          },
+          "damageRolls": {
+            "8Jkk1o1NL68PhNAN": {
+              "damage": "2d6+2",
+              "damageType": "bludgeoning"
+            },
+            "pHJ10zsfp37NQozt": {
+              "category": "precision",
+              "damage": "2",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "config": {},
+            "value": [
+              "agile",
+              "finesse",
+              "nonlethal",
+              "unarmed",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "dZhdS0NIUFbQffp2",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Courteous Causerie",
+      "sort": 1900000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The kylix attempts a @Check[deception], @Check[diplomacy], @Check[performance], or @Check[society] check, and compares their result against the Will DCs of up to four creatures within 60 feet. On a success, these creatures are @UUID[Compendium.pf2e.conditionitems.Item.AdPVz7rbaVSRxHFg]{Fascinated} for 1 round. The kylix can Sustain this effect, increasing the duration of this fascination by 1 round for up to 1 minute. When the fascination ends, the affected creatures are then temporarily immune to Courteous Causerie for 1 hour.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "concentrate",
+            "magical"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Kylix",
+    "pack": "hellbreakers-bestiary",
+    "level": 4
+  },
+  "377": {
+    "others": [
+      {
+        "_id": "EKVpbm7FX4mEwSVJ",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Tendril",
+        "sort": 600000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 17
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d10+5",
+              "damageType": "slashing"
+            },
+            "1": {
+              "damage": "1d4",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "reach-15"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "VMmggPfwUU9YXjrO",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Proboscis",
+        "sort": 500000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 17
+          },
+          "damageRolls": {
+            "2obh99rlstyrkbwyuatz": {
+              "damage": "2d12+7",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "deadly-d12",
+              "reach-10"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "aZDUUaX64gVJhPc7",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Thorn",
+        "sort": 700000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 17
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d4+5",
+              "damageType": "piercing"
+            },
+            "1": {
+              "damage": "1d4",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": null,
+            "max": 60
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "osgMDgbEHzO0FStB",
+      "img": "systems/pf2e/icons/actions/TwoActions.webp",
+      "name": "Capsize",
+      "sort": 1100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The manifestation is standing on the deck of the <em>Unsinkable</em>.</p>\n<hr />\n<p><strong>Effect</strong> The manifestation shakes the ship violently. @UUID[Compendium.pf2e.actionspf2e.Item.ge56Lu1xXVFYUnLP]{Trip} every foe on the <em>Unsinkable</em> (roll one @Check[athletics] check and compare the result to each foe's Fortitude DC).</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "manipulate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Manifestation of Qxal (3-4)",
+    "pack": "pfs-season-1-bestiary",
+    "level": 6
+  },
+  "382": {
+    "others": [
+      {
+        "_id": "EKVpbm7FX4mEwSVJ",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Tendril",
+        "sort": 600000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 20
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d10+6",
+              "damageType": "slashing"
+            },
+            "1": {
+              "damage": "1d4",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "reach-15"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "VMmggPfwUU9YXjrO",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Proboscis",
+        "sort": 500000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 20
+          },
+          "damageRolls": {
+            "2obh99rlstyrkbwyuatz": {
+              "damage": "2d12+9",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "deadly-d12",
+              "reach-10"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "aZDUUaX64gVJhPc7",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Thorn",
+        "sort": 700000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 20
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d4+6",
+              "damageType": "piercing"
+            },
+            "1": {
+              "damage": "1d4",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": null,
+            "max": 60
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "osgMDgbEHzO0FStB",
+      "img": "systems/pf2e/icons/actions/TwoActions.webp",
+      "name": "Capsize",
+      "sort": 1100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The manifestation is standing on the deck of the <em>Unsinkable</em>.</p>\n<hr />\n<p><strong>Effect</strong> The manifestation shakes the ship violently. @UUID[Compendium.pf2e.actionspf2e.Item.ge56Lu1xXVFYUnLP]{Trip} every foe on the <em>Unsinkable</em> (roll one @Check[athletics] check and compare the result to each foe's Fortitude DC).</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "manipulate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Manifestation of Qxal (5-6)",
+    "pack": "pfs-season-1-bestiary",
+    "level": 8
+  },
+  "502": {
+    "others": [
+      {
+        "_id": "Z2Pags6NYmyx2r0K",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claws",
+        "sort": 800000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 9
+          },
+          "damageRolls": {
+            "5BwM0HPUUJNrvtYu": {
+              "damage": "1d4+3",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "f6yuyw1kzeoRLwt4",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "kr1gARIuFlKSiBK1"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Sling",
+        "sort": 900000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 9
+          },
+          "damageRolls": {
+            "xZoQgj0JiIIN2ZFP": {
+              "damage": "1d6",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": 50,
+            "max": null
+          },
+          "rules": [],
+          "slug": "sling",
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "l8gDoi7DC0J4Jm2q",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "5PqW7gg8XsDv482Z"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Staff",
+        "sort": 700000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 9
+          },
+          "damageRolls": {
+            "L0GHDYhtKE8250vT": {
+              "damage": "1d4",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [
+            {
+              "domain": "damage",
+              "key": "RollOption",
+              "label": "PF2E.SpecificRule.TwoHanded.Staff",
+              "option": "two-handed",
+              "toggleable": true
+            },
+            {
+              "key": "DamageAlteration",
+              "mode": "upgrade",
+              "predicate": [
+                "two-handed",
+                "dice:slug:base"
+              ],
+              "property": "dice-faces",
+              "selectors": [
+                "{item|_id}-damage"
+              ],
+              "value": 8
+            }
+          ],
+          "slug": "staff",
+          "traits": {
+            "value": [
+              "two-hand-d8"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "Q7WGjFfPximtfu8p",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Align the Stars",
+      "sort": 1400000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "familiar",
+        "description": {
+          "value": "<p>Inizkar looks to the stars and calls upon the power of the perfect alignment to protect her allies or threaten her foes. She chooses a creature within 30 feet and attempts an @Check[astrology-lore|against:will] check against the creature's Will DC. On a success, she finds the right alignment of stars for her goals. If the creature is an ally, that creature gains a +2 circumstance bonus to AC for 1 minute. If the creature is an enemy, other creatures gain a +4 circumstance bonus to damage rolls against that enemy for 1 minute. An enemy can use a single action, which has the concentrate trait, to attempt a @Check[will|dc:22] save to realign their own stars and end the effect on a success.</p>\n<p>Inizkar can maintain this effect on only one creature at a time; if she succeeds at Aligning the Stars for a different creature, the original effect ends. Inizkar can Dismiss the effect. Regardless of Inizkar's result when attempting her check, the target becomes immune to Align the Stars for 1 day.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.MLwB5v5DffmfUTWe]{Effect: Align the Stars}</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Inizkar",
+    "pack": "shades-of-blood-bestiary",
+    "level": 4
+  }
+}
