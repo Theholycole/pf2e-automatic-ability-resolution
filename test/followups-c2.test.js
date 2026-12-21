@@ -387,3 +387,60 @@ test("hold 5: Remove Face's printed save option to PF2e's save; Scorn Fate's cre
     assert.match(creature("Scorn Fate | Path Maiden").plan.notes.join(" "), /Only a creature it can see\./);
     assert.equal(creature("Whispers of Superiority | Mateena Lumlin").plan.saveOptions, undefined);
 });
+
+test("recheck 2 (Astra's races): two Whispering Scythe cards applied together make one soul; damage fed while its hit's mark is being written takes it once; an effect a module refused is reported, not counted", async () => {
+    users[0].isSelf = true;
+    useCore();
+    foundry.applications.api.DialogV2.confirm = async () => true;
+    const delay = () => new Promise((resolve) => setTimeout(resolve, 15));
+    try {
+        for (const mode of ["sequential", "parallel", "veto", "lateMark"]) {
+            fresh();
+            const c = creature("Whispering Scythe | Harlo Krant");
+            const [a] = foes("A");
+            const actor = c.t.actor;
+            const make = actor.createEmbeddedDocuments;
+            actor.createEmbeddedDocuments = async (...args) => { await delay(); return mode === "veto" ? [] : make(...args); };
+            const open = async (id) => { await live.playAbility(c.item, c.plan, c.t, [c.t]); const card = message({ ...posted.filter((data) => data.flags?.[ID]?.card).at(-1), id }); game.messages.set(id, card); return card; };
+            const x = await open(`x${mode}`);
+            const y = await open(`y${mode}`);
+            const apply = (card) => live.asGM(card, "apply", null, {});
+            if (mode === "parallel") await Promise.all([apply(x), apply(y)]);
+            else { await apply(x); if (mode === "sequential") await apply(y); }
+            if (mode === "lateMark") {
+                const [effect] = actor.itemTypes.effect;
+                const w = c.weapon("Scythe");
+                const original = effect.setFlag;
+                let signal;
+                const begun = new Promise((resolve) => { signal = resolve; });
+                effect.setFlag = async (...args) => { signal(); await delay(); return original(...args); };
+                const strike = attack(c.t, a, w, "success");
+                await begun;
+                await live.nextStrikeAfterDamage({ actor, token: c.t, flags: { pf2e: { origin: { uuid: w.uuid }, context: { type: "damage-roll", target: { token: a.uuid } } } } });
+                await strike;
+                assert.equal(actor.itemTypes.effect.length, 0, "the matching damage took it");
+                assert.doesNotMatch(gmLines(), /couldn't tie/);
+                continue;
+            }
+            const results = [...x.flags[ID].card.results, ...(y.flags[ID].card.results ?? [])].join(" | ");
+            if (mode === "veto") {
+                assert.equal(actor.itemTypes.effect.length, 0);
+                assert.match(results, /didn't get "A soul in the scythe" — its effect wasn't made/);
+                assert.doesNotMatch(results, /gets a note/);
+            } else {
+                assert.equal(actor.itemTypes.effect.length, 1, mode);
+                assert.match(results, /already holds one for Whispering Scythe/, mode);
+                assert.equal((results.match(/gets a note/g) ?? []).length, 1, mode);
+            }
+        }
+        for (const key of ["Consume Poison | Poison Eater", "Freeze Blade | Graylok Gatebreaker"]) {
+            fresh();
+            const c = creature(key);
+            c.t.actor.createEmbeddedDocuments = async () => [];
+            const card = await play(c, [c.t]);
+            assert.equal(c.t.actor.itemTypes.effect.length, 0);
+            assert.match(card.flags[ID].card.results.join(" "), /its effect wasn't made/, key);
+            assert.doesNotMatch(card.flags[ID].card.results.join(" "), /gets a note/, key);
+        }
+    } finally { users[0].isSelf = undefined; game.modules.get = () => null; foundry.applications.api.DialogV2.confirm = async () => false; }
+});

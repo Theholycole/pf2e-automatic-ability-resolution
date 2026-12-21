@@ -2175,21 +2175,31 @@ async function heldEffects(actor, strike, context, target, message) {
             const item = rider.ability ? await Promise.resolve(fromUuid(rider.ability)).catch(() => null) : null;
             await postCard({ plan: rider.plan, item: item ?? { name: rider.abilityName ?? effect.name, uuid: null, actor }, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "free" } });
         }
-        const next = flags.nextStrike;
-        const nextKey = `next:${next?.ability ?? effect.name}`;
-        if (!next || strikeKey(next.strike) !== name || done.has(nextKey)) continue;
+        const waiting = flags.nextStrike;
+        const nextKey = `next:${waiting?.ability ?? effect.name}`;
+        if (!waiting || strikeKey(waiting.strike) !== name || done.has(nextKey)) continue;
         done.add(nextKey);
+        // (Astra's C2 recheck 2: its mark, removal and that Strike's damage one at a time on the creature — matching damage that comes while the
+        // mark is being written waits for it, then takes the soul exactly once.)
+        await serially(heldKey(actor), () => soulAtStrike(actor, effect, strike, context, message, sourceToken, hit));
+    }
+}
+async function soulAtStrike(actor, held, strike, context, message, sourceToken, hit) {
+    {
+        const effect = (actor.itemTypes?.effect ?? []).find((each) => each.id === held.id);
+        const next = effect?.flags?.[MODULE_ID]?.nextStrike;
+        if (!next) return;
         const what = `<strong>${htmlEscape(next.ability ?? effect.name)}</strong>`;
         // (Hold 4: an earlier hit whose damage was never rolled — the soul went with that hit; gone before this Strike's damage can take its die.)
         if (next.hit) {
             const gone = await removeHeld(actor, effect, sourceToken);
             await noteToGM(actor, sourceToken, [gone ? `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled — its soul went with that hit, so this Strike doesn't get the die.` : `${what}: the earlier ${htmlEscape(strike.name)} hit's damage was never rolled, and its effect couldn't be removed — remove it by hand before this Strike's damage roll.`]);
-            continue;
+            return;
         }
         if (!hit) {
             const gone = await removeHeld(actor, effect, sourceToken);
             await noteToGM(actor, sourceToken, [gone ? `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — gone.` : `${what}: released with that ${htmlEscape(strike.name)} Strike, which missed — but its effect couldn't be removed; remove it by hand.`]);
-            continue;
+            return;
         }
         const mark = { origin: message.flags?.pf2e?.origin?.uuid ?? strike?.uuid ?? null, token: uuidOf(sourceToken), target: context.target?.token ?? null };
         await Promise.resolve(effect.setFlag?.(MODULE_ID, "nextStrike", { ...next, hit: mark })).catch(() => null);
@@ -2216,6 +2226,9 @@ export async function nextStrikeAfterDamage(message) {
     if (!origin || !token || !target) return;
     const actor = fromUuidSync?.(origin)?.actor ?? message.actor ?? null;
     if (!actor?.itemTypes?.effect) return;
+    return serially(heldKey(actor), () => soulAtDamage(actor, message, origin, token, target));
+}
+async function soulAtDamage(actor, message, origin, token, target) {
     for (const effect of actor.itemTypes.effect.filter((each) => {
         const hit = each.flags?.[MODULE_ID]?.nextStrike?.hit;
         return hit && hit.origin === origin && hit.token === token && hit.target === target;
@@ -4284,7 +4297,15 @@ async function nativeEffect(actor, effect, state, degree = null) {
 
 // A note Effect (batch 274): what the module can't play, on the creature as a rule-less Effect that says it (Rescue's "inside the carriage", Arcane
 // Harmony's choice for the next spell), lasting as the note says (until removed when it doesn't).
-async function noteEffect(actor, note, state) {
+// (Astra's C2 recheck: Whispering Scythe's one soul — the check and the Effect's creation one at a time on the creature that holds it, across
+// cards; and the same queue as its Strikes' marks and damage, scripts below.)
+const heldKey = (actor) => `held-strike:${actor?.uuid ?? actor?.id}`;
+function noteEffect(actor, note, state) {
+    return note?.nextStrike ? serially(heldKey(actor), () => makeNoteEffect(actor, note, state)) : makeNoteEffect(actor, note, state);
+}
+// (Recheck 3: refused — a second soul, or a creation that made nothing — it isn't a change the card says it made: its words, and what to do.)
+const notMade = (message) => Object.assign(new Error(message), { blocked: true });
+async function makeNoteEffect(actor, note, state) {
     if (!note?.text) return null;
     // (2026-10-27, Static Snare's critical failure: whilePersistent, as a PF2e Effect's — nativeExtras.)
     const lasting = note.whilePersistent ? String(note.whilePersistent) : null;
@@ -4302,7 +4323,7 @@ async function noteEffect(actor, note, state) {
     const inside = note.whileInside && state.zone ? state.zone : null;
     const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
     // (Astra's C2 hold 3: Whispering Scythe's "only one soul at a time" — while one waits, another isn't added.)
-    if (note.nextStrike && (actor.itemTypes?.effect ?? []).some((effect) => effect.flags?.[MODULE_ID]?.nextStrike?.ability === state.ability.name && !effect.isExpired && !effect.system?.expired)) return `${actor.name} already holds one for ${state.ability.name} — "${note.label ?? "note"}" isn't added (one at a time)`;
+    if (note.nextStrike && (actor.itemTypes?.effect ?? []).some((effect) => effect.flags?.[MODULE_ID]?.nextStrike?.ability === state.ability.name && !effect.isExpired && !effect.system?.expired)) throw notMade(`${actor.name} already holds one for ${state.ability.name} — "${note.label ?? "note"}" isn't added (one at a time).`);
     // (Hold 1: the creature's own sheet switch for one of the Effect's roll options already on — PF2e's, left as the GM set it, and said.)
     const switched = switchesOn(actor, note.rules);
     if (switched.length) await noteToGM(actor, null, [escape(switchWords(actor, switched, `what "${note.label ?? "this effect"}" gives`))]);
@@ -4321,6 +4342,8 @@ async function noteEffect(actor, note, state) {
             rules: (Array.isArray(note.rules) ? note.rules : []).filter((rule) => rule && typeof rule.key === "string").map((rule) => structuredClone(rule))
         }
     }]);
+    const madeId = Array.isArray(created) ? created[0]?.id : null;
+    if (!madeId || !(actor.itemTypes?.effect ?? []).some((effect) => effect.id === madeId)) throw notMade(`${actor.name} didn't get "${note.label ?? "note"}" — its effect wasn't made (another module or a permission refused it); add it by hand from ${state.ability.name}'s words, or use it again.`);
     await anchorToTarget(created, actor, timed);
     if (timeRoll) return `${actor.name}'s "${note.label ?? "note"}" lasts ${duration.value} ${duration.value === 1 ? String(duration.unit).replace(/s$/, "") : duration.unit} (${note.duration.valueRoll} rolled)`;
     return lasting ? `${actor.name}'s "${note.label ?? "note"}" lasts while it takes persistent ${lasting} damage` : null;
