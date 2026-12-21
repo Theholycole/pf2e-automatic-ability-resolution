@@ -184,3 +184,28 @@ test("Baleful Gaze: once per turn on a creature; mental damage only when the aur
     assert.equal(cards().length, 0);
     game.combats = [];
 });
+
+test("Wake the Dead never requests manual placement when its maker disappears", async (t) => {
+    const { resolveSave } = await import("../../pf2e-resolution-core/src/index.js");
+    t.mock.method(game.modules, "get", id => id === "pf2e-resolution-core" ? { api: { registry: { resolve: resolveSave } } } : null);
+    const oldUtils = foundry.utils;
+    t.after(() => { foundry.utils = oldUtils; });
+    foundry.utils = { deepClone: structuredClone, mergeObject: Object.assign, setProperty() {} };
+    for (const degree of ["success", "criticalSuccess", "failure"]) {
+        const row = setup(140);
+        dead(row.foe);
+        await row.use();
+        let state = cards()[0];
+        state.targets[0].degree = degree;
+        scene.tokens = [row.foe];
+        const message = { id: degree, getFlag: () => state, update: async data => {
+            state = data["flags." + ID + ".card"] ?? state;
+            return message;
+        } };
+        await live.asGM(message, "apply");
+        const line = state.results.join(" ");
+        assert.doesNotMatch(line, /by hand|hide the corpse/i);
+        if (degree === "failure") assert.match(line, /could no longer be verified/);
+        else assert.doesNotMatch(line, /Zombie Lord/);
+    }
+});

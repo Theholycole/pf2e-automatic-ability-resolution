@@ -4186,9 +4186,11 @@ function applyCard(message) {
 // every scene and the GM's to keep — nothing of theirs deleted; each spawn tagged and read back, so a throw after placing isn't a second one.)
 async function spawnFrom(state) {
     const spawn = state.plan.spawn;
+    const recipients = state.targets.filter((entry) => spawn.degrees.includes(entry.degree));
+    if (!recipients.length) return [];
     const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
     const maker = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
-    if (!item || !maker?.parent || maker.actor?.uuid !== state.source.actorUuid) return [`Place ${spawn.name} by hand: its maker's token isn't on the scene.`];
+    if (!item || !maker?.parent || maker.actor?.uuid !== state.source.actorUuid) return [`${spawn.name} wasn't placed because the ability or its maker could no longer be verified.`];
     const lines = [];
     const tagged = (tag) => (maker.parent.tokens?.contents ?? [...(maker.parent.tokens ?? [])]).some((each) => each.actor?.flags?.[MODULE_ID]?.conjured?.tag === tag);
     // (Astra's recheck of cc18f10: whether it may still rise or land — the corpse dead, within its reach and on its Level for Wake the Dead; the
@@ -4202,7 +4204,7 @@ async function spawnFrom(state) {
         const grid = gridOf(nowMaker.parent);
         return distanceFeet(box(nowMaker, grid.size), box(nowAnchor, grid.size), grid) <= within;
     };
-    for (const target of state.targets.filter((entry) => spawn.degrees.includes(entry.degree))) {
+    for (const target of recipients) {
         const anchor = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
         if (!eligible(maker, anchor, target)) { lines.push(spawn.at === "target" ? `${target.name} can't rise now (not dead, moved away or changed): no ${spawn.name}.` : `${target.name} changed or left: place ${spawn.name} by hand if it still lands.`); continue; }
         if (Number.isFinite(spawn.max)) {
