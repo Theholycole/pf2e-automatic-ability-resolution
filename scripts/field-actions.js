@@ -132,12 +132,59 @@ async function control({ item, plan, source, targets, refusal, post }) {
     return post({ plan, item, sourceActor:item.actor, sourceToken:source, tokens:[target], gmOnly:true });
 }
 
+// (Follow-up audit, Substitute and Death: Bone Missile's 4 HP paid first, read back — no attack on a failed payment; Steal Soul on the dying
+// (a save card) or the dead (the GM's ruling, one soul held); Feral Corruption only into an animal.)
+const isDead = actor => typeof actor?.isDead === "boolean" ? actor.isDead : Number(actor?.system?.attributes?.hp?.value) <= 0 && !actor?.hasCondition?.("dying");
+const soulEffects = actor => (actor?.itemTypes?.effect ?? []).filter(e => e.flags?.["pf2e-automatic-ability-resolution"]?.stolenSoul);
+
+async function substitute({ item, plan, source, targets, refusal, post, tell }) {
+    const issue = refusal(plan, item.name, source, targets);
+    if (issue) return warn(issue);
+    const target = targets[0], id = target.actor?.uuid;
+    const again = async () => await current(source, item.actor.uuid) && await current(target, id) && !refusal(plan, item.name, source, targets);
+    if (plan.fieldAction === "bone") {
+        const hp = () => Number(item.actor.system?.attributes?.hp?.value);
+        const before = hp();
+        if (!(before > 0)) return warn("It has no Hit Points to pay.");
+        try { await item.actor.update({ "system.attributes.hp.value": Math.max(0, before - plan.hpCost) }); } catch { /* read back */ }
+        if (!(hp() <= before - Math.min(before, plan.hpCost))) return warn("Its " + plan.hpCost + " Hit Points weren't paid, so there is no attack.");
+        if (!await again()) return warn("It paid " + plan.hpCost + " HP but the target changed. Resolve the Strike by hand.");
+        const made = await post({ plan, item, sourceActor: item.actor, sourceToken: source, tokens: [target] });
+        if (!made) warn("It paid " + plan.hpCost + " HP but the attack card wasn't posted. Resolve the Strike by hand.");
+        return made;
+    }
+    if (plan.fieldAction === "feral") {
+        if (!has(target.actor, "animal")) return warn("Choose an animal.");
+        if (!await choose(plan.question)) return;
+        if (!await again()) return warn("The participants changed.");
+        return post({ plan, item, sourceActor: item.actor, sourceToken: source, tokens: [target] });
+    }
+    // Steal Soul.
+    if (!isDead(target.actor)) {
+        if (!target.actor?.hasCondition?.("dying")) return warn("Choose a dying creature or one that died within the past " + plan.days + " days.");
+        return post({ plan, item, sourceActor: item.actor, sourceToken: source, tokens: [target] });
+    }
+    if (!await choose("Did " + target.name + " die within the past " + plan.days + " days?")) return;
+    const held = soulEffects(item.actor);
+    if (held.length && !await choose("It already holds " + held.map(e => e.name.replace(/^Imprisoned soul: /, "")).join(", ") + ". Release that soul to take this one?")) return;
+    if (!await again()) return warn("The participants changed.");
+    for (const old of held) await old.delete().catch(() => null);
+    if (soulEffects(item.actor).length) return warn("Its earlier soul is still held. Release it by hand first.");
+    const [effect] = await item.actor.createEmbeddedDocuments("Item", [{ type: "effect", name: "Imprisoned soul: " + target.name, img: item.img,
+        system: { duration: { value: -1, unit: "unlimited", expiry: null, sustained: false }, description: { value: "<p>Freed only if this creature is slain. Until then " + target.name + " can't be returned to life short of Wish or Miracle. It can release the soul as a free action (delete this effect).</p>" }, rules: [] },
+        flags: { "pf2e-automatic-ability-resolution": { stolenSoul: { actor: id, name: target.name } } } }]).catch(() => []);
+    await tell(item.actor, source, [effect ? target.name + "'s soul is imprisoned in " + source.name + "." : "Record " + target.name + "'s imprisoned soul by hand.",
+        "Freed only if " + source.name + " is slain. Wish or Miracle only, meanwhile."]);
+    return effect ?? null;
+}
+
 async function useField(args) {
     const { item, plan, source, targets, refusal, post, tell, around, sameLevel, setCondition, timedCondition } = args;
     const kind = plan.fieldAction;
     if (!source?.parent || source.actor?.uuid !== item.actor.uuid) return warn("Use this from the acting token.");
     if (plan.builtin === "end-stare") return endStare(args);
     if (kind === "command" || kind === "possess") return control(args);
+    if (["bone", "soul", "feral"].includes(kind)) return substitute(args);
     let tokens = targets;
     if (kind === "toss") {
         if (!await choose("Is the gunner holding a loaded firearm?")) return;

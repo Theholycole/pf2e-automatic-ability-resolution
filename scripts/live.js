@@ -20,7 +20,7 @@ import { activityRider, sizeIndex, fitsSize, followUpAsHit, followUpFits, strike
 import { pickWays, strikesFor, withRow } from "../src/live/random.js";
 import { exposedAgain, pseudoAfflictionSource } from "../src/live/afflictions.js";
 import { startZone } from "./zones.js";
-import { startConjure } from "./conjure.js";
+import { startConjure, conjureNow } from "./conjure.js";
 import { canReact, encounterOf, markUsed, trapStrikes } from "./reactions.js";
 import { strikeBuffEffect } from "../src/live/buff.js";
 import { damageNote, golemAnswer, hitSetsOff, ownStrikeSetsOff, traitsFit } from "../src/live/reactions.js";
@@ -2356,7 +2356,9 @@ function recipientRefusal(plan, name, source, tokens) {
         // (Recheck 14: PF2e's own isDead where it says — a dying or unconscious creature at 0 Hit Points is still alive; only without it, 0 Hit
         // Points and neither dying nor unconscious.)
         const dead = typeof actor.isDead === "boolean" ? actor.isDead : Number(hp?.max) > 0 && Number(hp?.value) <= 0 && !["dying", "unconscious"].some((slug) => actor.hasCondition?.(slug));
-        if (dead) return `${name}: ${token.name ?? to.name} is dead.`;
+        // (Follow-up audit, Death and Summon: Wake the Dead takes only the dead; Steal Soul the dying or the dead.)
+        if (dead && rule.dead !== "only" && rule.dead !== "allow") return `${name}: ${token.name ?? to.name} is dead.`;
+        if (!dead && rule.dead === "only") return `${name}: ${token.name ?? to.name} isn't dead.`;
         const mode = actor?.modeOfBeing;
         const traits = actor?.system?.traits?.value ?? [];
         if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
@@ -3579,6 +3581,21 @@ async function rollTarget(message, target) {
         if (!Check?.roll || !CheckModifier || !Modifier) throw new Error("PF2e's check roller isn't available.");
         const extra = state.check.bonus ? [new Modifier({ label: state.ability.name, modifier: state.check.bonus.value, type: state.check.bonus.type })] : [];
         const check = new CheckModifier(state.ability.name, { modifiers: [] }, [new Modifier({ slug: "base", label: state.ability.name, modifier: state.check.modifier, type: "untyped" }), ...extra]);
+        // (Follow-up audit, Substitute: Tossed Scraps, Bone Missile, Lob Amoeba — an attack at the printed modifier; the GM's roll dialog for its
+        // multiple attack penalty, unless it neither applies nor counts; a range increment's penalty from the two tokens.)
+        if (state.plan?.attackRoll) {
+            const rule = state.plan.attackRoll;
+            const targetToken = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
+            const sourceToken = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+            if (rule.increment && sourceToken?.parent && targetToken) {
+                const grid = gridOf(sourceToken.parent);
+                const feet = distanceFeet(box(sourceToken, grid.size), box(targetToken, grid.size), grid);
+                const steps = Math.max(0, Math.ceil(feet / rule.increment) - 1);
+                if (steps) check.push(new Modifier({ slug: "range-penalty", label: "Range increment", modifier: -2 * steps, type: "untyped" }));
+            }
+            const traits = ["attack", ...(state.plan.traits ?? [])].filter((trait, index, all) => all.indexOf(trait) === index);
+            return Check.roll(check, { actor: source, type: "attack-roll", identifier, item, target: targetToken?.actor ? { actor: targetToken.actor, token: targetToken } : null, dc: { value: target.dc, label: `${target.name}'s AC` }, options: new Set(rule.strike ? ["action:strike"] : []), domains: ["attack-roll", ...(rule.strike ? ["ranged-attack-roll"] : [])], traits, skipDialog: !rule.map });
+        }
         if (state.plan?.bodyStrike) {
             await bodyParticipants(state);
             return Check.roll(check, { actor: source, type: "attack-roll", identifier, item, dc: { value: target.dc }, options: new Set(["item:magical"]), domains: ["attack-roll"], traits: ["attack", "magical"], skipDialog: false, ...(state.gmOnly ? { messageMode: "gm" } : {}) });
@@ -4094,6 +4111,22 @@ function applyCard(message) {
     run.finally(() => { if (applyJobs.get(key) === run) applyJobs.delete(key); }).catch(() => {});
     return run;
 }
+// A creature the card's degrees make, beside or in place of each such target; its maker's side, its time "until dismissed". Lines for the card.
+async function spawnFrom(state) {
+    const spawn = state.plan.spawn;
+    const item = state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null;
+    const maker = state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null;
+    if (!item || !maker?.parent) return [`Place ${spawn.name} by hand: its maker's token isn't on the scene.`];
+    const lines = [];
+    for (const target of state.targets.filter((entry) => spawn.degrees.includes(entry.degree))) {
+        const anchor = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
+        if (!anchor?.parent || anchor.parent.id !== maker.parent.id) { lines.push(`Place ${spawn.name} by ${target.name} by hand.`); continue; }
+        const made = await conjureNow({ item, token: maker, plan: { creatures: [{ name: spawn.name, count: 1, from: { uuid: spawn.uuid }, initiative: spawn.initiative ?? null }], lasts: null, besideToken: anchor, ...(spawn.at === "target" ? { at: "anchor" } : {}), ...(Number.isFinite(spawn.max) ? { max: spawn.max, oldest: true } : {}), notes: [] } }).catch((error) => { console.warn(`${MODULE_ID} | spawn`, error); return []; });
+        lines.push(made.length ? `${spawn.name} placed ${spawn.at === "target" ? `where ${target.name} lay` : `beside ${target.name}`}.` : `${spawn.name} wasn't placed for ${target.name}: place it by hand.`);
+    }
+    return lines;
+}
+
 async function applyCardNow(message) {
     const key = message.id ?? message;
     if (stateOf(message)?.status === "applying") {
@@ -4322,6 +4355,8 @@ async function applyCardNow(message) {
     // Fast Swallow (batch 38): a creature it just Grabbed: its Swallow Whole's card, as its reaction.
     await fastSwallow(state, result.changes);
     await grabStrike(state, result.changes);
+    // (Follow-up audit, Substitute and Summon: Lob Amoeba's amoeba, Wake the Dead's undead — for each creature whose degree makes one.)
+    if (state.plan?.spawn) lines.push(...(await spawnFrom(state)));
     // "It can't use it again for 1d4 rounds": rolled now.
     const recharge = state.plan?.trigger?.recharge?.formula;
     if (recharge && state.ability.uuid) {

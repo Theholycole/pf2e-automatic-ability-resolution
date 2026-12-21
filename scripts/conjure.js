@@ -335,6 +335,8 @@ async function useSummonCardNow(message, action, { picked: chosen = null, target
 // --- Making them ---------------------------------------------------------------------------------------------------
 
 // Its creatures beside it (a merge's at its place, the others hidden; one in its own space when the text says so), their turns, and their card.
+export const conjureNow = (args) => makeConjured(args);
+
 async function makeConjured({ item, plan, token, context = {}, picked = null, targetUuid = null, forwarded = false }) {
     const scene = token.parent ?? canvas.scene;
     const grid = { size: scene.grid.size, distance: scene.grid.distance };
@@ -375,7 +377,9 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
     const occupied = scene.tokens.filter((other) => sameLevel(token, other)).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height }));
     const center = (x, y, wide = 1, tall = 1) => ({ x: x + wide * grid.size / 2, y: y + tall * grid.size / 2 });
     const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
-    const blocked = backend?.testCollision && globalThis.canvas?.scene?.id === scene.id ? (x, y) => { try { return Boolean(backend.testCollision(center(token.x, token.y, token.width, token.height), center(x, y), { type: "move", mode: "any" })); } catch { return false; } } : null;
+    // (Follow-up audit: beside another token — Lob Amoeba's target, a corpse that rises — not its maker.)
+    const anchor = plan.besideToken ?? token;
+    const blocked = backend?.testCollision && globalThis.canvas?.scene?.id === scene.id ? (x, y) => { try { return Boolean(backend.testCollision(center(anchor.x, anchor.y, anchor.width, anchor.height), center(x, y), { type: "move", mode: "any" })); } catch { return false; } } : null;
     const levelData = token.level !== undefined ? { level: token._source?.level ?? token.level?.id ?? token.level } : {};
     const drops = [];
     const bounds = scene.dimensions?.sceneRect ? { x: scene.dimensions.sceneRect.x, y: scene.dimensions.sceneRect.y, width: scene.dimensions.sceneRect.width, height: scene.dimensions.sceneRect.height } : null;
@@ -417,7 +421,7 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
             if (creature.adjust && typeof actor.applyAdjustment === "function") await actor.applyAdjustment(creature.adjust);
             const tokenDocument = await actor.getTokenDocument({ disposition: token.disposition, hidden: token.hidden });
             const squares = { width: Math.max(1, Number(tokenDocument.width) || 1), height: Math.max(1, Number(tokenDocument.height) || 1) };
-            const spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : placements({ token: { x: token.x, y: token.y, width: token.width, height: token.height }, grid, count: 1, squares, occupied, bounds, blocked })[0] ?? null;
+            const spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : plan.at === "anchor" ? { x: anchor.x, y: anchor.y } : placements({ token: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height }, grid, count: 1, squares, occupied, bounds, blocked })[0] ?? null;
             if (!spot) {
                 await actor.delete?.().catch?.(() => null);
                 await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: no free space beside ${escape(token.name)} for ${escape(name)}${made.length ? ` (${made.length} placed)` : ""}. Place the rest by hand.`]);
