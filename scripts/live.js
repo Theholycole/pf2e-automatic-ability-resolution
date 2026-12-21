@@ -27,6 +27,7 @@ import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
+import { playObject, exitObject } from "./object-actions.js";
 import { playCurse, applyCurse, curseEvent } from "./curses.js";
 import { playExposure, plagueReturn } from "./exposure.js";
 import { playCapsize } from "./vessel.js";
@@ -543,6 +544,8 @@ async function cardForAbility(message) {
     if (!item?.actor || !["npc", "hazard"].includes(item.actor.type)) return;
     await ready;
     const plan = compile(item);
+    if (plan?.objectAction && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
+        return ui.notifications.warn("Use the ability from the source token so the object is measured on its scene.");
     if (plan?.builtin === "capsize" && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1)) {
         ui.notifications.warn("Use Capsize from the attacking token so its position is known.");
         return;
@@ -647,6 +650,9 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
+    if (plan?.objectAction) return isActiveGM() ? playObject({
+        item, plan, source: sourceToken, targets: chosenTargets, refusal: recipientRefusal, post: postCard
+    }) : null;
     if (plan?.curse) return isActiveGM() ? playCurse({
         item, plan, source: sourceToken, targets: chosenTargets, refusal: recipientRefusal,
         encounter: encounterOf, uses: usesThisRound, post: postCard
@@ -3148,7 +3154,7 @@ async function rollTarget(message, target) {
     const item = (castLevel ? null : itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null)) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
-    const secret = state.check.secret || (state.gmOnly && (state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
+    const secret = state.check.secret || (state.gmOnly && (state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
     // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
     if (state.check.kind === "save" && state.check.statistic === "flat") {
         const { Check, CheckModifier } = game.pf2e ?? {};
@@ -3318,6 +3324,7 @@ async function press(message, action, targetId, data = {}) {
     }
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
+    if (action === "object-exit") return exitObject(message, state, encounterOf, startRecharge);
     if (action.startsWith("curse-")) return curseEvent(state, action);
     if (action === "plague-return") return plagueReturn(message, state, targetId);
     if (action === "mode") return chooseMode(message, state, Number(data.mode));

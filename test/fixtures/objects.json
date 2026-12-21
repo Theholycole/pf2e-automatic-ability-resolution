@@ -1,0 +1,512 @@
+{
+  "240": {
+    "item": {
+      "_id": "njwjHnMHM7JotGBs",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Drain Potion",
+      "sort": 300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "interaction",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The apothecary bee has no stored potions</p>\n<hr />\n<p><strong>Effect</strong> The apothecary bee slurps up a potion within its reach, storing it internally. A creature can attempt a @Check[reflex|dc:25] save to protect a potion in its possession.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "manipulate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Apothecary Bee",
+    "pack": "howl-of-the-wild-bestiary",
+    "level": 7
+  },
+  "253": {
+    "item": {
+      "_id": "SRv8Gjga6DHY4U8G",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Corrupt Water",
+      "sort": 4600000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> Once per day</p>\n<hr />\n<p><strong>Effect</strong> The dragon permanently befouls 10 cubic feet of liquid within 90 feet. The liquid becomes undrinkable and unable to support water-breathing life.</p>\n<p>This destroys liquid magic or alchemical items if they're of a lower level than the dragon (a creature can attempt a @Check[will|dc:41] save to protect liquids in its possession). This doesn't affect liquids in a creature's body.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "day",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "concentrate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Ilthuliak",
+    "pack": "kingmaker-bestiary",
+    "level": 21
+  },
+  "290": {
+    "item": {
+      "_id": "aRFQAlJaH4hxYqWB",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": "Compendium.pf2e.bestiary-family-ability-glossary.Item.JSBmboE6bYVxDT9d"
+      },
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Inhabit Object",
+      "sort": 700000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The ghost possesses an object of size Large or smaller within 20 feet, making it an animated object. This animated object's level can be no higher than the ghost's level -2. If the target object is being held by a creature, the bearer can attempt a @Check[will|dc:] save to prevent the possession.</p>\n<p>This possession ends when the object is destroyed or the ghost leaves it. At this point, the ghost reappears in the object's square and can't Inhabit an Object again for [[/gmr 1d4 #Recharge Inhabit Object]]{1d4 rounds}.</p>\n<p>For DCs, use the high spell DC of the ghost's level.</p>"
+        },
+        "publication": {
+          "license": "ORC",
+          "remaster": true,
+          "title": "Pathfinder Monster Core"
+        },
+        "rules": [],
+        "slug": "ghost-inhabit-object",
+        "traits": {
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "effects": []
+    },
+    "actor": "Xenia Spirit",
+    "pack": "myth-speaker-bestiary",
+    "level": 4
+  },
+  "314": {
+    "item": {
+      "_id": "5ogrmYbXtCuT4HPN",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Corrupt Water",
+      "sort": 3100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> Once per day</p>\n<hr />\n<p><strong>Effect</strong> The dragon permanently befouls 10 cubic feet of liquid within 90 feet. The liquid becomes undrinkable and unable to support water-breathing life.</p>\n<p>This destroys liquid magic or alchemical items if they're of a lower level than the dragon (a creature can attempt a @Check[will|dc:28] save to protect liquids in its possession). This doesn't affect liquids in a creature's body.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "day",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "concentrate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Black Dragon (Adult, Spellcaster)",
+    "pack": "pathfinder-bestiary",
+    "level": 11
+  },
+  "316": {
+    "item": {
+      "_id": "SRv8Gjga6DHY4U8G",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Corrupt Water",
+      "sort": 1100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> Once per day</p>\n<hr />\n<p><strong>Effect</strong> The dragon permanently befouls 10 cubic feet of liquid within 90 feet. The liquid becomes undrinkable and unable to support water-breathing life.</p>\n<p>This destroys liquid magic or alchemical items if they're of a lower level than the dragon (a creature can attempt a @Check[will|dc:35] save to protect liquids in its possession). This doesn't affect liquids in a creature's body.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "day",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "concentrate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Black Dragon (Ancient)",
+    "pack": "pathfinder-bestiary",
+    "level": 16
+  },
+  "318": {
+    "item": {
+      "_id": "5ogrmYbXtCuT4HPN",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Corrupt Water",
+      "sort": 1100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> Once per day</p>\n<hr />\n<p><strong>Effect</strong> The dragon permanently befouls 10 cubic feet of liquid within 90 feet. The liquid becomes undrinkable and unable to support water-breathing life.</p>\n<p>This destroys liquid magic or alchemical items if they're of a lower level than the dragon (a creature can attempt a @Check[will|dc:28] save to protect liquids in its possession). This doesn't affect liquids in a creature's body.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "day",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "concentrate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Black Dragon (Adult)",
+    "pack": "pathfinder-bestiary",
+    "level": 11
+  },
+  "319": {
+    "item": {
+      "_id": "SRv8Gjga6DHY4U8G",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Corrupt Water",
+      "sort": 3800000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> Once per day</p>\n<hr />\n<p><strong>Effect</strong> The dragon permanently befouls 10 cubic feet of liquid within 90 feet. The liquid becomes undrinkable and unable to support water-breathing life.</p>\n<p>This destroys liquid magic or alchemical items if they're of a lower level than the dragon (a creature can attempt a @Check[will|dc:35] save to protect liquids in its possession). This doesn't affect liquids in a creature's body.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "day",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "concentrate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Black Dragon (Ancient, Spellcaster)",
+    "pack": "pathfinder-bestiary",
+    "level": 16
+  },
+  "323": {
+    "item": {
+      "_id": "LN7JypAnmAunS0lg",
+      "img": "systems/pf2e/icons/actions/Reaction.webp",
+      "name": "Twist the Blade",
+      "sort": 2200000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The purrodaemon has fewer than 10 weapons sheathed in their body</p>\n<p><strong>Trigger</strong> The purrodaemon is hit with a weapon that deals piercing damage</p>\n<hr />\n<p><strong>Effect</strong> The purrodaemon seizes the triggering weapon. The weapon's wielder must attempt a @Check[reflex|dc:40] save. On a failure, the weapon is disarmed and falls to an adjacent square. On a critical failure, the weapon is sheathed in the purrodaemon's body as though the daemon had used Steep Weapon.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Purrodaemon",
+    "pack": "pathfinder-bestiary-2",
+    "level": 18
+  },
+  "494": {
+    "item": {
+      "_id": "SRv8Gjga6DHY4U8G",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Corrupt Water",
+      "sort": 3500000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> Once per day</p>\n<hr />\n<p><strong>Effect</strong> The dragon permanently befouls 10 cubic feet of liquid within 90 feet. The liquid becomes undrinkable and unable to support water-breathing life.</p>\n<p>This destroys liquid magic or alchemical items if they're of a lower level than the dragon (a creature can attempt a @Check[will|dc:31] save to protect liquids in its possession). This doesn't affect liquids in a creature's body.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "day",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "concentrate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Scarhorn",
+    "pack": "seven-dooms-for-sandpoint-bestiary",
+    "level": 14
+  },
+  "567": {
+    "item": {
+      "_id": "rcm4aifrs5kq8gp5",
+      "img": "systems/pf2e/icons/actions/Reaction.webp",
+      "name": "Lignification",
+      "sort": 300000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "defensive",
+        "description": {
+          "value": "<p><strong>Trigger</strong> a non-cold iron metal object damages the ta'apundo</p><hr />\n<p><strong>Effect</strong> The ta'apundo emits a jolt of magic into the object, transforming it into wood with an unlimited duration. A thrown weapon, ammunition, or other unattended item automatically transforms; the wielder of an attended object can resist this effect with a successful @Check[fortitude|dc:41] save. @UUID[Compendium.pf2e.spells-srd.Item.9HpwDN4MYQJnW0LG]{Dispel Magic} can end the effect. While a weapon is wood, the ta'apundo's resistance applies. Once transformed, a formerly metal item's Hardness and HP change to those of wood. This typically inflicts a -2 circumstance penalty to attack rolls made with metal weapons and a -2 circumstance penalty to AC for those wearing metal armor; the GM might determine a different penalty for a specific weapon or armor.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "primal"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Ta'apundo",
+    "pack": "strength-of-thousands-bestiary",
+    "level": 19
+  }
+}

@@ -13,6 +13,7 @@
 import { multiSave } from "./multi-save.js";
 import { gmFallback } from "./gm-fallback.js";
 import { gmDecided } from "./gm-decided.js";
+import { objectReading } from "./object-actions.js";
 import { secretCheck } from "./secret-checks.js";
 import { curseReading } from "./curses.js";
 import { linkedReading } from "./linked.js";
@@ -12120,6 +12121,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     // (2026-10-13: the user's own choices come first — an ability they kept the GM's stays so, whatever a later reading makes of it.)
     const decided = source.type === "action" ? gmDecided((options.actor ?? source.actor ?? source.parent)?.name, source.name) : null;
     if (decided) return { builtin: "no-effect", gm: decided };
+    const objectPlan = source.type === "action" && objectReading(source, options.actor ?? source.actor ?? source.parent, base, none);
+    if (objectPlan) return objectPlan;
     const secret = source.type === "action" && secretCheck(source);
     if (secret) return secret;
     const linked = source.type === "action" && linkedReading(source, base, none);
