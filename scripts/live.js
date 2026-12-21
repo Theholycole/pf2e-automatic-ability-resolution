@@ -4001,7 +4001,7 @@ async function grantImmunity(state, applied = null) {
                 continue;
             }
         } else await actor.createEmbeddedDocuments("Item", [data]);
-        lines.push(`${target.name} is immune to ${immunity.against === "all" ? `every ${state.ability.name}` : `${state.source.name}'s ${state.ability.name}`} for ${immunity.duration.value} ${immunity.duration.unit.replace(/s$/, immunity.duration.value === 1 ? "" : "s")}`);
+        lines.push(`${target.name} is immune to ${immunity.against === "all" ? `every ${state.ability.name}` : `${state.source.name}'s ${state.ability.name}`}${immunity.duration.unit === "unlimited" ? " for good" : ` for ${immunity.duration.value} ${immunity.duration.unit.replace(/s$/, immunity.duration.value === 1 ? "" : "s")}`}`);
     }
     return lines;
 }
