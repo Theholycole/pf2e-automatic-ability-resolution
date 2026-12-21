@@ -2,6 +2,7 @@ import { box, gridOf } from "./auras.js";
 import { serially } from "./serial.js";
 import { degreeFrom } from "../src/live/card.js";
 
+const ID = "pf2e-automatic-ability-resolution";
 const doc = token => token?.document ?? token;
 const warn = text => { ui.notifications.warn(text); return null; };
 const has = (actor, trait) => actor?.traits?.has?.(trait) || actor?.system?.traits?.value?.includes(trait);
@@ -139,7 +140,7 @@ const isDead = actor => typeof actor?.isDead === "boolean" ? actor.isDead : Numb
 const gazes = new Map();
 const soulEffects = actor => (actor?.itemTypes?.effect ?? []).filter(e => e.flags?.["pf2e-automatic-ability-resolution"]?.stolenSoul);
 
-async function substitute({ item, plan, source, targets, refusal, post, tell }) {
+async function substitute({ item, plan, source, targets, refusal, post, tell, encounter }) {
     const issue = refusal(plan, item.name, source, targets);
     if (issue) return warn(issue);
     const target = targets[0], id = target.actor?.uuid;
@@ -160,20 +161,29 @@ async function substitute({ item, plan, source, targets, refusal, post, tell }) 
         return made;
     }
     if (plan.fieldAction === "gaze") {
-        // Once per turn on each creature; mental damage only when its aura already affects it (the GM says, for a creature already dazzled).
-        const combat = game.combats?.find?.(c => c.started && c.scene?.id === source.parent.id) ?? null;
-        const useKey = item.uuid + "|" + id, now = combat ? combat.id + ":" + combat.round + ":" + combat.turn : null;
-        if (now && gazes.get(useKey) === now) return warn(item.name + ": already used on " + target.name + " this turn.");
+        // Once per turn on each creature, in the queen's own encounter; mental damage only when its aura already affects it (the GM says, for a
+        // creature already dazzled). (Astra's review of 93c4edc: the turn and the condition read again after the prompts; this turn's uses
+        // recovered from the cards in chat, so a throw or a reload doesn't allow a second.)
+        const turnNow = () => { const combat = encounter?.(source) ?? null; return combat?.started ? combat.id + ":" + combat.round + ":" + combat.turn : null; };
+        const useKey = item.uuid + "|" + id;
+        const usedThisTurn = (now) => now && (gazes.get(useKey) === now || (game.messages?.contents ?? [...(game.messages?.values?.() ?? [])]).some(m => m.flags?.[ID]?.card?.plan?.gazeUse === useKey + "@" + now));
+        const now = turnNow();
+        if (usedThisTurn(now)) return warn(item.name + ": already used on " + target.name + " this turn.");
         if (!now && !await choose("Has it not used " + item.name + " on " + target.name + " this turn?")) return;
+        const dazzled = () => Boolean(target.actor?.hasCondition?.("dazzled"));
         let affected = false;
-        if (target.actor?.hasCondition?.("dazzled")) {
+        if (dazzled()) {
             affected = await choose("Is " + target.name + " dazzled by its " + plan.aura + " aura already?");
             if (affected == null) return;
         }
         if (!await again()) return warn("The participants changed.");
-        const used = affected ? { ...plan, resolution: { ...plan.resolution, outcomes: plan.affectedOutcomes } } : plan;
-        const made = await post({ plan: used, item, sourceActor: item.actor, sourceToken: source, tokens: [target] });
-        if (made && now) gazes.set(useKey, now);
+        if (turnNow() !== now || usedThisTurn(now)) return warn("The turn changed or it was already used. Use " + item.name + " again.");
+        if (affected && !dazzled()) return warn(target.name + " isn't dazzled now. Use " + item.name + " again.");
+        const used = { ...(affected ? { ...plan, resolution: { ...plan.resolution, outcomes: plan.affectedOutcomes } } : plan), ...(now ? { gazeUse: useKey + "@" + now } : {}) };
+        if (now) gazes.set(useKey, now);
+        let made = null;
+        try { made = await post({ plan: used, item, sourceActor: item.actor, sourceToken: source, tokens: [target] }); } catch { /* read back from chat */ }
+        if (!made && now && !(game.messages?.contents ?? []).some(m => m.flags?.[ID]?.card?.plan?.gazeUse === useKey + "@" + now)) gazes.delete(useKey);
         return made;
     }
     if (plan.fieldAction === "feral") {
@@ -194,6 +204,9 @@ async function substitute({ item, plan, source, targets, refusal, post, tell }) 
     if (!await again() || !isDead((await fromUuid(target.uuid).catch(() => null))?.actor)) return warn("The participants changed.");
     for (const old of held) await old.delete().catch(() => null);
     if (soulEffects(item.actor).length) return warn("Its earlier soul is still held. Release it by hand first.");
+    // (Astra's review of 93c4edc: checked again once the old soul is gone — the old one's release reported apart.)
+    if (!await again() || !isDead((await fromUuid(target.uuid).catch(() => null))?.actor))
+        return warn((held.length ? "The earlier soul was released. " : "") + target.name + " changed or isn't dead now: no soul taken.");
     const [effect] = await item.actor.createEmbeddedDocuments("Item", [{ type: "effect", name: "Imprisoned soul: " + target.name, img: item.img,
         system: { duration: { value: -1, unit: "unlimited", expiry: null, sustained: false }, description: { value: "<p>Freed only if this creature is slain. Until then " + target.name + " can't be returned to life short of Wish or Miracle. It can release the soul as a free action (delete this effect).</p>" }, rules: [] },
         flags: { "pf2e-automatic-ability-resolution": { stolenSoul: { actor: id, name: target.name } } } }]).catch(() => []);

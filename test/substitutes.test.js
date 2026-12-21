@@ -149,6 +149,10 @@ test("Baleful Gaze, Paint and Venomous Bite readings", () => {
     assert.deepEqual(gaze.resolution.outcomes.failure.effects.map((e) => e.slug), ["dazzled"]);
     assert.deepEqual([gaze.affectedOutcomes.failure.damage.formulas[0].formula, gaze.affectedOutcomes.criticalFailure.damage.formulas[0].formula], ["8d6[mental]", "16d6[mental]"]);
     assert.equal(paint.builtin, "modes");
+    assert.deepEqual(paint.modes.map((m) => Boolean(m.plan.confirm)), [false, false, false, true, true]);
+    assert.deepEqual(gaze.saveOptions, ["inflicts:dazzled"]);
+    assert.equal(bite.heldVenom, true);
+    assert.ok(bite.resolution.check.traits.includes("poison"));
     assert.deepEqual(paint.modes.map((m) => [m.plan.spell.name, m.plan.rank, m.plan.dc, m.plan.attack]), [["Illusory Creature", 5, 28, 20], ["Illusory Disguise", 5, 28, 20], ["Illusory Object", 5, 28, 20], ["Cloak of Colors", 5, 28, 20], ["Vibrant Pattern", 5, 28, 20]]);
     assert.equal(paint.gateRequires, true);
     assert.equal(bite.targeting.held, true);
@@ -158,16 +162,25 @@ test("Baleful Gaze, Paint and Venomous Bite readings", () => {
 });
 
 test("Baleful Gaze: once per turn on a creature; mental damage only when the aura already affects it", async () => {
-    const t = setup(255); t.foe.x = 300; t.foe.actor.hasCondition = (slug) => slug === "dazzled";
-    game.combats = [{ id: "fight", started: true, scene, round: 1, turn: 0, turns: [], combatants: [] }];
+    const t = setup(255); t.foe.x = 300; t.foe.actor.hasCondition = (slug) => slug === "dazzled"; t.foe.disposition = 1; t.src.disposition = -1;
+    // (Another encounter first on the scene: its own is the one that counts.)
+    game.combats = [{ id: "other", started: true, scene, round: 5, turn: 2, turns: [], combatants: [] }, { id: "fight", started: true, scene, round: 1, turn: 0, turns: [], combatants: [{ token: t.src }] }];
     await t.use();
     assert.equal(cards().at(-1).plan.resolution.outcomes.failure.damage.formulas[0].formula, "8d6[mental]");
     await t.use();
     assert.equal(cards().length, 1);
     assert.match(warns.join(" "), /already used on/);
+    assert.equal(cards()[0].plan.gazeUse.endsWith("@fight:1:0"), true);
+    game.combats[1].turn = 1;
+    await t.use();
+    assert.equal(cards().length, 2);
     const u = setup(255); u.foe.x = 300;
-    game.combats = [{ id: "fight", started: true, scene, round: 1, turn: 0, turns: [], combatants: [] }];
+    game.combats = [{ id: "fight", started: true, scene, round: 1, turn: 0, turns: [], combatants: [{ token: u.src }] }];
     await u.use();
     assert.equal(cards().at(-1).plan.resolution.outcomes.failure.damage.mode, "none");
+    // (Not an ally: "upon a foe".)
+    const w = setup(255); w.foe.x = 300; w.foe.disposition = w.src.disposition;
+    await w.use();
+    assert.equal(cards().length, 0);
     game.combats = [];
 });

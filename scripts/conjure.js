@@ -422,6 +422,14 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
             if (creature.adjust && typeof actor.applyAdjustment === "function") await actor.applyAdjustment(creature.adjust);
             const tokenDocument = await actor.getTokenDocument({ disposition: token.disposition, hidden: token.hidden });
             const squares = { width: Math.max(1, Number(tokenDocument.width) || 1), height: Math.max(1, Number(tokenDocument.height) || 1) };
+            // (Astra's review of 93c4edc: the caller's own check at the last moment — its creatures, scene, Level, a corpse still dead — and the
+            // squares taken read again, so nothing that changed during the awaits above is missed.)
+            if (plan.ready && !(await plan.ready())) {
+                await actor.delete?.().catch?.(() => null);
+                await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: the creatures changed before ${escape(name)} was placed; it wasn't made.`]);
+                break;
+            }
+            if (plan.besideToken) occupied.splice(0, occupied.length, ...scene.tokens.filter((other) => sameLevel(anchor, other)).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height })));
             let spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : plan.at === "anchor" ? { x: anchor.x, y: anchor.y } : placements({ token: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height }, grid, count: 1, squares, occupied, bounds, blocked })[0] ?? null;
             // (Lob Amoeba: "lands in a square adjacent to the target" — only a square touching it, else the GM places it.)
             if (spot && plan.adjacentOnly) {
@@ -440,6 +448,8 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
             let placed = null;
             try { [placed] = await scene.createEmbeddedDocuments("Token", [tokenData]); }
             catch (error) { console.warn(`${MODULE_ID} | summon token`, error); }
+            // (Astra's review: a token that landed before a throw — found by its new actor, never a second one made.)
+            if (!placed?.id) placed = scene.tokens?.find?.((each) => (each.actorId ?? each.actor?.id) === actor.id) ?? null;
             if (!placed?.id || (scene.tokens?.get && !scene.tokens.get(placed.id))) {
                 await actor.delete?.().catch?.(() => null);
                 await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: ${escape(name)}'s token couldn't be placed; it wasn't made.`]);

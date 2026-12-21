@@ -347,7 +347,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
     const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
-    if (secret && (plan.previous === "bond" || plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
+    if (secret && (plan.heldVenom || plan.previous === "bond" || plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
     if (secret) state.gmOnly = true;
     if (stageOf) state.stageOf = stageOf;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
@@ -680,7 +680,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         if (!isActiveGM()) return;
         const made = await playField({
             item, plan, source: sourceToken, targets: chosenTargets, refusal: recipientRefusal, post: postCard,
-            tell: noteToGM, around: areaRecipients, sameLevel, setCondition, timedCondition
+            tell: noteToGM, around: areaRecipients, sameLevel, setCondition, timedCondition, encounter: encounterOf
         });
         if (budget && made?.id && plan.trigger?.reaction) await markUsed(item.actor, sourceToken.document ?? sourceToken, item.name, budget);
         return made;
@@ -3589,7 +3589,9 @@ async function rollTarget(message, target) {
     const item = (castLevel ? null : itemOnly(state.ability.uuid ? await fromUuid(state.ability.uuid).catch(() => null) : null)) ?? (Number.isFinite(state.check.effectLevel) || state.check.traits?.length ? levelStandIn(state, actor) : state.check.incapacitation ? standIn(state, source) : null);
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
-    const secret = state.check.secret || (state.gmOnly && (state.plan?.sharedAction || state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind" } : {};
+    // (Astra's review of 93c4edc: a save on a card whose creature is hidden now — when posted or since — rolled privately too.)
+    const hiddenSave = state.check.kind === "save" && (hiddenTokenOf(target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null) || hiddenTokenOf(state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null));
+    const secret = state.check.secret || hiddenSave || (state.gmOnly && (state.plan?.sharedAction || state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind", rollMode: game.user.isGM ? "gmroll" : "blindroll" } : {};
     // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
     if (state.check.kind === "save" && state.check.statistic === "flat") {
         const { Check, CheckModifier } = game.pf2e ?? {};
@@ -3978,6 +3980,8 @@ async function chooseMode(message, state, index) {
     const mode = state?.kind === "modes" && state.status === "choose" ? state.modes[index] : null;
     if (!mode) return null;
     const name = `${state.ability.name} (${mode.name})`;
+    // (Astra's review, Paint: a way with a cost of its own — every bloodied claw, two or more — the GM confirms it as it's chosen.)
+    if (mode.plan?.confirm && !(await gmConfirms(state.ability.name, mode.plan.confirm))) return null;
     // (Batch 274: every way in turn — Dragonspeech's Words, each on its own ally: each way's own card (the creature's own ability by that name,
     // when it has one), on the targets of the moment; the card stays until each is used.)
     if (state.all) {
@@ -4194,7 +4198,12 @@ async function spawnFrom(state) {
             if (held >= spawn.max && !(await gmConfirms(item.name, `It already controls ${held} (at most ${spawn.max}). Place another anyway? Release one yourself.`))) { lines.push(`${spawn.name} not placed: it controls ${held} already.`); continue; }
         }
         const tag = `${state.applicationId ?? "card"}:${target.id}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        const made = await conjureNow({ item, token: maker, plan: { tag, creatures: [{ name: spawn.name, count: 1, from: { uuid: spawn.uuid }, initiative: spawn.initiative ?? null }], lasts: null, besideToken: anchor, ...(spawn.at === "target" ? { at: "anchor" } : { adjacentOnly: true }), notes: [] } }).catch((error) => { console.warn(`${MODULE_ID} | spawn`, error); return null; });
+        const ready = async () => {
+            const [nowMaker, nowAnchor] = await Promise.all([maker.uuid, anchor.uuid].map((uuid) => fromUuid(uuid).catch(() => null)));
+            return Boolean(nowMaker?.actor?.uuid === state.source.actorUuid && nowAnchor?.actor?.uuid === target.actorUuid && nowAnchor.parent?.id === nowMaker.parent?.id &&
+                (spawn.at === "target" ? nowAnchor.actor.isDead : sameLevel(nowMaker, nowAnchor)));
+        };
+        const made = await conjureNow({ item, token: maker, plan: { tag, ready, creatures: [{ name: spawn.name, count: 1, from: { uuid: spawn.uuid }, initiative: spawn.initiative ?? null }], lasts: null, besideToken: anchor, ...(spawn.at === "target" ? { at: "anchor" } : { adjacentOnly: true }), notes: [] } }).catch((error) => { console.warn(`${MODULE_ID} | spawn`, error); return null; });
         const placed = made?.length || tagged(tag);
         lines.push(placed ? `${spawn.name} placed ${spawn.at === "target" ? `where ${target.name} lay` : `beside ${target.name}`}.` : `${spawn.name} wasn't placed for ${target.name}: place it by hand.`);
     }

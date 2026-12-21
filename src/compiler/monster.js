@@ -78,7 +78,10 @@ function heldAssist(item, actor = null) {
         const formula = readDamage(inlineTags(html, "Damage")[0]);
         if (poison?.resolution?.outcomes && formula && !/@/.test(formula)) {
             for (const row of Object.values(poison.resolution.outcomes)) row.damage = { mode: "formulas", formulas: [{ formula }], rollScope: "target" };
-            return { ...poison, source: base(item).source, activation: { time: "action", traits: poison.activation?.traits ?? [] }, targeting: common.targeting, lockTargets: true, trigger: { event: "use" }, requires: common.requires,
+            // (Astra's review: the poison's traits on the save — Palpares Venom's poison —, and a hidden creature's save private.)
+            const venomTraits = [...new Set([...(poison.activation?.traits ?? []), ...(poison.traits ?? []), ...(poison.resolution.check?.traits ?? []), "poison"])];
+            poison.resolution.check = { ...poison.resolution.check, traits: venomTraits };
+            return { ...poison, source: base(item).source, activation: { time: "action", traits: venomTraits }, traits: venomTraits, heldVenom: true, targeting: common.targeting, lockTargets: true, trigger: { event: "use" }, requires: common.requires,
                 notes: [...(poison.notes ?? []), `It deals ${formula.replace(/\[(\w+)\]/g, " $1").replace(/[()]/g, "")} damage whatever the save.`] };
         }
     }

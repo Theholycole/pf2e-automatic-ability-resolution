@@ -110,11 +110,12 @@ export function substituteReading(item, actor, base, none) {
         const range = /^\s*(?:<p>)?\s*(\d+) feet\./i.exec(auraText);
         const dc = /@Check\[will\|dc:(\d+)/i.exec(auraText);
         const condition = /must succeed at a @Check\[will\|[^\]]*\] save or become @UUID\[[^\]]+\]\{(Dazzled)\}/i.exec(auraText);
+        const inflicts = [...(/@Check\[will\|[^\]]*options:([^\]|]+)/i.exec(auraText)?.[1] ?? "").split(",")].map((option) => option.trim()).filter((option) => /^inflicts:/.test(option));
         if (!range || !dc || !condition) return null;
         const as = () => ({ ...none(), effects: [{ kind: "condition", slug: condition[1].toLowerCase(), value: null, duration: null }] });
         const hurt = (dice) => ({ ...as(), damage: { mode: "formulas", formulas: [{ formula: `${dice}[${match[3]}]` }], rollScope: "target" } });
         return card("save", save("will", dc[1]), { failure: as(), criticalFailure: as() }, {
-            fieldAction: "gaze", aura: aura.name, recipient: { count: 1, within: Number(range[1]) },
+            fieldAction: "gaze", aura: aura.name, recipient: { count: 1, within: Number(range[1]), enemy: true }, ...(inflicts.length ? { saveOptions: inflicts } : {}),
             affectedOutcomes: { criticalSuccess: none(), success: none(), failure: hurt(match[2]), criticalFailure: hurt(match[4]) },
             notes: [`The dazzled lasts as the aura's does: as long as the creature keeps beginning its turn within ${range[1]} feet of it.`]
         });
@@ -126,13 +127,13 @@ export function substituteReading(item, actor, base, none) {
         const special = (item.system?.rules ?? []).find((rule) => rule?.key === "SpecialStatistic" && rule.slug === match[3]);
         const bonus = (item.system?.rules ?? []).find((rule) => rule?.key === "FlatModifier" && [rule.selector].flat().includes(match[3]));
         if (one.length !== 3 || all.length !== 2 || !special || Number(bonus?.value) !== Number(match[4])) return null;
-        const cast = ([, uuid, name], claws) => ({ name: `${name} (${claws})`, plan: { builtin: "cast-spell", source: { name: `${item.name} (${name})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null },
-            spell: { uuid, name }, rank: Number(match[6]), dc: Number(match[5]), attack: Number(match[4]), tradition: null, self: false, notes: [] } });
+        const cast = ([, uuid, name], claws, confirm = null) => ({ name: `${name} (${claws})`, plan: { builtin: "cast-spell", source: { name: `${item.name} (${name})`, uuid: item.uuid ?? null, slug: item.system?.slug ?? null },
+            spell: { uuid, name }, rank: Number(match[6]), dc: Number(match[5]), attack: Number(match[4]), tradition: null, self: false, notes: [], ...(confirm ? { confirm } : {}) } });
         return {
             builtin: "modes", actions: Number(item.system?.actions?.value) || 1, showNotes: true,
-            modes: [...one.map((link) => cast(link, "one claw's blood")), ...all.map((link) => cast(link, "every bloodied claw — two or more"))],
+            modes: [...one.map((link) => cast(link, "one claw's blood")), ...all.map((link) => cast(link, "every bloodied claw — two or more", "Does it have fresh blood on two or more claws? This spends the blood on all of them."))],
             gateRequires: true, requires: `${match[1]}; Cloak of Colors and Vibrant Pattern need two or more, and spend them all`,
-            notes: [match[8].replace(/\befects\b/g, "effects"), "Paint spends the blood: Dab again before the next one."]
+            notes: [match[8].replace(/\befects\b/g, "effects"), "Paint spends the blood on the claw used (all of them for Cloak of Colors or Vibrant Pattern); a claw still fresh can Paint again."]
         };
     }
     return null;
