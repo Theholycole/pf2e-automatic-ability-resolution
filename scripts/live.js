@@ -9,6 +9,7 @@
 //   and applies the changes: damage through PF2e (its resistances and
 //   weaknesses), conditions, swallowing, and afflictions handed to Pseudo Afflictions.
 
+import { playSpecial, darkAttack, darkDamage, hasDarkWindow } from "./special-outcomes.js";
 import { harvestEligible, scopedBomb, disarmWeapon, snagCheck } from "./damage-check.js";
 import { degreeFrom, allRolled, cardCheck, levelDCOf, cardHTML, damageExtras, endWords, immunityKey, changeLines, createCard, createCastCard, createEffectCard, createModeCard, itemRecord, modifierTarget, parseIdentifier, recordRoll, rollIdentifier, selectorLabel, standInSource, statisticLabel } from "../src/live/card.js";
 import { escapeWords } from "../src/live/escape.js";
@@ -345,7 +346,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
     const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
-    if (secret && (plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
+    if (secret && (plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
     if (secret) state.gmOnly = true;
     if (stageOf) state.stageOf = stageOf;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
@@ -563,7 +564,7 @@ async function cardForAbility(message) {
         ui.notifications.warn("Use Capsize from the attacking token so its position is known.");
         return;
     }
-    if ((plan?.fieldAction || plan?.howl || plan?.builtin === "end-stare" || plan?.damageStrike || plan?.brutalDisarm || plan?.painfulWound || plan?.snagPenalty) && !message.token &&
+    if ((plan?.special || plan?.nightmare || plan?.fieldAction || plan?.howl || plan?.builtin === "end-stare" || plan?.damageStrike || plan?.brutalDisarm || plan?.painfulWound || plan?.snagPenalty) && !message.token &&
         (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use the ability from its acting token.");
     const sourceToken = message.token ?? item.actor.getActiveTokens(true, true)[0] ?? null;
@@ -628,7 +629,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     // none left, nothing posted; spent only once its card is posted.)
     // (Recheck 65: the encounter the source token itself is in; the targets as pressed, captured before the queue and found again inside it;
     // the same eligibility as its offers — alive, above 0 HP, a reaction left.)
-    const encounter = !budget && (plan?.trigger?.sustain || plan?.fieldAction) && plan.trigger?.reaction && item?.actor && sourceToken ? encounterOf(sourceToken) : null;
+    const encounter = !budget && (plan?.trigger?.sustain || plan?.special || plan?.fieldAction) && plan.trigger?.reaction && item?.actor && sourceToken ? encounterOf(sourceToken) : null;
     if (encounter) {
         const pressed = [...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => token?.document?.uuid ?? token?.uuid).filter(Boolean);
         return serially(`reaction:${item.actor.uuid}`, async () => {
@@ -667,6 +668,13 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (item?.actor?.uuid && pendingActivities.get(item.actor.uuid)?.plan?.series && plan?.builtin !== "strike-activity") await retirePending(item.actor.uuid);
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
+    if (plan?.builtin === "special-outcome") {
+        if (!isActiveGM()) return;
+        const made = await playSpecial({ item, plan, source: sourceToken, targets: chosenTargets, encounter: encounterOf,
+            refusal: recipientRefusal, post: postCard, timedCondition, usesThisRound });
+        if (made && budget && plan.trigger?.reaction) await markUsed(item.actor,sourceToken.document ?? sourceToken,item.name,budget);
+        return made;
+    }
     if (plan?.fieldAction || plan?.builtin === "end-stare") {
         if (!isActiveGM()) return;
         const made = await playField({
@@ -1166,6 +1174,16 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const refused = recipientRefusal(plan, item.name, sourceToken, [...chosenTargets]);
         if (refused) { ui.notifications?.warn?.(refused); return; }
     }
+    if (plan?.nightmare) {
+        const victim = chosenTargets[0]?.actor?.uuid;
+        const rule = { recipient: { count:1, within:hitReach(item.actor) } };
+        if (!sourceToken || !victim || recipientRefusal(rule,item.name,sourceToken,chosenTargets))
+            return ui.notifications.warn("Choose one creature within melee reach.");
+        if (item.actor.rollOptions?.all?.["nightmarish-attack"]) return ui.notifications.warn("Turn off Nightmarish Attack on the sheet first.");
+        if (!await gmConfirms(item.name,"Has Etward used Dream Invasion on this target before?")) return;
+        if (chosenTargets[0]?.actor?.uuid !== victim || recipientRefusal(rule,item.name,sourceToken,chosenTargets))
+            return ui.notifications.warn("The target or range changed.");
+    }
     if (plan?.howl) {
         const encounter = encounterOf(sourceToken);
         const victim = chosenTargets[0]?.actor?.uuid;
@@ -1244,6 +1262,10 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const earlier = seriesCounters.get(item.actor.uuid);
         if (earlier && earlier.pending !== pendingActivities.get(item.actor.uuid)) await releaseCounter(item.actor, earlier.pending);
         if (plan.series?.hitCounter && pendingActivities.get(item.actor.uuid)?.at === at) await raiseHitCounter(item.actor, pendingActivities.get(item.actor.uuid), 0, item.name);
+        if (plan.nightmare) {
+            await noteToGM(item.actor,sourceToken,["Make a melee Dagger Strike. Leave the Nightmarish Attack switch off."]);
+            return true;
+        }
         if (plan.howl) {
             await noteToGM(item.actor, sourceToken, ["Make the ranged Jax Strike against the chosen foe. On a hit the emanation is centred on that foe."]);
             return true;
@@ -1991,6 +2013,7 @@ export async function seriesAfterDamage(message) {
         await seriesDamaged(watch);
     }
     // (Recheck B2: Visceral Reap's first creature damaged — after the series watches, which run as before.)
+    if (hasDarkWindow()) await darkDamage(origin,speaker,applied,lost,compile,postCard);
     if (sweepWatches.size) await sweepAfterDamage(origin, speaker, applied, lost);
 }
 // (Every Strike's damage known: all dealt, the card; any not, nothing. A window closed with nothing known: the GM's one question, once.)
@@ -2673,6 +2696,7 @@ export async function cardsForRiders(message) {
     const windowBefore = previousEvent(message);
     const context = message.flags?.pf2e?.context;
     if (context?.type !== "attack-roll") return;
+    darkAttack(message);
     const origin = message.flags?.pf2e?.origin?.uuid ?? null;
     // (2026-11-03, the Foundry test of Knockback Strike: PF2e's own unarmed attack has no item on the actor — its origin, "…Item.
     // xxPF2ExUNARMEDxx", resolves to nothing — so a Strike feat's card never came for a fist Strike. That Strike, from the actor's own
@@ -2739,7 +2763,7 @@ export async function cardsForRiders(message) {
         const granted = !["weapon", "melee"].includes(strike?.type) && !(pending.plan.strikeAssist && spellRoll) ? strikesFromOptions(options).find((each) => strikeMatches(pending.plan, each)) : null;
         const used = granted ? { name: granted.name.replace(/\b\w/g, (letter) => letter.toUpperCase()), system: strike?.system ?? {}, actor } : strike;
         // (Recheck 22: an any-Strike assist takes a weapon or natural Strike, never a spell's attack roll.)
-        const spellAttack = (pending.plan.hitAction || pending.plan.howl) ? spellRoll || !["weapon", "melee"].includes(strike?.type) : pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
+        const spellAttack = (pending.plan.hitAction || pending.plan.nightmare || pending.plan.howl) ? spellRoll || !["weapon", "melee"].includes(strike?.type) : pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
         // (Recheck 105: a series takes weapon or natural Strikes only, never a spell's attack roll; a Strike with another weapon ends it.)
         const seriesStrikeRoll = pending.plan.series && !spellRoll && ["weapon", "melee"].includes(strike?.type) && strikeMatches(pending.plan, strike);
         // (Recheck 106: any other attack between — a spell's too — ends it.)
@@ -3373,6 +3397,8 @@ async function resolveHit(message, pending, { actor, strike, target, targetToken
 }
 
 async function activityCard(message, pending, { actor, strike, target, targetToken, context }) {
+    if (pending.plan.nightmare && actor.rollOptions?.all?.["nightmarish-attack"])
+        return noteToGM(actor,pending.token,["The sheet bonus is on. Check damage by hand (5d6 mental on a hit, doubled on a critical hit, 2d6 on a failure only)."]);
     if (pending.plan.howl) {
         const source = message.token ?? pending.token;
         const area = pending.plan.onHit.save;
@@ -4920,7 +4946,7 @@ async function postPendingStages(message, state) {
 async function timedCondition(actor, slug, value, duration, state, { recurring = null } = {}) {
     const template = game.pf2e.ConditionManager.getCondition(slug);
     if (!template) return setCondition(actor, slug, value);
-    const combat = state.plan?.exposure === "focus" || state.plan?.fieldAction === "revel" || state.plan?.snagPenalty ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
+    const combat = state.plan?.exposure === "focus" || state.plan?.special === "fate" || state.plan?.fieldAction === "revel" || state.plan?.snagPenalty ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
     const timed = duration.mode === "fixed";
     const rounds = timed ? turnRounds(duration, duration.anchor === "target-turn" ? actor.uuid : duration.anchor === "source-turn" ? state.source.actorUuid : null, combat) : -1;
     const origin = duration.anchor === "target-turn" ? actor.uuid : state.source.actorUuid;
@@ -5047,7 +5073,7 @@ async function makeNoteEffect(actor, note, state) {
     const timeRoll = note.duration?.mode === "fixed" && typeof note.duration.valueRoll === "string" && note.duration.valueRoll.trim() ? await new Roll(note.duration.valueRoll).evaluate() : null;
     if (timeRoll) await timeRoll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: `${state.ability.name}: ${note.label ?? "its"} time for ${actor.name} (${note.duration.valueRoll} ${note.duration.unit})` });
     const timed = timeRoll ? { ...note.duration, value: Math.max(1, Number(timeRoll.total) || 1) } : note.duration;
-    const combat = state.plan?.snagPenalty ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
+    const combat = (state.plan?.special || state.plan?.snagPenalty) ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
     const duration = timed?.mode === "fixed" ? { value: timed.anchor === "target-turn" ? turnRounds(timed, actor.uuid, combat) : timed.value, unit: timed.unit, expiry: timed.expiry ?? "turn-start", sustained: false } : { value: -1, unit: "unlimited", expiry: null, sustained: false };
     // (2026-10-27: note.escape { dc }, Halcyon Heart's — a successful Escape at that DC ends it too, scripts/escape.js; note.whileInside, a zone's
     // save row's — gone when the creature leaves the zone it came from, scripts/zones.js.)

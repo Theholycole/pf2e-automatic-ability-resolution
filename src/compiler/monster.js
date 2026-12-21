@@ -1,4 +1,5 @@
 import { damageCheckReading } from "./damage-check.js";
+import { specialOutcome } from "./special-outcomes.js";
 import { fieldReading } from "./field-actions.js";
 import { substituteReading } from "./substitutes.js";
 // Monster abilities (NPC "action" items) as plans for the resolution core.
@@ -12157,6 +12158,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     if (secret) return secret;
     const damageCheck = source.type === "action" && damageCheckReading(source, base, none, options.basicActions);
     if (damageCheck) return damageCheck;
+    const special = source.type === "action" && specialOutcome(source, options.actor ?? source.actor ?? source.parent, base, none);
+    if (special) return special;
     const field = source.type === "action" && fieldReading(source, options.actor ?? source.actor ?? source.parent, base, none);
     if (field) return field;
     const substitute = source.type === "action" && substituteReading(source, options.actor ?? source.actor ?? source.parent, base, none);

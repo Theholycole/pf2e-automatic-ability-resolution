@@ -1,0 +1,3357 @@
+{
+  "200": {
+    "others": [
+      {
+        "_id": "5xiZNMaVU5ygMm9l",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Use Occult Scrolls",
+        "sort": 3300000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>Etward can Cast a Spell from scrolls, as long as it's an occult spell of 5th level or lower.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "MHNYyknKt1E3Suih",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "WDzqikOc3XRjZpG2"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 2800000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 19
+          },
+          "damageRolls": {
+            "QpOwvKENcrhAC2MD": {
+              "damage": "2d4+4",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "magical",
+              "thrown-10",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "YA74PPlktwhTomo2",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Infused Items",
+        "sort": 3000000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>Etward carries the following infused items, which last for 24 hours or until the next time he makes his daily preparations:</p>\n<ul>\n<li>@UUID[Compendium.pf2e.equipment-srd.Item.gWr4q4HiyGhETA8H]{Alchemist's Fire (Moderate)} (8)</li>\n<li>@UUID[Compendium.pf2e.equipment-srd.Item.qpzL9UnTi4cDhy6J]{Cognitive Mutagen (Moderate)}</li>\n<li>@UUID[Compendium.pf2e.equipment-srd.Item.OcBPjVplvy2GbQ8P]{Comprehension Elixir (Greater)} (2)</li>\n<li>@UUID[Compendium.pf2e.equipment-srd.Item.c21stU5rhN4F2fZl]{Elixir of Life (Moderate)} (6)</li>\n<li>@UUID[Compendium.pf2e.equipment-srd.Item.KsAygNRyR2FdwuOm]{Psychic Colors Elixir}</li>\n<li>@UUID[Compendium.pf2e.equipment-srd.Item.IzniYBi8QYxHnffr]{Vat-Grown Brain}</li>\n<li>@UUID[Compendium.pf2e.equipment-srd.Item.n9VrmK9Us0viv20P]{Winter Wolf Elixir (Lesser)} (2)</li>\n</ul>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "aUe9bQ1Zp9c3xKp7",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Dream Invasion",
+        "sort": 3100000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>When Etward casts @UUID[Compendium.pf2e.spells-srd.Item.yM3KTTSAIHhyuP14]{Dream Message} and targets a gatewalker (like one of the PCs), he manifests inside the character's dream, appearing as he does when he cast the spell. (Typically, Etward disguises himself as a saumen kar when he does this, to further unnerve the target.) Rather than send a message to the target of a dream invasion, Etward can instead sift through the target's recent memories to gain a vague idea of what they did and where they were in the past 24 hours. This leaves the target feeling somewhat unsettled when they wake but causes no lasting harm.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "mental",
+              "occult"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "d8SbbXpNrEw5B59h",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "FyD6CrS4qer3mcmS"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Moderate Alchemist's Fire",
+        "sort": 2900000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 19
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d8",
+              "damageType": "fire"
+            },
+            "1": {
+              "category": "persistent",
+              "damage": "2",
+              "damageType": "fire"
+            },
+            "2": {
+              "category": "splash",
+              "damage": "2",
+              "damageType": "fire"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": 30,
+            "max": null
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "splash"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "hxn8FKFGSiMxufdU",
+        "img": "systems/pf2e/icons/actions/TwoActions.webp",
+        "name": "Nightmarish Attack",
+        "sort": 3200000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 2
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> Etward has used Dream Invasion on the target at some point in the past</p>\n<hr />\n<p><strong>Effect</strong> Etward draws upon a target's deepest fears and capitalizes upon the nature of their nightmares in an attempt to do them grievous harm. He attempts a melee dagger Strike against a target, and as he does so, that target briefly sees Etward's appearance change to reflect their deepest fear. Someone who's afraid of fire might see Etward and his dagger catch aflame. A person who fears darkness might see Etward transform into a rolling wave of enveloping darkness. A character who's afraid of snakes might witness Etward's dagger and entire arm turn into a serpent. Use your knowledge of the character's past and the specific dream invasions they may have endured during this campaign to make each Nightmarish Attack feel unique and frightening. Etward inflicts an additional @Damage[5d6[mental]] if he hits with the dagger Strike, and his dagger strike gains the following additional failure effect.</p>\n<p><strong>Failure</strong> The target takes @Damage[2d6[mental]].</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "key": "RollOption",
+              "option": "nightmarish-attack",
+              "toggleable": true
+            },
+            {
+              "damageType": "mental",
+              "diceNumber": 5,
+              "dieSize": "d6",
+              "key": "DamageDice",
+              "predicate": [
+                "nightmarish-attack"
+              ],
+              "selector": "dagger-damage"
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "value": [
+              "illusion",
+              "mental",
+              "occult"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "nWDP5PwPU1QV33bU",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "WDzqikOc3XRjZpG2"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 2700000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 19
+          },
+          "damageRolls": {
+            "tOCNOaBEEIvjwatk": {
+              "damage": "2d4+4",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "magical",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "hxn8FKFGSiMxufdU",
+      "img": "systems/pf2e/icons/actions/TwoActions.webp",
+      "name": "Nightmarish Attack",
+      "sort": 3200000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> Etward has used Dream Invasion on the target at some point in the past</p>\n<hr />\n<p><strong>Effect</strong> Etward draws upon a target's deepest fears and capitalizes upon the nature of their nightmares in an attempt to do them grievous harm. He attempts a melee dagger Strike against a target, and as he does so, that target briefly sees Etward's appearance change to reflect their deepest fear. Someone who's afraid of fire might see Etward and his dagger catch aflame. A person who fears darkness might see Etward transform into a rolling wave of enveloping darkness. A character who's afraid of snakes might witness Etward's dagger and entire arm turn into a serpent. Use your knowledge of the character's past and the specific dream invasions they may have endured during this campaign to make each Nightmarish Attack feel unique and frightening. Etward inflicts an additional @Damage[5d6[mental]] if he hits with the dagger Strike, and his dagger strike gains the following additional failure effect.</p>\n<p><strong>Failure</strong> The target takes @Damage[2d6[mental]].</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [
+          {
+            "key": "RollOption",
+            "option": "nightmarish-attack",
+            "toggleable": true
+          },
+          {
+            "damageType": "mental",
+            "diceNumber": 5,
+            "dieSize": "d6",
+            "key": "DamageDice",
+            "predicate": [
+              "nightmarish-attack"
+            ],
+            "selector": "dagger-damage"
+          }
+        ],
+        "slug": null,
+        "traits": {
+          "value": [
+            "illusion",
+            "mental",
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Etward Ritalson",
+    "pack": "gatewalkers-bestiary",
+    "level": 9
+  },
+  "227": {
+    "others": [
+      {
+        "_id": "8xiF8WekgBHAnTXD",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Decaying Frost Fist",
+        "sort": 2000000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 28
+          },
+          "damageRolls": {
+            "JPiaCyI3dAQ08gJ9": {
+              "damage": "3d4+11",
+              "damageType": "bludgeoning"
+            },
+            "gSohxBJa0TJpoMXp": {
+              "damage": "1d4",
+              "damageType": "void"
+            },
+            "ttYvcHuiAnNkGJKu": {
+              "damage": "1d6",
+              "damageType": "cold"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "subjectToMAP": true,
+          "traits": {
+            "config": {},
+            "value": [
+              "agile",
+              "death",
+              "magical",
+              "unarmed",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "HUN3GPPb7EffrSVy",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Chill of Cocytus",
+        "sort": 2900000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>Meliar's unarmed attacks and mace gain the +2 greater striking decaying frost runes when used by him, and his Strikes gain the death trait.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "category": "persistent",
+              "critical": true,
+              "damageType": "void",
+              "diceNumber": 2,
+              "dieSize": "d4",
+              "hideIfDisabled": true,
+              "key": "DamageDice",
+              "label": "PF2E.WeaponPropertyRune.decaying.Name",
+              "predicate": [
+                {
+                  "or": [
+                    "unarmed",
+                    "item:slug:mace"
+                  ]
+                }
+              ],
+              "selector": "strike-damage"
+            },
+            {
+              "key": "Note",
+              "outcome": [
+                "criticalSuccess"
+              ],
+              "predicate": [
+                {
+                  "or": [
+                    "unarmed",
+                    "item:slug:mace"
+                  ]
+                }
+              ],
+              "selector": [
+                "strike-damage"
+              ],
+              "text": "PF2E.WeaponPropertyRune.decaying.Note.criticalSuccess",
+              "title": "PF2E.WeaponPropertyRune.decaying.Name"
+            },
+            {
+              "key": "Note",
+              "outcome": [
+                "criticalSuccess"
+              ],
+              "predicate": [
+                {
+                  "or": [
+                    "unarmed",
+                    "item:slug:mace"
+                  ]
+                }
+              ],
+              "selector": [
+                "strike-damage"
+              ],
+              "text": "PF2E.WeaponPropertyRune.frost.Note.criticalSuccess",
+              "title": "PF2E.WeaponPropertyRune.frost.Name"
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "SnViOjtyu4ZATbvi",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Borrow Time",
+        "sort": 2800000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>Meliar chooses two different creatures in his infernal tendrils aura. Each one must be either a devil or himself. One target loses 25 HP, and the other regains that many HP. Unwilling targets can negate the transfer with a successful @Check[fortitude|dc:39] save.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "divine",
+              "void"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "aQ6AiO5bTMZKMBXF",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Shattered Vessel",
+        "sort": 2700000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "deathNote": true,
+          "description": {
+            "value": "<p>When Meliar dies, the divine power barely contained within his body explodes outward, dealing @Damage[6d8[spirit]|options:area-damage] damage to each creature in a @Template[type:emanation|distance:30] (@Check[reflex|dc:33|basic] save).</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "divine",
+              "spirit",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "dayb6mTqyj3N06Yy",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Constant Spells",
+        "sort": 2300000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ConstantSpells]</p>"
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": "Pathfinder Monster Core"
+          },
+          "rules": [],
+          "slug": "constant-spells",
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "drh9PKER1CERAqp7",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "yUQJz3J5RSfH2MRd"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Decaying Frost Mace",
+        "sort": 1900000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 28
+          },
+          "damageRolls": {
+            "QZhvoy7jcKDaPumt": {
+              "damage": "3d10+11",
+              "damageType": "bludgeoning"
+            },
+            "axklQd7u3TK6MXsM": {
+              "damage": "1d4",
+              "damageType": "void"
+            },
+            "zwrkPY28PBWhZINE": {
+              "damage": "1d6",
+              "damageType": "cold"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": "mace",
+          "subjectToMAP": true,
+          "traits": {
+            "config": {},
+            "value": [
+              "death",
+              "magical",
+              "shove",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "h7lHE5CdT6d7AgXg",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Contractual Lifespan",
+        "sort": 2400000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>Meliar Aructus takes @Damage[25[untyped]] damage at the end of his turn if he Cast a Spell, used Borrow Time, or made a Strike that turn. This damage ignores resistance.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "hmXhflKc2P13Sq89",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Hellfire Pulse",
+        "sort": 2100000,
+        "system": {
+          "action": "strike",
+          "area": null,
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 0
+          },
+          "damageRolls": {
+            "KAPfHQwQDqHPoAyu": {
+              "damage": "3d6",
+              "damageType": "fire"
+            },
+            "zeQqWQdOcialburD": {
+              "damage": "2d8",
+              "damageType": "spirit"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": null,
+            "max": 120
+          },
+          "rules": [],
+          "slug": null,
+          "subjectToMAP": true,
+          "traits": {
+            "config": {},
+            "value": [
+              "death",
+              "fire",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "pcTY3KpcRgGy5qa7",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Mark of the Devil",
+        "sort": 2600000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>Whoever kills Meliar must succeed at a @Check[will|dc:35] save or be visibly marked as anathema to Asmodeus. They gain weakness 10 to unholy damage and take a –2 circumstance penalty to Charisma-based skill checks against followers of Asmodeus. The DCs of checks to [[/act gather-information]] about or [[/act track]] the marked creature are reduced by 2. The mark can't be hidden.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "curse",
+              "divine"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "u0rPOq4R8Vt7MsqK",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "At-Will Spells",
+        "sort": 2200000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.AtWillSpells]</p>"
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": "Pathfinder Monster Core"
+          },
+          "rules": [],
+          "slug": "at-will-spells",
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "urEROPULy1niKtrf",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Infernal Tendrils",
+        "sort": 2500000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>30 feet.</p>\n<p>When a creature in the aura would be healed by a vitality effect, the healing is reduced by 15, and Meliar Aructus regains @Damage[15[healing]] Hit Points.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "key": "Aura",
+              "radius": 30,
+              "traits": [
+                "divine",
+                "void"
+              ]
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "value": [
+              "aura",
+              "divine",
+              "void"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "SnViOjtyu4ZATbvi",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Borrow Time",
+      "sort": 2800000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Meliar chooses two different creatures in his infernal tendrils aura. Each one must be either a devil or himself. One target loses 25 HP, and the other regains that many HP. Unwilling targets can negate the transfer with a successful @Check[fortitude|dc:39] save.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "divine",
+            "void"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Meliar Aructus",
+    "pack": "hells-destiny-bestiary",
+    "level": 15
+  },
+  "273": {
+    "others": [
+      {
+        "_id": "7VcqKq1kJG1lIikf",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.menace-under-otari-bestiary.Actor.7EuWv6tGtOASvzbG.Item.AwAca1cY9Y1Fj5kZ"
+        },
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Light Blindness",
+        "sort": 400000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>When first exposed to bright light, the caligni can't see until the end of their next turn. All squares are difficult terrain for them, and they take a -4 status penalty to Perception. If they try to attack a creature, the attack fails unless they succeed at a @Check[flat|dc:11]. Light doesn't blind them again for 1 hour.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "QjnLmzeg0j3A55TJ",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 300000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 10
+          },
+          "damageRolls": {
+            "WcL1p5cmnNz4ethT": {
+              "damage": "1d4+4",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "thrown-10",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "ZbD9TnQEJRZkJH2M",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.menace-under-otari-bestiary.Actor.Rr1wwJ1jIIhRZbXh.Item.WmxT51qlRDtAKJVg"
+        },
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Darkening Poison",
+        "sort": 600000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The next time the skulker deals damage with a dagger Strike, the target must succeed at a @Check[fortitude|dc:16|traits:damaging-effect] save or take @Damage[1d8[poison]] damage and treat all creatures as @UUID[Compendium.pf2e.conditionitems.Item.DmAIPqOBomZ7H95W]{Concealed} for 1 round.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "poison"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "crSYz5UU8mC8VObz",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.qCCLZhnp2HhP3Ex6"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Sneak Attack",
+        "sort": 700000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The caligni skulker deals an extra 1d6 damage to creatures that have the @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} condition.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [
+            {
+              "diceNumber": 1,
+              "dieSize": "d6",
+              "key": "DamageDice",
+              "predicate": [
+                "target:condition:off-guard"
+              ],
+              "selector": "strike-damage"
+            },
+            {
+              "key": "RollOption",
+              "label": "PF2E.SpecificRule.TOTMToggle.OffGuard",
+              "option": "target:condition:off-guard",
+              "toggleable": "totm"
+            }
+          ],
+          "slug": "darkvision",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "tnrpIta4aIaPM8BC",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Final Night",
+        "sort": 500000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "deathNote": true,
+          "description": {
+            "value": "<p>When a caligni skulker dies, their body dissolves fog of inky darkness. All light sources within @Template[emanation|distance:20]{20 feet} are extinguished. Any light spells in the area go out for 1 round.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "vEjDAh49iO9W59cV",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dagger",
+        "sort": 200000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 10
+          },
+          "damageRolls": {
+            "8yDa9k8clqxYoa7a": {
+              "damage": "1d4+4",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "ZbD9TnQEJRZkJH2M",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": "Compendium.pf2e.menace-under-otari-bestiary.Actor.Rr1wwJ1jIIhRZbXh.Item.WmxT51qlRDtAKJVg"
+      },
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Darkening Poison",
+      "sort": 600000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The next time the skulker deals damage with a dagger Strike, the target must succeed at a @Check[fortitude|dc:16|traits:damaging-effect] save or take @Damage[1d8[poison]] damage and treat all creatures as @UUID[Compendium.pf2e.conditionitems.Item.DmAIPqOBomZ7H95W]{Concealed} for 1 round.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "poison"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "effects": []
+    },
+    "actor": "Caligni Skulker (BB)",
+    "pack": "menace-under-otari-bestiary",
+    "level": 2
+  },
+  "274": {
+    "others": [
+      {
+        "_id": "Q9wVJovove8AZYR8",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.qCCLZhnp2HhP3Ex6"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Sneak Attack",
+        "sort": 800000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>The caligni hunter deals an extra 1d6 damage to creatures that have the @UUID[Compendium.pf2e.conditionitems.Item.AJh5ex99aV6VTggg]{Off-Guard} condition.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [
+            {
+              "diceNumber": 1,
+              "dieSize": "d6",
+              "key": "DamageDice",
+              "predicate": [
+                "target:condition:off-guard"
+              ],
+              "selector": "strike-damage"
+            },
+            {
+              "key": "RollOption",
+              "label": "PF2E.SpecificRule.TOTMToggle.OffGuard",
+              "option": "target:condition:off-guard",
+              "toggleable": "totm"
+            }
+          ],
+          "slug": "darkvision",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "WmxT51qlRDtAKJVg",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Darkening Poison",
+        "sort": 1000000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The next time the hunter deals damage with a shortsword Strike, the target must succeed at a @Check[fortitude|dc:16|traits:damaging-effect] save or take @Damage[1d8[poison]] damage and treat all creatures as @UUID[Compendium.pf2e.conditionitems.Item.DmAIPqOBomZ7H95W]{Concealed} for 1 round.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "poison"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "ehU3hdJiZTLT1KBc",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.menace-under-otari-bestiary.Actor.7EuWv6tGtOASvzbG.Item.AwAca1cY9Y1Fj5kZ"
+        },
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Light Blindness",
+        "sort": 700000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>When first exposed to bright light, the caligni can't see until the end of their next turn. All squares are difficult terrain for them, and they take a -4 status penalty to Perception. If they try to attack a creature, the attack fails unless they succeed at a @Check[flat|dc:11]. Light doesn't blind them again for 1 hour.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "ffRFGEKgA5iV2ufz",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.menace-under-otari-bestiary.Actor.7EuWv6tGtOASvzbG.Item.2pO6VcGfPiv4rlTn"
+        },
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Final Fate",
+        "sort": 900000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "deathNote": true,
+          "description": {
+            "value": "<p>When a caligni hunter dies, their body explodes. All creatures within @Template[emanation|distance:20]{20 feet} must take @Damage[5d6[fire]|options:area-damage]. Each creature in the area must attempt a @Check[reflex|dc:19|basic|options:area-effect] save.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "uUiu9Qj74wCa27mM",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Shortsword",
+        "sort": 600000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": [
+              "darkening-poison"
+            ]
+          },
+          "bonus": {
+            "value": 13
+          },
+          "damageRolls": {
+            "1rGiMmZApuasDR4Z": {
+              "damage": "1d6+7",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "versatile-s"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "WmxT51qlRDtAKJVg",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Darkening Poison",
+      "sort": 1000000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The next time the hunter deals damage with a shortsword Strike, the target must succeed at a @Check[fortitude|dc:16|traits:damaging-effect] save or take @Damage[1d8[poison]] damage and treat all creatures as @UUID[Compendium.pf2e.conditionitems.Item.DmAIPqOBomZ7H95W]{Concealed} for 1 round.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "poison"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Caligni Hunter (BB)",
+    "pack": "menace-under-otari-bestiary",
+    "level": 4
+  },
+  "285": {
+    "others": [
+      {
+        "_id": "0HvnYkNIrVnSEnCr",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.kakyXBG5WA8c6Zfd"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Constant Spells",
+        "sort": 1700000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ConstantSpells]</p>"
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": "Pathfinder Monster Core"
+          },
+          "rules": [],
+          "slug": "constant-spells",
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "CDbIIBvK8gqyuK7r",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Drowning Melody",
+        "sort": 1800000,
+        "system": {
+          "actionType": {
+            "value": "reaction"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p><strong>Trigger</strong> The merfolk or a creature under the effect of their Storm Song within 60 feet is targeted by a spell or auditory effect</p><hr /><p><strong>Effect</strong> The merfolk sings a warbling tune reminiscent of a drowning creature. They attempt a @Check[performance] check to counteract the triggering spell or effect. The merfolk can't use this ability again for [[/gmr 1d4 #Recharge Drowning Melody]]{1d4 rounds}.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "auditory",
+              "occult"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "bMO9D5neYQp65YQX",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Storm Song",
+        "sort": 1900000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The merfolk sings a discordant tune that buffets the senses like a raging thunderstorm. Non-merfolk creatures in a @Template[type:emanation|distance:120] must attempt a @Check[will|dc:25] save or become @UUID[Compendium.pf2e.conditionitems.Item.yblD8fOR1J8rDwEQ]{Confused} for 1 round. The creature can't target merfolk while confused in this way. If the merfolk uses this ability again on subsequent rounds, they extend the duration by 1 round for all affected creatures. Once a creature succeeds at any save against Storm Song, that creature is temporarily immune to Storm Song for 24 hours.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "auditory",
+              "concentrate",
+              "emotion",
+              "incapacitation",
+              "mental",
+              "occult"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "pJ298TIVGNhJmcOn",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 1600000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 13
+          },
+          "damageRolls": {
+            "eNdlLLTvKBAtdBeD": {
+              "damage": "2d6+6",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "CDbIIBvK8gqyuK7r",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Drowning Melody",
+      "sort": 1800000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "defensive",
+        "description": {
+          "value": "<p><strong>Trigger</strong> The merfolk or a creature under the effect of their Storm Song within 60 feet is targeted by a spell or auditory effect</p><hr /><p><strong>Effect</strong> The merfolk sings a warbling tune reminiscent of a drowning creature. They attempt a @Check[performance] check to counteract the triggering spell or effect. The merfolk can't use this ability again for [[/gmr 1d4 #Recharge Drowning Melody]]{1d4 rounds}.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "auditory",
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Merfolk Wavecaller",
+    "pack": "myth-speaker-bestiary",
+    "level": 7
+  },
+  "443": {
+    "others": [
+      {
+        "_id": "MJ00yNypQKm6JLmB",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 1400000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 18
+          },
+          "damageRolls": {
+            "aocqzbhfibm62sk68x09": {
+              "damage": "2d4+6",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "magical",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "REiNYp4cWbH6OcX2",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.kquBnQ0kObZztnBc"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "+3 Status to All Saves vs. Divine Magic",
+        "sort": 1600000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "key": "FlatModifier",
+              "predicate": [
+                "item:trait:divine"
+              ],
+              "selector": "saving-throw",
+              "type": "status",
+              "value": 3
+            }
+          ],
+          "slug": "1-status-to-all-saves-vs-magic",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "bYG1y6PsSmulLnqZ",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.eQM5hQ1W3d1uen97"
+        },
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Change Shape",
+        "sort": 1800000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The blood-gorged dandasuka takes on the appearance of any Small humanoid. This doesn't change the dandasuka's Speed or its attack and damage modifiers with its Strikes, but it might change the damage type its Strikes deal (typically to bludgeoning). It typically loses its fangs Strike unless the humanoid form has fangs or a similar unarmed attack.</p><hr /><p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "change-shape",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "concentrate",
+              "occult",
+              "polymorph"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "ce9aKxH1S1gitPNO",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fangs",
+        "sort": 1300000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 18
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d6+5",
+              "damageType": "piercing"
+            },
+            "1": {
+              "category": "persistent",
+              "damage": "1d8",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "finesse",
+              "magical"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "hwkWT1fb0p0PLPr4",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Bloody Mist",
+        "sort": 1700000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Frequency</strong> once per round</p>\n<p><strong>Requirements</strong> The blood-gorged dandasuka has taken a drink of blood in the last 2 rounds</p><hr /><p><strong>Effect</strong> The blood-gorged dandasuka sprays bloody spit at the face of a single target within 10 feet. The target takes @Damage[1d6[poison]] damage (@Check[fortitude|dc:25] save) and is @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} for 1 round. On a critical failure, the target also takes @Damage[1d6[persistent,poison]] damage.</p>"
+          },
+          "frequency": {
+            "max": 1,
+            "per": "round"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "kswB083sGau5ZaJ5",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.kquBnQ0kObZztnBc"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "+2 Status to All Saves vs. Magic",
+        "sort": 1500000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "key": "FlatModifier",
+              "predicate": [
+                "item:magical"
+              ],
+              "selector": "saving-throw",
+              "type": "status",
+              "value": 2
+            }
+          ],
+          "slug": "1-status-to-all-saves-vs-magic",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "hwkWT1fb0p0PLPr4",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Bloody Mist",
+      "sort": 1700000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> once per round</p>\n<p><strong>Requirements</strong> The blood-gorged dandasuka has taken a drink of blood in the last 2 rounds</p><hr /><p><strong>Effect</strong> The blood-gorged dandasuka sprays bloody spit at the face of a single target within 10 feet. The target takes @Damage[1d6[poison]] damage (@Check[fortitude|dc:25] save) and is @UUID[Compendium.pf2e.conditionitems.Item.XgEqL1kFApUbl5Z2]{Blinded} for 1 round. On a critical failure, the target also takes @Damage[1d6[persistent,poison]] damage.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "round"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Well-Fed Dandasuka",
+    "pack": "pfs-season-5-bestiary",
+    "level": 7
+  },
+  "519": {
+    "others": [
+      {
+        "_id": "7qrs42Ijk5NMXyQB",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.4Ho2xMPEC05aSxzr"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Greater Darkvision",
+        "sort": 3100000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.GreaterDarkvision]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "greater-darkvision",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "Cl6GJzwNgw6DJ6Ot",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Staff of Power",
+        "sort": 3600000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>Lorthact's staff of power is tipped with a pair of metal tines that grant the weapon the versatile piercing trait.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "Je1VKuRyHarQrZQg",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "GlAQaITVxjdkPpjx"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Staff",
+        "sort": 2900000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "thought-theft"
+            ]
+          },
+          "bonus": {
+            "value": 32
+          },
+          "damageRolls": {
+            "60jmewet39m7ja1hbjeq": {
+              "damage": "3d4+14",
+              "damageType": "bludgeoning"
+            },
+            "uvz4ldfh1d9jkuttuu7e": {
+              "damage": "2d8",
+              "damageType": "mental"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "two-hand-d8",
+              "unholy",
+              "versatile-p"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "JtfWvbUKMQkJN9ei",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 3000000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "thought-theft"
+            ]
+          },
+          "bonus": {
+            "value": 30
+          },
+          "damageRolls": {
+            "fc5kpbakytfpqf9bjvup": {
+              "damage": "3d4+14",
+              "damageType": "slashing"
+            },
+            "ds23hkpklj0wfupwls4f": {
+              "damage": "2d8",
+              "damageType": "mental"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "magical",
+              "unarmed",
+              "unholy"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "KfKULUt391J8LQlx",
+        "img": "systems/pf2e/icons/actions/ThreeActions.webp",
+        "name": "Arcane Absorption",
+        "sort": 3300000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 3
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p><strong>Requirements</strong> Any creature adjacent to Lorthact is @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied}, capable of casting prepared arcane spells, and is either @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized}, @UUID[Compendium.pf2e.conditionitems.Item.fBnFDH2MTzgFijKf]{Unconscious}, or willing</p>\n<hr />\n<p><strong>Effect</strong> Lorthact attempts to drain a 1st- through 8th-rank prepared spell from the target, who can resist with a successful @Check[will|dc:37] saving throw. On a failure or against a willing target, the prepared arcane spell is transferred from that creature as if it were cast, and Lorthact immediately prepares that spell in the same rank slot. If he already had a spell prepared in that slot, the previously prepared spell is lost. That creature is then immune to Arcane Absorption for 24 hours.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "arcane",
+              "manipulate",
+              "mental"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "VRoeMeRCj5w5DL9k",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Arcane Spellcaster",
+        "sort": 3400000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>As long as Lorthact has one arcane spell prepared in this way, all arcane spells are on his spell list, which allows him to activate items such as scrolls, wands, and staves. He can recharge his staff of power as a prepared spellcaster by using his arcane spell slots. He has one spell slot to prepare arcane spells of each level from 1st to 8th, and can prepare any Common arcane spell in these slots during his daily preparations. The spells listed above represent those he most typically prepares, but given time, he can adjust this selection as needed for the task at hand.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "W5Ge6nmNIUsp7wN2",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Scholastic Masquerade",
+        "sort": 3500000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>Lorthact takes on the appearance of Volshyenek Ornelos or reverts to his true form. In Volshyenek's form, he loses his fly Speed and claw Strikes, doesn't inflict additional mental damage with his Strikes, and reduces his AC to 34. He gains a +4 status bonus on Deception checks to appear human in this guise.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "arcane",
+              "concentrate",
+              "polymorph"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "q4JMMuE7WoiQz96j",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Thought Theft",
+        "sort": 3700000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>Any creature that takes mental damage from Lorthact's claws or staff must succeed at a @Check[will|dc:37] save or become @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 1} (@UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied 2} on a critical failure). Further mental damage dealt by Lorthact increases the value of the stupefied condition by 1 on a failed save to a maximum of stupefied 4. Whenever Lorthact causes a creature to become stupefied in this way, he absorbs some of those thoughts and gains a +1 status bonus on all Will saving throws and Intelligence-, Wisdom-, or Charisma-based skill checks until the end of his next turn.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "curse",
+              "divine",
+              "mental"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "tWwxzUbq7JpnO1lS",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Divination Immunity",
+        "sort": 3200000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>As a side effect of existing slightly outside the normal time stream, Lorthact is difficult to detect via divination spells and abilities. These effects function as though Lorthact and items he carries are not present, and those specifically targeting him, such as scrying, fail entirely unless the source of the divination is a higher level than Lorthact-in which case they succeed only if the caster succeeds at a @Check[flat|dc:16|traits:secret]{secret flat check}.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "KfKULUt391J8LQlx",
+      "img": "systems/pf2e/icons/actions/ThreeActions.webp",
+      "name": "Arcane Absorption",
+      "sort": 3300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 3
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> Any creature adjacent to Lorthact is @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupefied}, capable of casting prepared arcane spells, and is either @UUID[Compendium.pf2e.conditionitems.Item.eIcWbB5o3pP6OIMe]{Immobilized}, @UUID[Compendium.pf2e.conditionitems.Item.fBnFDH2MTzgFijKf]{Unconscious}, or willing</p>\n<hr />\n<p><strong>Effect</strong> Lorthact attempts to drain a 1st- through 8th-rank prepared spell from the target, who can resist with a successful @Check[will|dc:37] saving throw. On a failure or against a willing target, the prepared arcane spell is transferred from that creature as if it were cast, and Lorthact immediately prepares that spell in the same rank slot. If he already had a spell prepared in that slot, the previously prepared spell is lost. That creature is then immune to Arcane Absorption for 24 hours.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "arcane",
+            "manipulate",
+            "mental"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Lorthact",
+    "pack": "shadows-at-sundown-bestiary",
+    "level": 16
+  },
+  "545": {
+    "others": [
+      {
+        "_id": "276uGZ3JI9bINWVh",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.4Ho2xMPEC05aSxzr"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Greater Darkvision",
+        "sort": 1500000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.GreaterDarkvision]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "greater-darkvision",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "4t6lOiLhCYAlFpnf",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "KZzyHm7js7K7teh0"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Greatsword",
+        "sort": 1200000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "bloodbird"
+            ]
+          },
+          "bonus": {
+            "value": 40
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "4d12+16",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "magical",
+              "versatile-p"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "5YGPeCSsTq71DxAb",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Souleater",
+        "sort": 2200000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>If the vilderavn kills a humanoid target with a critical hit using their Jaws Strike, they rip out and devour the target's heart and soul as part of the attack. While the target is dead, the vilderavn can Change Shape into the target's form, gaining a +4 status bonus to Deception checks to impersonate the target. If magic would resurrect the creature, the caster must succeed at a DC 44 counteract check to extract the target's soul from the vilderavn; otherwise, the spell fails.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [
+            {
+              "domain": "skill-check",
+              "key": "RollOption",
+              "option": "souleater",
+              "toggleable": true
+            },
+            {
+              "key": "FlatModifier",
+              "predicate": [
+                "souleater",
+                "action:impersonate"
+              ],
+              "selector": "deception",
+              "type": "status",
+              "value": 4
+            }
+          ],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "occult"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "7M6TofwZ6Yvd0iw4",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.eQM5hQ1W3d1uen97"
+        },
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Change Shape",
+        "sort": 2100000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The vilderavn takes on the appearance of a Small or Medium humanoid, wolf, dire wolf, or hybrid with both raven and wolf parts. The vilderavn can only use their jaws attack when in a form with a wolf's head, and their talon attack in a form with raven qualities. They can instead assume their raven knight form: a Medium humanoid in black full plate carrying a greatsword. They can use their jaws or talon Strikes only in a form that has that body part, and their greatsword only in knight form.</p>\n<hr />\n<p>@Localize[PF2E.NPC.Abilities.Glossary.ChangeShape]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "change-shape",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "concentrate",
+              "occult",
+              "polymorph"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "9WYmk5gm1kpKey4j",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.hFtNbo1LKYCoDy2O"
+        },
+        "img": "systems/pf2e/icons/actions/Reaction.webp",
+        "name": "Attack of Opportunity",
+        "sort": 1700000,
+        "system": {
+          "actionType": {
+            "value": "reaction"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.AttackOfOpportunity]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "attack-of-opportunity",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "EcU0YXprTtXbRRmY",
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Bloodbird",
+        "sort": 2000000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>A creature hit by a vilderavn's melee attack becomes cursed. It takes @Damage[2d6[bleed]] that's difficult to stanch. The DC to stop the bleeding using @UUID[Compendium.pf2e.actionspf2e.Item.MHLuKy4nQO2Z4Am1]{Administer First Aid} is 41, and healing the creature to full HP doesn't automatically end the bleeding. Removing the curse ends the bleeding.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": "bloodbird",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "curse",
+              "occult"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "GWKCP70pS87RXrFP",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.etMnv73EIdEZrYYu"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Aura of Disquietude",
+        "sort": 1800000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p>30 feet. @Check[will|dc:41|options:area-effect,inflicts:frightened]</p>\n<p>As @UUID[Compendium.pf2e.bestiary-ability-glossary-srd.Item.etMnv73EIdEZrYYu]{Frightful Presence}, plus a creature frightened by the aura becomes suspicious: it doesn't count any other creature as its ally and can't @UUID[Compendium.pf2e.actionspf2e.Item.HCl3pzVefiv9ZKQW]{Aid} or flank. On a critical failure, the creature also can't be a willing target for harmless or helpful magic.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.3oF2DVXCmJ7VloBb]{Effect: Aura of Disquietude}</p>\n<hr />\n<p>@Localize[PF2E.NPC.Abilities.Glossary.FrightfulPresence]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [
+            {
+              "key": "Aura",
+              "radius": 30,
+              "slug": "aura-of-disquietude",
+              "traits": [
+                "emotion",
+                "fear",
+                "mental"
+              ]
+            }
+          ],
+          "slug": "frightful-presence",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "emotion",
+              "fear",
+              "mental"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "OK5mcs3GjpZRifx9",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Jaws",
+        "sort": 1300000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "bloodbird"
+            ]
+          },
+          "bonus": {
+            "value": 37
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "4d6+16",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "magical",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "Q0ht4zMwYUxnPqb1",
+        "img": "systems/pf2e/icons/default-icons/action.svg",
+        "name": "Maintain Fate",
+        "sort": 1900000,
+        "system": {
+          "actionType": {
+            "value": "reaction"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "defensive",
+          "description": {
+            "value": "<p><strong>Trigger</strong> The Keeper would be subjected to a misfortune effect, become @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed}, or become @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned}.</p>\n<hr />\n<p><strong>Effect</strong> The Keeper manipulates reality to maintain control of her own destiny and twists the fate of those that dared tamper with her own. The Keeper disrupts the triggering effect and becomes @UUID[Compendium.pf2e.conditionitems.Item.nlCjDvLMf2EkV2dl]{Quickened} until the end of her next turn. She can use the extra action to Fly, Step, Stride, or Strike. If the effect originated from a creature, such as an enemy casting slow on the Keeper, that creature is targeted with an ill omen spell. The creature must attempt a @Check[will|dc:44] save to determine the effects of the spell.</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "occult"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "jveVL0lDMa0EIIx6",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.kakyXBG5WA8c6Zfd"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Constant Spells",
+        "sort": 1600000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.ConstantSpells]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "constant-spells",
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "tpcpAmqxc53jhCQ7",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Talon",
+        "sort": 1400000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "bloodbird"
+            ]
+          },
+          "bonus": {
+            "value": 37
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "4d6+16",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "magical",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "Q0ht4zMwYUxnPqb1",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Maintain Fate",
+      "sort": 1900000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "defensive",
+        "description": {
+          "value": "<p><strong>Trigger</strong> The Keeper would be subjected to a misfortune effect, become @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed}, or become @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned}.</p>\n<hr />\n<p><strong>Effect</strong> The Keeper manipulates reality to maintain control of her own destiny and twists the fate of those that dared tamper with her own. The Keeper disrupts the triggering effect and becomes @UUID[Compendium.pf2e.conditionitems.Item.nlCjDvLMf2EkV2dl]{Quickened} until the end of her next turn. She can use the extra action to Fly, Step, Stride, or Strike. If the effect originated from a creature, such as an enemy casting slow on the Keeper, that creature is targeted with an ill omen spell. The creature must attempt a @Check[will|dc:44] save to determine the effects of the spell.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "The Keeper",
+    "pack": "stolen-fate-bestiary",
+    "level": 21
+  }
+}
