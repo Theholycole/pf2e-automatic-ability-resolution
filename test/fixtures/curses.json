@@ -1,0 +1,323 @@
+{
+  "132": {
+    "item": {
+      "_id": "tt9zjjDEJVENUiuV",
+      "img": "systems/pf2e/icons/actions/ThreeActions.webp",
+      "name": "Curse of the Grave",
+      "sort": 1300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 3
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The grave hag names a single creature within 30 feet; that creature must succeed at a @Check[will|dc:28] save or be afflicted with a grave curse equal to the hag's level. The curse lasts until the hag chooses to end it or is slain, rather than by returning items. Regardless of the save result, the target is then temporarily immune to the hag's grave curse for 24 hours.</p>\n<hr />\n<p><strong>Effect</strong> You are hounded by undead creatures of the same level as the curse. Every night, you must attempt a @Check[flat|dc:15] check. On a failure, an incorporeal undead manifests to hassle and harry you throughout the night, retreating before it can take much damage and often preventing you from gaining a full night's rest. Whenever you enter a graveyard or other area where bodies are buried, you must succeed at the same flat check or a body animates as a corporeal undead (typically a skeleton or zombie) to attack you.</p>\n<p>These undead are temporary and exist only to harry you; if you take control of the undead, move on, or otherwise avoid their attacks, incorporeal undead discorporate and corporeal undead collapse into ordinary corpses. The curse can be removed by returning the stolen items to their resting place.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "curse",
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Grave Hag",
+    "pack": "blood-lords-bestiary",
+    "others": []
+  },
+  "151": {
+    "item": {
+      "_id": "luzb0P0GAIgFEHxS",
+      "img": "systems/pf2e/icons/actions/TwoActions.webp",
+      "name": "Curse of Defiled Idols",
+      "sort": 2400000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 2
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Recalling the cruelty of the foul ritual that birthed it, the herecite curses an enemy with a fragment of its blasphemy. The herecite targets one creature within 30 feet, which must attempt a @Check[will|dc:29] save. On a failure, the creature is cursed. As long as the creature is cursed, any art object, symbol, or implement of religious significance in the creature's possession-such as a divine spellcasting focus, holy text, fetish, or rendering of a deity-becomes physically corrupted in a way that debases the deity's tenets (a depiction of Shelyn's songbird, for example, might lose its beautiful plumage to reveal a hideous skeletal form beneath). While these items continue to function normally, the cursed creature is @UUID[Compendium.pf2e.conditionitems.Item.e1XGnhKNSQIm5IXg]{Stupified 2} as long as it possesses an object corrupted in this fashion. The creature can cast off its corrupted objects to remove the stupefied condition, but any new religious objects it takes into its possession become similarly corrupted. The curse can be lifted by a remove curse spell or by an atone ritual. After a creature is targeted with this ability, regardless of whether it was affected, it becomes immune to herecites' Curse of Defiled Idols for 1 day.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "curse",
+            "divine",
+            "evil"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Herecite of Zevgavizeb",
+    "pack": "extinction-curse-bestiary",
+    "others": []
+  },
+  "159": {
+    "item": {
+      "_id": "zDG10Ne7cluh9cw0",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Black Cat Curse",
+      "sort": 3900000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> once per round</p>\n<p><strong>Requirements</strong> Mistress Dusklight must have fewer than 98 Hit Points</p>\n<hr />\n<p><strong>Effect</strong> Mistress Dusklight spews a hatefully uttered curse at one creature within 30 feet that she can see. If the target fails a @Check[will|dc:32] save, whenever it attempts an attack roll or saving throw, it must roll twice and use the lower result. The target is then temporarily immune for 24 hours. The curse persists until it is removed or the target succeeds a later saving throw against it. The victim can attempt a new @Check[will|dc:32] save once per hour to end the curse.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.8z4Q84UlS8cMYVWu]{Effect: Black Cat Curse}</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "round",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "auditory",
+            "curse",
+            "mental",
+            "misfortune",
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Mistress Dusklight",
+    "pack": "extinction-curse-bestiary",
+    "others": [],
+    "effect": {
+      "collection": "items",
+      "_id": "8z4Q84UlS8cMYVWu",
+      "img": "systems/pf2e/icons/spells/fey-disapperance.webp",
+      "name": "Effect: Black Cat Curse",
+      "system": {
+        "description": {
+          "value": "<p>Whenever you attempt an attack roll or saving throw, you must roll twice and use the lower result.</p>"
+        },
+        "duration": {
+          "expiry": null,
+          "sustained": false,
+          "unit": "unlimited",
+          "value": -1
+        },
+        "level": {
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": "Pathfinder #152: Legacy of the Lost God"
+        },
+        "rules": [
+          {
+            "keep": "lower",
+            "key": "RollTwice",
+            "removeAfterRoll": false,
+            "selector": [
+              "attack",
+              "saving-throw"
+            ]
+          }
+        ],
+        "start": {
+          "initiative": null,
+          "value": 0
+        },
+        "tokenIcon": {
+          "show": true
+        },
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "slug": "effect-black-cat-curse",
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "effect",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": "Compendium.pf2e.bestiary-effects.Item.8z4Q84UlS8cMYVWu"
+      },
+      "effects": []
+    }
+  },
+  "292": {
+    "item": {
+      "_id": "0atuz9r7fy2l37ep",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Resentful Possession",
+      "sort": 700000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Frequency</strong> once per round</p><hr /><p><strong>Effect</strong> The gray death chooses a living creature within 30 feet. The target must succeed at a @Check[will|dc:42] save or a fragment of embittered soul-stuff lodges within the target's spirit and turns it against its allies. While the target has this fragment, it doesn't count as anyone's ally for the purposes of providing flanking, and a would-be ally casting a spell that normally works only on an ally on the creature must succeed at a DC 42 counteract check (level 20) or the spell has no effect. The fragment fades after 24 hours.</p>"
+        },
+        "frequency": {
+          "max": 1,
+          "per": "round",
+          "value": 1
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "curse",
+            "mental",
+            "occult",
+            "possession"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Gray Death",
+    "pack": "night-of-the-gray-death-bestiary",
+    "others": []
+  },
+  "433": {
+    "item": {
+      "_id": "tt9zjjDEJVENUiuV",
+      "img": "systems/pf2e/icons/actions/ThreeActions.webp",
+      "name": "Curse of the Grave",
+      "sort": 2800000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 3
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The grave hag names a single creature within 30 feet; that creature must succeed at a @Check[will|dc:30] save or be afflicted with a grave curse equal to the hag's level. The curse lasts until the hag chooses to end it or is slain, rather than by returning items. Regardless of the save result, the target is then temporarily immune to the hag's grave curse for 24 hours.</p>\n<hr />\n<p><strong>Effect</strong> You are hounded by undead creatures of the same level as the curse. Every night, you must attempt a @Check[flat|dc:15] check. On a failure, an incorporeal undead manifests to hassle and harry you throughout the night, retreating before it can take much damage and often preventing you from gaining a full night's rest. Whenever you enter a graveyard or other area where bodies are buried, you must succeed at the same flat check or a body animates as a corporeal undead (typically a skeleton or zombie) to attack you.</p>\n<p>These undead are temporary and exist only to harry you; if you take control of the undead, move on, or otherwise avoid their attacks, incorporeal undead discorporate and corporeal undead collapse into ordinary corpses. The curse can be removed by returning the stolen items to their resting place.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "curse",
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Coven Grave Hag",
+    "pack": "pfs-season-4-bestiary",
+    "others": []
+  }
+}

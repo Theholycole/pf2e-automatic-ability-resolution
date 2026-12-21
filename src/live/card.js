@@ -291,6 +291,14 @@ export function cardHTML(state) {
         ? `<footer class="aar-controls">${state.plan?.trigger?.followUp?.strict || state.plan?.trigger?.nextHit || state.plan?.lockTargets ? "" : `<button type="button" data-aar-action="targets" data-gm-only="true">${state.plan?.targeting?.around || state.plan?.targeting?.inSpace ? "Refresh area" : "Use my targets"}</button>`}${state.check.kind === "automatic" ? "" : `<button type="button" data-aar-action="roll-all" data-gm-only="true"${state.targets.some((target) => !target.degree) ? "" : " disabled"}>Roll the rest</button>`}<button type="button" data-aar-action="apply" data-gm-only="true"${allRolled(state) ? "" : " disabled"}>Apply</button></footer>`
         : "";
     // (Recheck 4: a later save that couldn't be posted — the GM's button to post just that.)
+    const curseEvents = state.status === "applied" && state.curseId ? {
+        grave: { night: "Night", burial: "Enter burial site", release: "Hag releases curse or dies" },
+        idols: { objects: "Update religious objects" },
+        cat: { hour: "Hourly Will save" },
+        fragment: { spell: "Ally-only spell counteract" }
+    }[state.plan?.curse?.kind] : null;
+    const curse = Object.entries(curseEvents ?? {}).map(([event, label]) =>
+        `<button type="button" data-aar-action="curse-${event}" data-gm-only="true">${label}</button>`).join("");
     const plague = state.status === "applied" && state.plan?.exposure === "plague" && !state.plagueReturn
         ? state.targets.filter(row => ["failure", "criticalFailure"].includes(row.degree)).map(row =>
             `<button type="button" data-aar-action="plague-return" data-target-id="${escape(row.id)}" data-gm-only="true">Confirm first plague death — ${escape(row.name)}</button>`).join("") : "";
@@ -314,7 +322,7 @@ export function cardHTML(state) {
     const typePicker = !types.length ? ""
         : state.status === "open" ? `<p class="aar-actions">Damage type: ${types.map((type) => `<button type="button" data-aar-action="damage-type" data-type="${escape(type)}" data-gm-only="true"${type === chosenType ? ' class="aar-chosen" disabled' : ""}>${escape(type)}</button>`).join("")}</p>`
         : `<p class="aar-actions">As ${escape(chosenType)} damage</p>`;
-    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${limits}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}${plague}</section>`;
+    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${limits}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}${plague}${curse}</section>`;
 }
 
 // An effect card: the effect, who gets it, the targets (allies marked), Apply.

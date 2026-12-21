@@ -14,6 +14,7 @@ import { multiSave } from "./multi-save.js";
 import { gmFallback } from "./gm-fallback.js";
 import { gmDecided } from "./gm-decided.js";
 import { secretCheck } from "./secret-checks.js";
+import { curseReading } from "./curses.js";
 import { linkedReading } from "./linked.js";
 import { vesselReading } from "./vessel.js";
 import { exposureReading } from "./exposure.js";
@@ -12123,6 +12124,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     if (secret) return secret;
     const linked = source.type === "action" && linkedReading(source, base, none);
     if (linked) return linked;
+    const curse = source.type === "action" && curseReading(source, base, none);
+    if (curse) return curse;
     const vessel = source.type === "action" && vesselReading(source);
     if (vessel) return vessel;
     const exposure = source.type === "action" && exposureReading(source, options.actor ?? source.actor ?? source.parent, base, none);

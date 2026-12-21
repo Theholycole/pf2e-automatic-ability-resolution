@@ -27,6 +27,7 @@ import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playSecret } from "./secret-checks.js";
+import { playCurse, applyCurse, curseEvent } from "./curses.js";
 import { playExposure, plagueReturn } from "./exposure.js";
 import { playCapsize } from "./vessel.js";
 import { box, gridOf } from "./auras.js";
@@ -646,6 +647,10 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
+    if (plan?.curse) return isActiveGM() ? playCurse({
+        item, plan, source: sourceToken, targets: chosenTargets, refusal: recipientRefusal,
+        encounter: encounterOf, uses: usesThisRound, post: postCard
+    }) : null;
     if (plan?.exposure && !isActiveGM()) return;
     if (["splash", "focus"].includes(plan?.exposure)) return playExposure({
         item, plan, source: sourceToken, targets: chosenTargets, confirm: confirmPrinted, refusal: recipientRefusal,
@@ -3225,6 +3230,8 @@ function wireCard(message, html) {
                 // (Who this GM has targeted, now: the active GM resolves the card's new targets from these.)
                 if (action === "targets") fields.targetUuids = [...game.user.targets].map((token) => token.document?.uuid ?? token.uuid).filter(Boolean);
                 const result = action === "roll" ? await press(message, action, button.dataset.targetId, { ...button.dataset, ...fields }) : await asGM(message, action, button.dataset.targetId, { ...button.dataset, ...fields });
+                // Later curse events leave the original card in place.
+                if (action.startsWith("curse-")) button.disabled = false;
                 // (A roll that made no result — a closed dialog, a save that returned nothing: the button back, to roll again. Astra, 2026-12-20.)
                 if (action === "roll" && !result) {
                     button.disabled = false;
@@ -3248,6 +3255,7 @@ async function press(message, action, targetId, data = {}) {
     }
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
+    if (action.startsWith("curse-")) return curseEvent(state, action);
     if (action === "plague-return") return plagueReturn(message, state, targetId);
     if (action === "mode") return chooseMode(message, state, Number(data.mode));
     if (action === "cast") return castFromCard(message, state, data);
@@ -3986,7 +3994,13 @@ async function grantImmunity(state, applied = null) {
             source: { actorUuid: state.source.actorUuid, name: state.source.name },
             time: { worldTime: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null }
         });
-        await actor.createEmbeddedDocuments("Item", [data]);
+        if (state.plan?.curse) {
+            try { await actor.createEmbeddedDocuments("Item", [data]); } catch { /* Verify below. */ }
+            if (!isImmune(immunityFlags(actor), { slug, source })) {
+                lines.push(`${target.name}: mark the 24-hour immunity by hand. The effect was not saved.`);
+                continue;
+            }
+        } else await actor.createEmbeddedDocuments("Item", [data]);
         lines.push(`${target.name} is immune to ${immunity.against === "all" ? `every ${state.ability.name}` : `${state.source.name}'s ${state.ability.name}`} for ${immunity.duration.value} ${immunity.duration.unit.replace(/s$/, immunity.duration.value === 1 ? "" : "s")}`);
     }
     return lines;
@@ -4204,6 +4218,7 @@ export async function applyChange(change, state) {
             if (change.effect?.kind === "native") return nativeEffect(actor, change.effect, state, state.targets.find((entry) => entry.id === change.target)?.degree ?? null);
             if (change.effect?.kind === "note" && state.plan?.shadow) return markShadow(state, actor);
             if (change.effect?.kind === "note" && state.plan?.shadowFear) return raiseFear(actor, setCondition);
+            if (change.effect?.kind === "note" && state.plan?.curse) return applyCurse(actor, change.effect.note, state);
             if (change.effect?.kind === "note") return noteEffect(actor, change.effect.note, state);
             // (2026-10-16: a condition floor — "can't reduce its sickened value below 1 while the persistent fire damage lasts", the item
             // module's save rows; scripts/floors.js.)
