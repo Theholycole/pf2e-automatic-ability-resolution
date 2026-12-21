@@ -378,10 +378,10 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
     const center = (x, y, wide = 1, tall = 1) => ({ x: x + wide * grid.size / 2, y: y + tall * grid.size / 2 });
     const backend = globalThis.CONFIG?.Canvas?.polygonBackends?.move;
     // (Follow-up audit: beside another token — Lob Amoeba's target, a corpse that rises — not its maker.)
-    const anchor = plan.besideToken ?? token;
+    let anchor = plan.besideToken ?? token;
     const blocked = backend?.testCollision && globalThis.canvas?.scene?.id === scene.id ? (x, y) => { try { return Boolean(backend.testCollision(center(anchor.x, anchor.y, anchor.width, anchor.height), center(x, y), { type: "move", mode: "any" })); } catch { return false; } } : null;
     // (Astra's review of 0895c10: beside another token, on its Level and at its elevation.)
-    const levelData = anchor.level !== undefined ? { level: anchor._source?.level ?? anchor.level?.id ?? anchor.level } : {};
+    let levelData = anchor.level !== undefined ? { level: anchor._source?.level ?? anchor.level?.id ?? anchor.level } : {};
     const drops = [];
     const bounds = scene.dimensions?.sceneRect ? { x: scene.dimensions.sceneRect.x, y: scene.dimensions.sceneRect.y, width: scene.dimensions.sceneRect.width, height: scene.dimensions.sceneRect.height } : null;
     for (const creature of plan.creatures ?? []) {
@@ -424,10 +424,17 @@ async function makeConjured({ item, plan, token, context = {}, picked = null, ta
             const squares = { width: Math.max(1, Number(tokenDocument.width) || 1), height: Math.max(1, Number(tokenDocument.height) || 1) };
             // (Astra's review of 93c4edc: the caller's own check at the last moment — its creatures, scene, Level, a corpse still dead — and the
             // squares taken read again, so nothing that changed during the awaits above is missed.)
-            if (plan.ready && !(await plan.ready())) {
+            const fresh = plan.ready ? await plan.ready() : true;
+            if (!fresh) {
                 await actor.delete?.().catch?.(() => null);
-                await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: the creatures changed before ${escape(name)} was placed; it wasn't made.`]);
+                if (!plan.quietRefusal) await noteToGM(item.actor, token, [`<strong>${escape(item.name)}</strong>: the creatures changed before ${escape(name)} was placed; it wasn't made.`]);
+                made.refused = true;
                 break;
+            }
+            // (Astra's recheck of cc18f10: the anchor as it stands now — moved or on another Level since — for the square, elevation and Level.)
+            if (fresh !== true && plan.besideToken) {
+                anchor = fresh;
+                levelData = anchor.level !== undefined ? { level: anchor._source?.level ?? anchor.level?.id ?? anchor.level } : {};
             }
             if (plan.besideToken) occupied.splice(0, occupied.length, ...scene.tokens.filter((other) => sameLevel(anchor, other)).map((other) => ({ x: other.x, y: other.y, width: other.width, height: other.height })));
             let spot = plan.at === "maker" || merged.length ? { x: token.x, y: token.y } : plan.at === "anchor" ? { x: anchor.x, y: anchor.y } : placements({ token: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height }, grid, count: 1, squares, occupied, bounds, blocked })[0] ?? null;

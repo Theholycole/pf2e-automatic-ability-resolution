@@ -347,7 +347,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
     const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
-    if (secret && (plan.heldVenom || plan.previous === "bond" || plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
+    if (secret && (plan.previous === "bond" || plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
     if (secret) state.gmOnly = true;
     if (stageOf) state.stageOf = stageOf;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
@@ -3590,7 +3590,9 @@ async function rollTarget(message, target) {
     const identifier = rollIdentifier(message.id, target.id);
     // (2026-10-27, Essence Prism: a secret check, as PF2e rolls one with the secret trait — the GM's alone, blind when a player rolls it.)
     // (Astra's review of 93c4edc: a save on a card whose creature is hidden now — when posted or since — rolled privately too.)
-    const hiddenSave = state.check.kind === "save" && (hiddenTokenOf(target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null) || hiddenTokenOf(state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null));
+    // (Recheck of cc18f10: the card's own secrecy kept apart — a GM rolling on a GM-only card, or a target hidden since; a player's save for its
+    // own visible creature on the mirror card stays its own to see.)
+    const hiddenSave = state.check.kind === "save" && ((state.gmOnly && game.user.isGM) || hiddenTokenOf(target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null));
     const secret = state.check.secret || hiddenSave || (state.gmOnly && (state.plan?.sharedAction || state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind", rollMode: game.user.isGM ? "gmroll" : "blindroll" } : {};
     // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
     if (state.check.kind === "save" && state.check.statistic === "flat") {
@@ -4189,23 +4191,36 @@ async function spawnFrom(state) {
     if (!item || !maker?.parent || maker.actor?.uuid !== state.source.actorUuid) return [`Place ${spawn.name} by hand: its maker's token isn't on the scene.`];
     const lines = [];
     const tagged = (tag) => (maker.parent.tokens?.contents ?? [...(maker.parent.tokens ?? [])]).some((each) => each.actor?.flags?.[MODULE_ID]?.conjured?.tag === tag);
+    // (Astra's recheck of cc18f10: whether it may still rise or land — the corpse dead, within its reach and on its Level for Wake the Dead; the
+    // target on its maker's Level for a lob — told apart from a placement that failed.)
+    const eligible = (nowMaker, nowAnchor, target) => {
+        if (!nowMaker?.parent || nowMaker.actor?.uuid !== state.source.actorUuid || nowAnchor?.actor?.uuid !== target.actorUuid || nowAnchor.parent?.id !== nowMaker.parent.id || !sameLevel(nowMaker, nowAnchor)) return false;
+        if (spawn.at !== "target") return true;
+        if (!nowAnchor.actor.isDead) return false;
+        const within = state.plan.recipient?.within;
+        if (!Number.isFinite(within)) return true;
+        const grid = gridOf(nowMaker.parent);
+        return distanceFeet(box(nowMaker, grid.size), box(nowAnchor, grid.size), grid) <= within;
+    };
     for (const target of state.targets.filter((entry) => spawn.degrees.includes(entry.degree))) {
         const anchor = target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null;
-        if (!anchor?.parent || anchor.parent.id !== maker.parent.id || anchor.actor?.uuid !== target.actorUuid || (spawn.at !== "target" && !sameLevel(maker, anchor))) { lines.push(`Place ${spawn.name} by ${target.name} by hand.`); continue; }
-        if (spawn.at === "target" && !anchor.actor?.isDead) { lines.push(`${target.name} isn't dead now: no ${spawn.name} placed.`); continue; }
+        if (!eligible(maker, anchor, target)) { lines.push(spawn.at === "target" ? `${target.name} can't rise now (not dead, moved away or changed): no ${spawn.name}.` : `${target.name} changed or left: place ${spawn.name} by hand if it still lands.`); continue; }
         if (Number.isFinite(spawn.max)) {
             const held = (game.actors?.contents ?? [...(game.actors ?? [])]).filter((each) => each.flags?.[MODULE_ID]?.conjured?.itemUuid === item.uuid && !each.isDead).length;
             if (held >= spawn.max && !(await gmConfirms(item.name, `It already controls ${held} (at most ${spawn.max}). Place another anyway? Release one yourself.`))) { lines.push(`${spawn.name} not placed: it controls ${held} already.`); continue; }
         }
         const tag = `${state.applicationId ?? "card"}:${target.id}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        let refusedLate = false;
         const ready = async () => {
             const [nowMaker, nowAnchor] = await Promise.all([maker.uuid, anchor.uuid].map((uuid) => fromUuid(uuid).catch(() => null)));
-            return Boolean(nowMaker?.actor?.uuid === state.source.actorUuid && nowAnchor?.actor?.uuid === target.actorUuid && nowAnchor.parent?.id === nowMaker.parent?.id &&
-                (spawn.at === "target" ? nowAnchor.actor.isDead : sameLevel(nowMaker, nowAnchor)));
+            if (!eligible(nowMaker, nowAnchor, target)) { refusedLate = true; return false; }
+            return nowAnchor;
         };
-        const made = await conjureNow({ item, token: maker, plan: { tag, ready, creatures: [{ name: spawn.name, count: 1, from: { uuid: spawn.uuid }, initiative: spawn.initiative ?? null }], lasts: null, besideToken: anchor, ...(spawn.at === "target" ? { at: "anchor" } : { adjacentOnly: true }), notes: [] } }).catch((error) => { console.warn(`${MODULE_ID} | spawn`, error); return null; });
+        const made = await conjureNow({ item, token: maker, plan: { tag, ready, quietRefusal: true, creatures: [{ name: spawn.name, count: 1, from: { uuid: spawn.uuid }, initiative: spawn.initiative ?? null }], lasts: null, besideToken: anchor, ...(spawn.at === "target" ? { at: "anchor" } : { adjacentOnly: true }), notes: [] } }).catch((error) => { console.warn(`${MODULE_ID} | spawn`, error); return null; });
         const placed = made?.length || tagged(tag);
-        lines.push(placed ? `${spawn.name} placed ${spawn.at === "target" ? `where ${target.name} lay` : `beside ${target.name}`}.` : `${spawn.name} wasn't placed for ${target.name}: place it by hand.`);
+        if (placed) lines.push(spawn.at === "target" ? `${spawn.name} placed where ${target.name} lay. Remove or hide the corpse's token.` : `${spawn.name} placed beside ${target.name}.`);
+        else if (refusedLate) lines.push(spawn.at === "target" ? `${target.name} can't rise now (not dead, moved away or changed): no ${spawn.name}.` : `${target.name} changed or left before ${spawn.name} landed: place it by hand if it still lands.`);
+        else lines.push(`${spawn.name} couldn't be placed for ${target.name}: place it by hand.`);
     }
     return lines;
 }

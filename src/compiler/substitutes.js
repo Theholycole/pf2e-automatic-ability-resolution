@@ -76,7 +76,7 @@ export function substituteReading(item, actor, base, none) {
         const NUM = { two: 2, three: 3, four: 4, five: 5, six: 6 };
         const max = cap ? (Number(cap[1]) || NUM[cap[1].toLowerCase()] || null) : null;
         if (cap && !max) return null;
-        const rises = { ...none(), manualInstructions: ["Remove or hide the corpse's token."] };
+        const rises = none();
         return card("save", save("will", match[1]), { failure: rises, criticalFailure: rises }, {
             fieldAction: "wake", recipient: { count: 1, within: 5, dead: "only" },
             spawn: { name: match[3], uuid: match[2], degrees: ["failure", "criticalFailure"], at: "target", initiative: "roll", ...(max ? { max } : {}) },

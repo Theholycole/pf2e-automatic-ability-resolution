@@ -183,7 +183,11 @@ async function substitute({ item, plan, source, targets, refusal, post, tell, en
         if (now) gazes.set(useKey, now);
         let made = null;
         try { made = await post({ plan: used, item, sourceActor: item.actor, sourceToken: source, tokens: [target] }); } catch { /* read back from chat */ }
-        if (!made && now && !(game.messages?.contents ?? []).some(m => m.flags?.[ID]?.card?.plan?.gazeUse === useKey + "@" + now)) gazes.delete(useKey);
+        const delivered = (game.messages?.contents ?? []).some(m => m.flags?.[ID]?.card?.plan?.gazeUse === useKey + "@" + now);
+        if (!made && !(now && delivered)) {
+            if (now) gazes.delete(useKey);
+            warn(item.name + ": no save card was posted for " + target.name + ". Check chat before using it again.");
+        }
         return made;
     }
     if (plan.fieldAction === "feral") {
