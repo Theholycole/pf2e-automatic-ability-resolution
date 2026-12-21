@@ -2124,7 +2124,10 @@ async function useClaimed(message, state, actor, monster, slug, encounter = unde
             const beside = tokensAround(monster, 5, { hidden: true }).filter((token) => (token.document ?? token).id !== monster.id);
             const tokens = beside.length === 1 ? [beside[0]] : beside.length ? [] : [monster.object ?? monster];
             const item = await fromUuid(state.ability.uuid);
-            const posted = await postCard({ plan: tokens.length ? { ...after, lockTargets: true } : after, item, sourceActor: actor, sourceToken: monster, tokens, warning: tokens.length ? null : "Target the adjacent creature it glares at, then Use my targets." }).catch(() => null);
+            // (Astra's C4 recheck: the card tagged with this attack and creature — one that posted and then threw is found, not said by hand.)
+            const glareFor = `${state.attack.messageId}:${monster.id}`;
+            const found = () => [...(game.messages?.values?.() ?? [])].find((each) => each.flags?.[MODULE_ID]?.card?.plan?.glareFor === glareFor) ?? null;
+            const posted = found() ?? await postCard({ plan: { ...after, glareFor, ...(tokens.length ? { lockTargets: true } : {}) }, item, sourceActor: actor, sourceToken: monster, tokens, warning: tokens.length ? null : "Target the adjacent creature it glares at, then Use my targets." }).catch(() => null) ?? found();
             const shown = (token) => ((token.document ?? token).hidden ? "the creature beside it" : token.name);
             const check = after.resolution.check;
             if (!posted) result += ` Its glare's card didn't post: ${tokens.length ? shown(tokens[0]) : "the adjacent creature it glares at"} rolls a DC ${check.against.value} ${check.statistic === "will" ? "Will" : check.statistic} save by hand (${["failure", "criticalFailure"].map((degree) => (after.resolution.outcomes[degree]?.effects ?? []).map((effect) => `${effect.slug}${effect.value ? ` ${effect.value}` : ""}`).join(", ") || "nothing").join(" on a failure, ")} on a critical failure).`;

@@ -46,7 +46,7 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
         return activity({
             strike: "ranged", strikeRanged: true, thrown: true, strikeAssist: true, bindTarget: true, recipient: { count: 1 },
             atUse: [card({ kind: "save", check: saveCheck(checks[0]), sharedDamage: null, outcomes: outcomes({ failure: caught, criticalFailure: structuredClone(caught) }) }, {
-                targeting: { target: "the creature it throws at", range: null, area: null }, recipient: { count: 1 },
+                targeting: { target: "the creature it throws at", range: null, area: null }, recipient: { count: 1 }, offGuardFor: { thrown: true },
                 notes: ["Its Perception check first; on a failure it's off-guard to this Strike."],
                 manual: `the target rolls a DC ${checks[0].dc} Perception check; on a failure it's off-guard to this Strike`
             })],
@@ -65,7 +65,7 @@ export function reactionTiming(item, { base, none, actor = null, ownAffliction =
             ...requirement(gut[1]),
             atUse: [
                 card({ kind: "check", check: automatic, sharedDamage: null, outcomes: outcomes({ success: exposed }) }, {
-                    targeting: { target: "an adjacent creature", range: "touch", area: null }, recipient: { count: 1, within: 5 },
+                    targeting: { target: "an adjacent creature", range: "touch", area: null }, recipient: { count: 1, within: 5 }, offGuardFor: { strike: gut[2].toLowerCase() },
                     notes: ["Off-guard to this Strike."], manual: "the target is off-guard to this Strike"
                 }),
                 card({ kind: "check", check: automatic, sharedDamage: null, outcomes: outcomes({ success: hurt }) }, {

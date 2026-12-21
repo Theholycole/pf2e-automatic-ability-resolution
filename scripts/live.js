@@ -1075,21 +1075,28 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
             const usedNow = atUseUsed.get(useKey);
             if (count && (usesThisRound(useKey, { id: count.combatId, round: count.round }) || (usedNow?.combatId === count.combatId && usedNow?.round === count.round))) { ui.notifications?.warn?.(`${item.name} was already used this round.`); return; }
             const targetId = uuidOf(chosenTargets[0]);
-            const earlier = atUseDelivered.get(useKey);
-            const done = earlier && earlier.target === targetId && (count ? earlier.combatId === count.combatId && earlier.round === count.round : Date.now() - earlier.at < 60000) ? earlier.done : new Set();
-            atUseDelivered.set(useKey, { target: targetId, combatId: count?.combatId ?? null, round: count?.round ?? null, at: Date.now(), done });
+            // (Astra's C4 recheck: each part tagged on its card — this use's key, target, round, index — and what's delivered read back from chat,
+            // so a card that posted and then threw, or a reload, isn't posted again.)
+            const attempt = foundry.utils?.randomID?.() ?? String(Math.random()).slice(2);
+            const tagged = () => [...[...(game.messages?.values?.() ?? [])].map((each) => ({ id: each.id, tag: each.flags?.[MODULE_ID]?.card?.plan?.beforeUse })), ...atUseTags.map((tag) => ({ id: null, tag }))]
+                .filter(({ tag }, position, all) => tag && all.findIndex(({ tag: other }) => other?.attempt === tag.attempt && other.index === tag.index) === position).sort((x, y) => x.tag.at - y.tag.at).filter(({ tag }) => tag?.key === useKey && tag.target === targetId && (count ? tag.combatId === count.combatId && tag.round === count.round : Date.now() - tag.at < 60000));
+            const sinceDone = () => { const all = tagged(); const end = all.map(({ tag }) => tag.last).lastIndexOf(true); return all.slice(end + 1); };
+            const done = new Set(sinceDone().map(({ tag }) => tag.index));
             for (const [index, card] of plan.atUse.entries()) {
                 if (done.has(index)) continue;
                 const last = index === plan.atUse.length - 1;
-                const posted = await postCard({ plan: last && count ? { ...card, useCount: count } : card, item, sourceActor: item.actor, sourceToken, tokens: at(card), warning: (card.notes ?? []).join(" ") || null }).catch(() => null);
+                const tag = { key: useKey, target: targetId, combatId: count?.combatId ?? null, round: count?.round ?? null, at: Date.now(), index, last, attempt };
+                const posted = await postCard({ plan: { ...card, beforeUse: tag, ...(last && count ? { useCount: count } : {}) }, item, sourceActor: item.actor, sourceToken, tokens: at(card), warning: (card.notes ?? []).join(" ") || null }).catch(() => null)
+                    ?? tagged().find(({ tag: other }) => other.attempt === attempt && other.index === index) ?? null;
                 if (!posted) {
                     const missing = plan.atUse.filter((_, other) => other >= index && !done.has(other)).map((part) => part.manual).filter(Boolean);
                     await noteToGM(item.actor, sourceToken, [`<strong>${htmlEscape(item.name)}</strong>: a card didn't post, and its Strike isn't armed.${missing.length ? ` By hand: ${htmlEscape(missing.join("; "))}.` : ""} Using it again posts only what's missing.`]);
                     return;
                 }
                 done.add(index);
+                atUseTags.push(tag);
+                if (atUseTags.length > 200) atUseTags.shift();
             }
-            atUseDelivered.delete(useKey);
             if (count) atUseUsed.set(useKey, { combatId: count.combatId, round: count.round });
         } finally { atUseBusy.delete(useKey); }
     }
@@ -1109,7 +1116,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         closeSweep(item.actor.uuid);
         const toggle = plan.nativeToggle ? await armToggle(item, plan.nativeToggle, sourceToken, plan.strike, plan.series?.count ?? 1) : null;
         const at = Date.now();
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]) } : {}), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at, turn: turnKey(sourceToken), bound: Boolean(plan.nativeToggle || plan.series || plan.bound), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]), boundActor: chosenTargets[0].actor?.uuid ?? null } : {}), ...(toggle ? { toggle } : {}), ...(plan.series?.sweep ? { useTargets: [...chosenTargets] } : {}) });
         if (plan.series && (plan.series.count > 2 || plan.series.maneuvers)) await seriesEndNote(item, sourceToken, at);
         // (Recheck B2: an earlier use's counter, still waiting for its last damage, gone before this use's first Strike; and any other module
         // counter from an earlier use.)
@@ -1124,7 +1131,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const safe = htmlEscape;
         const which = plan.anyStrike ? "any of its Strikes (weapon or natural)" : plan.strike === "ranged" ? "a ranged Strike" : plan.strike ? `its ${plan.strikeRanged === true ? "ranged " : plan.strikeRanged === false ? "melee " : ""}${safe(plan.strike)} Strike` : "a melee Strike";
         await noteToGM(item.actor, sourceToken, [plan.before ? `<strong>${safe(item.name)}</strong>, before the Strike: ${safe(plan.before)}` : null, `<strong>${safe(item.name)}</strong>: make ${which} from its sheet as usual; its result is noted here.`, `As printed — for the GM: ${safe(plan.gmText)}`].filter(Boolean));
-        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now(), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]) } : {}) });
+        await setPending(item.actor.uuid, { item, plan, token: sourceToken, at: Date.now(), ...(plan.bindTarget && chosenTargets.length === 1 ? { boundTarget: uuidOf(chosenTargets[0]), boundActor: chosenTargets[0].actor?.uuid ?? null } : {}) });
     }
     // It casts a spell or has its effects (Dominate, Turn to Mist): a card to cast it through PF2e, at the ability's rank and DC.
     if (plan?.builtin === "cast-spell") {
@@ -2160,8 +2167,8 @@ function wireSeriesEnd(message, html) {
 const pendingPoisons = new Map();
 // (Astra's C4 review: a before-the-Strike use being posted, and the parts a cut-short use already posted.)
 const atUseBusy = new Set();
-const atUseDelivered = new Map();
 const atUseUsed = new Map();
+const atUseTags = [];
 // (Recheck 12: Heat Beam's uses this round, from the cards in chat.)
 function usesThisRound(key, combat) {
     let used = 0;
@@ -2509,13 +2516,14 @@ export async function cardsForRiders(message) {
         if (seriesStrikeRoll && !spellAttack) await seriesStrike(message, pending, { actor, strike: used, target, targetToken, context, hit });
         else if (pending.plan.series) { /* not one of its Strikes */ }
         // (Astra's C4 review: used against one creature — a Strike at another gets nothing from it, and the use waits for its own Strike.)
-        else if (!spellAttack && pending.boundTarget && (granted || strikeMatches(pending.plan, strike)) && context.target?.token !== pending.boundTarget) {
+        else if (!spellAttack && pending.boundTarget && (granted || strikeMatches(pending.plan, strike)) && (context.target?.token !== pending.boundTarget || (pending.boundActor && target?.actor?.uuid !== pending.boundActor))) {
             await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(pending.item.name)}</strong>: that Strike wasn't at the creature it was used against — nothing from ${htmlEscape(pending.item.name)}.`]);
         }
         // (Astra's C4 review, My Fight!: its void bolt only when the creature is beyond its melee reach.)
-        else if (!spellAttack && pending.plan.farStrike && String(used?.name ?? "").toLowerCase() === pending.plan.farStrike && target && withinMeleeReach(message.token ?? pending.token, target, actor)) {
+        else if (!spellAttack && pending.plan.farStrike && strikeMatches(pending.plan, strike) && target && (String(used?.name ?? "").toLowerCase() === pending.plan.farStrike) === withinMeleeReach(message.token ?? pending.token, target, actor)) {
             pendingActivities.delete(actor.uuid);
-            await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(pending.item.name)}</strong>: ${htmlEscape(target.name)} is within its reach — a melee Strike, not ${htmlEscape(used.name)}; nothing from ${htmlEscape(pending.item.name)}.`]);
+            const far = String(used?.name ?? "").toLowerCase() === pending.plan.farStrike;
+            await noteToGM(actor, message.token ?? null, [`<strong>${htmlEscape(pending.item.name)}</strong>: ${htmlEscape(target.name)} is ${far ? "within its reach — a melee Strike" : `beyond its reach — its ${htmlEscape(pending.plan.farStrike)} Strike`}, not ${htmlEscape(used.name)}; nothing from ${htmlEscape(pending.item.name)}.`]);
         }
         else if (!spellAttack && (granted || strikeMatches(pending.plan, strike))) {
             // (Batch 152, Fan of Daggers: each of its Strikes, a card on a critical hit only.)
@@ -3419,6 +3427,8 @@ async function press(message, action, targetId, data = {}) {
             return row;
         });
         const next = { ...state, generation, targets };
+        // (Astra's C4 recheck, Nauseating Glyphs: the GM's one pick, then fixed.)
+        if (state.plan?.adjacentElseSelf && targets.length === 1) next.plan = { ...state.plan, lockTargets: true };
         delete next.mirrorId;
         // (Recheck 3: who may see it decided before anything's written — a hidden creature added, or a source that was hidden, makes it the
         // GMs' in the same write that adds the rows; the speaker unnamed for a hidden source.)
@@ -4678,21 +4688,31 @@ async function scopedOffGuard(state, change) {
     const slug = `aar-${state.ability.slug ?? "mark"}-${token.id}`.toLowerCase();
     const duration = change.duration?.mode === "fixed" ? change.duration : { value: 0, unit: "rounds", expiry: "turn-end" };
     const rounds = duration.value === 0 ? 0 : 1;
+    // (Astra's C4 recheck, Sudden Throw and Gut Shot: off-guard to that Strike alone — its named weapon, or a thrown ranged one — and spent by it.)
+    const only = offGuardOnly(state.plan?.offGuardFor);
     await attacker.createEmbeddedDocuments("Item", [{
         name: `${state.ability.name}: ${marked.name} is off-guard to you`,
         type: "effect",
         img: offGuard.img,
-        flags: { [MODULE_ID]: { scopedOffGuard: { target: token.uuid, melee: change.scope.attacks === "melee", uses: change.scope.uses ?? null } } },
+        flags: { [MODULE_ID]: { scopedOffGuard: { target: token.uuid, melee: change.scope.attacks === "melee", uses: change.scope.uses ?? null, ...(only ? { only: only.options } : {}) } } },
         system: {
             description: { value: `<p>${marked.name} is off-guard to your ${change.scope.attacks === "melee" ? "melee Strikes" : "attacks"}${change.scope.uses === 1 ? " (your next one)" : ""}.</p>` },
             duration: { value: rounds, unit: "rounds", expiry: duration.expiry ?? "turn-end", sustained: false },
             start: { value: game.time.worldTime, initiative: game.combat?.started ? game.combat.combatant?.initiative ?? null : null },
             rules: [
                 { key: "TokenMark", slug, uuid: token.uuid },
-                { key: "EphemeralEffect", affects: "target", selectors: change.scope.attacks === "melee" ? ["melee-strike-attack-roll"] : ["strike-attack-roll", "spell-attack-roll"], uuid: offGuard._stats?.compendiumSource ?? offGuard.sourceId ?? offGuard.uuid, predicate: [{ or: [`target:mark:${slug}`, `self:mark:${slug}`] }] }
+                { key: "EphemeralEffect", affects: "target", selectors: only ? ["strike-attack-roll"] : change.scope.attacks === "melee" ? ["melee-strike-attack-roll"] : ["strike-attack-roll", "spell-attack-roll"], uuid: offGuard._stats?.compendiumSource ?? offGuard.sourceId ?? offGuard.uuid, predicate: [{ or: [`target:mark:${slug}`, `self:mark:${slug}`] }, ...(only ? only.predicate : [])] }
             ]
         }
     }]);
+    return null;
+}
+
+// The roll options an off-guard limited to one Strike needs: { predicate, options } — options, any one of which spends it.
+const THROWN = ["thrown", ...[10, 15, 20, 25, 30, 40, 50, 60, 80, 100].map((feet) => `thrown-${feet}`)].map((trait) => `item:trait:${trait}`);
+function offGuardOnly(spec) {
+    if (spec?.strike) { const option = `item:slug:${String(spec.strike).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`; return { predicate: [option], options: [[option]] }; }
+    if (spec?.thrown) return { predicate: ["item:ranged", { or: THROWN }], options: THROWN.map((option) => ["item:ranged", option]) };
     return null;
 }
 
@@ -4705,6 +4725,7 @@ async function spendOffGuard(message) {
     const spent = (attacker?.itemTypes?.effect ?? []).filter((effect) => {
         const scoped = effect.flags?.[MODULE_ID]?.scopedOffGuard;
         if (!scoped || scoped.uses !== 1 || scoped.target !== context.target.token) return false;
+        if (scoped.only && !scoped.only.some((needed) => needed.every((option) => (context.options ?? []).includes(option)))) return false;
         return !scoped.melee || (context.options ?? []).includes("item:melee");
     });
     if (spent.length) await attacker.deleteEmbeddedDocuments("Item", spent.map((effect) => effect.id));

@@ -290,3 +290,51 @@ test("Astra's C4 review: bound to the creature it's used against, the right Stri
         assert.match(warns.join(" "), /within 10 feet/);
     } finally { ChatMessage.create = realCreate; users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; game.combat = null; game.combats = null; }
 });
+
+test("Astra's C4 recheck: a part that posted and then threw isn't posted again; a swapped actor; My Fight!'s melee beyond reach; off-guard to that Strike alone", async () => {
+    users[0].isSelf = true;
+    asked.answer = true;
+    useCore();
+    const realCreate = ChatMessage.create;
+    try {
+        for (const late of [1, 2]) {
+            fresh();
+            game.messages.clear();
+            const c = creature("Gut Shot | Powderkeg Punk Gunner");
+            const [a] = foes("A");
+            game.combat = { started: true, id: `L${late}`, round: 1, turn: 0, combatants: [{ token: c.t }] };
+            game.combats = [game.combat];
+            let index = 0;
+            // (Its message stored, as Foundry's is, before the throw.)
+            ChatMessage.create = async (data) => { const made = await realCreate(data); game.messages.set(made.id, message(made)); if (data.flags?.[ID]?.card && ++index === late) throw new Error("late"); return made; };
+            for (let use = 0; use < 2; use++) await live.playAbility(c.item, c.plan, c.t, [a]);
+            assert.deepEqual(cards().map((card) => card.targets[0].name), ["A", c.t.name], `late ${late}`);
+            ChatMessage.create = realCreate;
+        }
+        game.messages.clear();
+        game.combat = null;
+        game.combats = null;
+        // Gruesome Strike at A, A's token then another actor's: nothing for it.
+        fresh();
+        let c = creature("Gruesome Strike | Hellknight Paralictor");
+        let [a, b] = foes("A", "B");
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        a.actor = b.actor;
+        fresh();
+        await attack(c.t, a, c.weapon("Mace"), "success");
+        assert.deepEqual([cards().length, b.actor.itemTypes.effect.length], [0, 0]);
+        // My Fight!: its melee Strike at a creature beyond its reach — nothing.
+        fresh();
+        c = creature("My Fight! | Exthenios");
+        [a] = foes("Far");
+        a.x = 1200;
+        await live.playAbility(c.item, c.plan, c.t, [a]);
+        fresh();
+        await attack(c.t, a, c.weapon("Aerekostes"), "success");
+        assert.equal(cards().length, 0);
+        assert.match(gmLines(), /beyond its reach — its void bolt Strike/);
+        // Off-guard to that Strike alone: Gut Shot's named pistol, Sudden Throw's thrown ranged Strike.
+        assert.deepEqual(creature("Gut Shot | Powderkeg Punk Gunner").plan.atUse[0].offGuardFor, { strike: "flintlock pistol" });
+        assert.deepEqual(creature("Sudden Throw | Carman Rajani").plan.atUse[0].offGuardFor, { thrown: true });
+    } finally { ChatMessage.create = realCreate; users[0].isSelf = undefined; game.modules.get = () => null; asked.answer = false; game.combat = null; game.combats = null; game.messages.clear(); }
+});
