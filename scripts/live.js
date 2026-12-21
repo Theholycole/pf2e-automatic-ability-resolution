@@ -29,6 +29,7 @@ import { distanceFeet } from "../../pf2e-resolution-core/src/model/grid.js";
 import { serially } from "./serial.js";
 import { chooseSkill, crackedGround, sharedEffect, setUpShared } from "./shared-actions.js";
 import { attachPrevious, followShadow, together, wirePrevious } from "./previous.js";
+import { chooseDictum, validDictum, bindParasite, splitBond } from "./bond.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
 import { playField } from "./field-actions.js";
 import { playSecret } from "./secret-checks.js";
@@ -346,7 +347,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
     const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
-    if (secret && (plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
+    if (secret && (plan.previous === "bond" || plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
     if (secret) state.gmOnly = true;
     if (stageOf) state.stageOf = stageOf;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
@@ -556,7 +557,7 @@ async function cardForAbility(message) {
     if (!item?.actor || !["npc", "hazard"].includes(item.actor.type)) return;
     await ready;
     const plan = compile(item);
-    if ((plan?.previous || plan?.sharedAction) && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
+    if ((plan?.dictum || plan?.previous || plan?.sharedAction) && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use this from the token that made the Strike.");
     if (plan?.objectAction && !message.token && (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use the ability from the source token so the object is measured on its scene.");
@@ -1174,6 +1175,14 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const refused = recipientRefusal(plan, item.name, sourceToken, [...chosenTargets]);
         if (refused) { ui.notifications?.warn?.(refused); return; }
     }
+    if (plan?.dictum) {
+        if (!isActiveGM() || !sourceToken) return;
+        if (toggleOn(item.actor,"all","devourers-dictum")) return ui.notifications.warn("Turn off Devourer's Dictum on the sheet to avoid duplicate damage.");
+        const target = chosenTargets[0];
+        const beforePick = turnKey(sourceToken);
+        plan = await chooseDictum(plan,sourceToken.document ?? sourceToken,target.document ?? target,recipientRefusal);
+        if (!plan || !sameTurn(beforePick,sourceToken)) return;
+    }
     if (plan?.nightmare) {
         const victim = chosenTargets[0]?.actor?.uuid;
         const rule = { recipient: { count:1, within:hitReach(item.actor) } };
@@ -1262,6 +1271,11 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const earlier = seriesCounters.get(item.actor.uuid);
         if (earlier && earlier.pending !== pendingActivities.get(item.actor.uuid)) await releaseCounter(item.actor, earlier.pending);
         if (plan.series?.hitCounter && pendingActivities.get(item.actor.uuid)?.at === at) await raiseHitCounter(item.actor, pendingActivities.get(item.actor.uuid), 0, item.name);
+        if (plan.dictum) {
+            await noteToGM(item.actor,sourceToken,["Roll the deepmouth's melee Jaws Strike. Leave the damage switch off. Measure from " +
+                plan.originName + " and resolve reactions there as though it made the Strike."]);
+            return true;
+        }
         if (plan.nightmare) {
             await noteToGM(item.actor,sourceToken,["Make a melee Dagger Strike. Leave the Nightmarish Attack switch off."]);
             return true;
@@ -2462,14 +2476,21 @@ async function previousUse(item, plan, source, targets, prior, window) {
     const traits = strike.system?.traits?.value ?? [];
     if (plan.previous === "flay" && (strike.isRanged || name === "war razor" || traits.includes("unarmed") || strike.isUnarmed))
         return refuse("The prior Strike must use a melee weapon other than the war razor.");
+    if (plan.previous === "bond" && (name !== "thorn spike" || victim.actor===item.actor.uuid))
+        return refuse("Use this after damaging another creature with Thorn Spike.");
     if (plan.previous === "tooth" && (name !== "jaws" || strike.isRanged)) return refuse("Use this after its jaws Strike.");
-    if (["flay","tooth"].includes(plan.previous) && !(window.damage?.actor === victim.actor && window.damage.lost))
+    if (["flay","tooth","bond"].includes(plan.previous) && !(window.damage?.actor === victim.actor && window.damage.lost))
         return refuse("The struck creature must have lost HP or temporary HP to that Strike. Check the damage before resolving by hand.");
     if (plan.previous === "blow" && !traits.includes("shove")) return refuse("The prior weapon must have the shove trait.");
     const target = await fromUuid(window.target);
     const here = async () => (await tokenActor(prior.from))?.uuid === item.actor.uuid &&
         (await tokenActor(window.target))?.uuid === victim.actor && sameTurn(window.turn, source);
     if (!target || window.victim !== victim.actor || !await here()) return refuse("The turn or one of the creatures changed.");
+    if (plan.previous === "bond") {
+        const combat = encounterOf(source);
+        plan = { ...plan, bondStart:{ at:game.time.worldTime, combat:combat?.id ?? null,
+            initiative:combat?.combatants?.find(c=>c.token?.uuid===prior.from)?.initiative ?? null } };
+    }
     if (plan.previous === "quake") {
         const damage = Object.values(strike.system?.damageRolls ?? {});
         if (!enemyOf(source, target) || !window.damage?.lost || window.damage.actor !== victim.actor ||
@@ -2763,7 +2784,7 @@ export async function cardsForRiders(message) {
         const granted = !["weapon", "melee"].includes(strike?.type) && !(pending.plan.strikeAssist && spellRoll) ? strikesFromOptions(options).find((each) => strikeMatches(pending.plan, each)) : null;
         const used = granted ? { name: granted.name.replace(/\b\w/g, (letter) => letter.toUpperCase()), system: strike?.system ?? {}, actor } : strike;
         // (Recheck 22: an any-Strike assist takes a weapon or natural Strike, never a spell's attack roll.)
-        const spellAttack = (pending.plan.hitAction || pending.plan.nightmare || pending.plan.howl) ? spellRoll || !["weapon", "melee"].includes(strike?.type) : pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
+        const spellAttack = (pending.plan.hitAction || pending.plan.dictum || pending.plan.nightmare || pending.plan.howl) ? spellRoll || !["weapon", "melee"].includes(strike?.type) : pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
         // (Recheck 105: a series takes weapon or natural Strikes only, never a spell's attack roll; a Strike with another weapon ends it.)
         const seriesStrikeRoll = pending.plan.series && !spellRoll && ["weapon", "melee"].includes(strike?.type) && strikeMatches(pending.plan, strike);
         // (Recheck 106: any other attack between — a spell's too — ends it.)
@@ -3397,6 +3418,11 @@ async function resolveHit(message, pending, { actor, strike, target, targetToken
 }
 
 async function activityCard(message, pending, { actor, strike, target, targetToken, context }) {
+    if (pending.plan.dictum) {
+        if (!["success","criticalSuccess"].includes(context.outcome)) return;
+        if (uuidOf(message.token)!==pending.plan.originPick.maker.token || toggleOn(actor,"all","devourers-dictum") || !await validDictum(pending.plan,recipientRefusal))
+            return noteToGM(actor,pending.token,["Check the origin, reach and sheet switch. Resolve the extra void damage by hand only if needed."]);
+    }
     if (pending.plan.nightmare && actor.rollOptions?.all?.["nightmarish-attack"])
         return noteToGM(actor,pending.token,["The sheet bonus is on. Check damage by hand (5d6 mental on a hit, doubled on a critical hit, 2d6 on a failure only)."]);
     if (pending.plan.howl) {
@@ -3747,7 +3773,7 @@ function wireCard(message, html) {
                 if (action === "targets") fields.targetUuids = [...game.user.targets].map((token) => token.document?.uuid ?? token.uuid).filter(Boolean);
                 const result = action === "roll" ? await press(message, action, button.dataset.targetId, { ...button.dataset, ...fields }) : await asGM(message, action, button.dataset.targetId, { ...button.dataset, ...fields });
                 // Later curse events leave the original card in place.
-                if (action.startsWith("curse-") || ["move-pick", "teleport"].includes(action)) button.disabled = false;
+                if (action.startsWith("curse-") || ["move-pick", "teleport", "split-bond"].includes(action)) button.disabled = false;
                 // (A roll that made no result — a closed dialog, a save that returned nothing: the button back, to roll again. Astra, 2026-12-20.)
                 if (action === "roll" && !result) {
                     button.disabled = false;
@@ -3771,6 +3797,7 @@ async function press(message, action, targetId, data = {}) {
     }
     if (action === "roll") return rollTarget(message, state.targets.find((target) => target.id === targetId));
     if (!game.user.isGM) throw new Error("Only the GM can use this control.");
+    if (action === "split-bond") return splitBond(state);
     if (action === "object-exit") return exitObject(message, state, encounterOf, startRecharge);
     if (action === "move-pick") return pressMove(message, state, data, { strikeFor });
     if (action === "teleport") return pressTeleport(message, state, data);
@@ -4778,6 +4805,8 @@ export async function applyChange(change, state) {
             if (change.effect?.kind === "native") return nativeEffect(actor, change.effect, state, state.targets.find((entry) => entry.id === change.target)?.degree ?? null);
             if (change.effect?.kind === "note" && ["talk", "stars"].includes(state.plan?.sharedAction))
                 return sharedEffect(state, target, enemyOf);
+            if (change.effect?.kind === "note" && state.plan?.previous === "bond")
+                return bindParasite(state,encounterOf);
             if (change.effect?.kind === "note" && ["shroud","tooth"].includes(state.plan?.previous))
                 return attachPrevious(state, actor, target);
             if (change.effect?.kind === "note" && state.plan?.shadow) return markShadow(state, actor);

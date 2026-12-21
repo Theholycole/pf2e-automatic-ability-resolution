@@ -309,6 +309,8 @@ export function cardHTML(state) {
     const teleports = state.plan?.teleportAfter && state.status !== "applying"
         ? [["self", state.source?.name ?? "itself"], ...(state.targets?.[0] ? [["target", state.targets[0].name]] : [])]
             .filter(([who]) => state.teleported?.[who] !== true).map(([who, name]) => `<button type="button" data-aar-action="teleport" data-who="${who}" data-gm-only="true">Teleport ${escape(name)}${who === "target" && !(state.status === "applied" && ["failure", "criticalFailure"].includes(state.targets[0].degree)) ? " (if willing)" : ""}</button>`).join("") : "";
+    const bond = state.status === "applied" && state.bondActive
+        ? '<button type="button" data-aar-action="split-bond" data-gm-only="true">Split damage</button>' : "";
     const plague = state.status === "applied" && state.plan?.exposure === "plague" && !state.plagueReturn
         ? state.targets.filter(row => ["failure", "criticalFailure"].includes(row.degree)).map(row =>
             `<button type="button" data-aar-action="plague-return" data-target-id="${escape(row.id)}" data-gm-only="true">Confirm first plague death — ${escape(row.name)}</button>`).join("") : "";
@@ -332,7 +334,7 @@ export function cardHTML(state) {
     const typePicker = !types.length ? ""
         : state.status === "open" ? `<p class="aar-actions">Damage type: ${types.map((type) => `<button type="button" data-aar-action="damage-type" data-type="${escape(type)}" data-gm-only="true"${type === chosenType ? ' class="aar-chosen" disabled' : ""}>${escape(type)}</button>`).join("")}</p>`
         : `<p class="aar-actions">As ${escape(chosenType)} damage</p>`;
-    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${limits}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}${plague}${curse}${exit}${teleports}</section>`;
+    return `<section class="pf2e-aar-card" data-aar-status="${escape(state.status)}"><header><strong>${escape(state.ability.name)}</strong>${rider}<span class="aar-check">${escape(checkLine(state))}</span></header>${warning}${limits}${actions}${typePicker}${empty}<ul class="aar-targets">${rows}</ul>${results}${controls}${pendingControls}${plague}${bond}${curse}${exit}${teleports}</section>`;
 }
 
 // An effect card: the effect, who gets it, the targets (allies marked), Apply.
