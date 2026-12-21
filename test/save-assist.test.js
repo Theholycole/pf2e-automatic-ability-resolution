@@ -16,10 +16,10 @@ test("Join Us!: its DC 24 Will save on each revelry the d6 picks (follow-up audi
     for (const mode of p.modes) assert.deepEqual([mode.plan.resolution.check.statistic, mode.plan.resolution.check.against.value, mode.plan.resolution.check.basic], ["will", 24, false]);
 });
 
-test("Remove Face: what it needs first (impersonating a creature with a face) keeps it the GM's; one creature within 30 feet", () => {
+test("Remove Face: what it needs first (impersonating a creature with a face) the GM confirms before the card; then frightened 1 (2 on a critical failure) applied; one creature within 30 feet (follow-up audit C2)", () => {
     const face = plan(487);
-    assert.deepEqual([face.assist, face.recipient], [true, { count: 1, living: false, within: 30 }]);
-    assert.ok(Object.values(face.resolution.outcomes).every((row) => !row.effects.length));
+    assert.deepEqual([face.assist, face.recipient, face.requires, face.gateRequires], [undefined, { count: 1, living: false, within: 30 }, "It is Impersonating a creature with a face", true]);
+    assert.deepEqual([face.resolution.outcomes.failure.effects.map((effect) => `${effect.slug} ${effect.value}`), face.resolution.outcomes.criticalFailure.effects.map((effect) => `${effect.slug} ${effect.value}`)], [["frightened 1"], ["frightened 2"]]);
 });
 
 test("Flick Oil: one plain sentence of conditions, applied by degree, with its area and recharge", () => {

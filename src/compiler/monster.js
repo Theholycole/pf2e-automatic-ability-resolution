@@ -3131,6 +3131,110 @@ function compileModes(item, options) {
     return { builtin: "modes", actions: Number(item.system?.actions?.value) || 1, modes };
 }
 
+// (Follow-up audit C2, timers: what lasts until a time, a later check or the next Strike — Consume Poison's flat check at each turn's end, Thorned
+// Armor's flat check to move away, Temporal Eddies' afterimages until the end of its next turn, Designate Quarry's quarry, Brace Door's brace until
+// the start of its next turn, Freeze Blade's minute of slowing battleaxe hits, Whispering Scythe's soul for the next scythe Strike, Scorn Fate's
+// next roll, Whispers of Superiority's round (a minute on a critical failure), Remove Face's frightened once its requirement holds, Zagresh's
+// Gaze's 1d4 rounds of claws and jaws. Each from its own printed words, or null.)
+function timedReadings(item, actor) {
+    const type = item.system?.actionType?.value;
+    if (!["action", "reaction", "free"].includes(type)) return null;
+    const html = String(item.system?.description?.value ?? "");
+    const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+    const said = htmlToPlainText(html
+        .replace(/@(?:UUID|Compendium)\[[^\]]*\]\{([^}]*)\}/g, "$1")
+        .replace(/@Check\[(?:type:)?(\w+)\|dc:(\d+)[^\]]*\](?:\{[^}]*\})?( check\b)?/g, (_all, statistic, dc, check) => (statistic === "flat" ? `DC ${dc} flat check` : `DC ${dc} ${capital(statistic)}${check ?? ""}`))
+        .replace(/@Damage\[((?:[^[\]]|\[[^\]]*\])*)\](?:\{[^}]*\})?/g, (all) => readDamage(inlineTags(all, "Damage")[0] ?? "") ?? all)
+        .replace(/\[\[\/(?:r|gmr|br) ([^\]#]*?)(?: #[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_all, formula, label) => label ?? formula.trim())).replace(/\s+/g, " ").trim();
+    const owner = actor ?? item.actor ?? item.parent;
+    const self = { target: "self", range: null, area: null };
+    const none3 = () => ({ criticalSuccess: none(), success: none(), failure: none(), criticalFailure: none() });
+    const noted = (note) => ({ ...none(), noteEffects: [note] });
+    const automatic = (targeting, success, extra = {}) => ({ ...base(item), targeting, trigger: { event: "use" }, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { ...none3(), success } }, showNotes: true, ...extra });
+    const save = (targeting, statistic, dc, outcomes, extra = {}) => ({ ...base(item), targeting, trigger: { event: "use", ...(extra.immunity ? { immunity: extra.immunity } : {}) }, resolution: { kind: "save", check: { roll: "save", statistic: statistic.toLowerCase(), basic: false, against: { dc: "fixed", value: Number(dc) } }, sharedDamage: null, outcomes: { ...none3(), ...outcomes } }, showNotes: true, ...Object.fromEntries(Object.entries(extra).filter(([key]) => key !== "immunity")) });
+    const toggle = (item.system?.rules ?? []).find((rule) => rule?.key === "RollOption" && rule.toggleable && rule.option);
+    const optionRule = toggle ? [{ key: "RollOption", domain: toggle.domain ?? "all", option: toggle.option }] : [];
+    const strikes = [...(owner?.items ?? [])].filter((entry) => entry?.type === "melee");
+    const squash = (name) => String(name ?? "").toLowerCase().replace(/[^a-z]/g, "");
+    // Consume Poison.
+    const poison = /^The [\w' -]+? uses an Interact action to draw a dose of poison and eats it, gaining strength\. (.+?) At the end of each of (?:their|its|his|her) turns, the [\w' -]+? attempts a DC (\d+) flat check; on a success, this ability ends\.$/i.exec(said);
+    if (poison && optionRule.length) return automatic(self, noted({ label: "Consumed poison", text: poison[1], duration: null, saveEnds: { save: "flat", dc: Number(poison[2]) }, rules: optionRule }), {
+        notes: [`Its extra weapon die comes from this effect while it lasts; at the end of each of its turns a DC ${poison[2]} flat check ends it.`, "Which poison it eats, and that poison's effects on it, are the GM's."]
+    });
+    // Thorned Armor.
+    const thorns = /must attempt a DC (\d+) (Fortitude|Reflex|Will) save\. On a failure, it must attempt a DC (\d+) flat check to (move away from [^.]+)\. On a critical failure, this flat check increases to DC (\d+)\.$/i.exec(said);
+    if (thorns && type === "reaction") {
+        const tangled = (dc) => noted({ label: "Tangled in barbs", text: `It must succeed at a DC ${dc} flat check to ${thorns[4]}.`, duration: null });
+        return save({ target: "the triggering creature", range: null, area: null }, thorns[2], thorns[1], { failure: tangled(thorns[3]), criticalFailure: tangled(thorns[5]) }, {
+            recipient: { count: 1, living: false, within: null },
+            notes: ["How long the barbs hold isn't printed — the GM removes the effect (once it gets away)."]
+        });
+    }
+    // Temporal Eddies.
+    const eddies = /^Frequency once per (\d+) minutes Effect The [\w' -]+? Strides or Flies up to (?:their|its) Speed, (leaving behind [^.]+)\. Until the end of the [\w' -]+?['’]s next turn, (.+)$/i.exec(said);
+    if (eddies) return automatic(self, noted({ label: "Afterimages", text: `${capital(eddies[2])}. ${capital(eddies[3])}`, duration: readDuration("until the end of its next turn") }), {
+        notes: ["Move its token first: it Strides or Flies up to its Speed.", `Once per ${eddies[1]} minutes.`]
+    });
+    // Designate Quarry.
+    const quarry = /^The [\w' -]+? designates a single creature as (?:their|its) quarry and focuses (?:their|its) attention on that creature\. (.+?) Each day, the quarry can attempt a DC (\d+) (Fortitude|Reflex|Will) save; (a success breaks the connection and makes the creature immune to that [\w' -]+?['’]s Designate Quarry for 24 hours)\. The [\w' -]+? can only have one quarry at any given time\.$/i.exec(said);
+    if (quarry) return automatic({ target: "1 creature", range: null, area: null }, noted({ label: `Quarry of ${owner?.name ?? "its hunter"}`, text: quarry[1].replace(/^The [\w' -]+? must be able to see or hear the creature, or they must be tracking it\. /i, ""), duration: null }), {
+        recipient: { count: 1, living: false, within: null },
+        notes: [`It must see or hear the creature, or be tracking it.`, `Each day the quarry can attempt a DC ${quarry[2]} ${quarry[3]} save; ${quarry[4]} — the GM rolls it and removes the effect.`, "Only one quarry at a time: remove the earlier quarry's effect."]
+    });
+    // Brace Door.
+    const brace = /^The [\w' -]+? holds shut an adjacent door\. This ends the [\w' -]+?['’]s turn\. Until the start of its next turn, (.+)$/i.exec(said);
+    if (brace) return automatic(self, noted({ label: "Bracing the door", text: capital(brace[1]), duration: readDuration("until the start of its next turn") }), { notes: ["This ends its turn."] });
+    // Freeze Blade.
+    const freeze = /^The [\w' -]+? breathes on the blade of (?:their|its|his|her) (\w+), coating it in a layer of magical ice\. For (\d+) minutes?, the [\w' -]+?['’]s \1 Strikes gain the (\w+) trait, and creatures struck by the \1 are Slowed (\d+); at the end of each of their turns, the slowed creature can attempt a DC (\d+) (Fortitude|Reflex|Will) save to end the condition\.$/i.exec(said);
+    const blade = freeze ? strikes.find((entry) => squash(entry.name) === squash(freeze[1])) : null;
+    if (freeze && blade) {
+        const slowed = { ...base(item), targeting: { target: "the creature the Strike hits", range: null, area: null }, trigger: { event: "use" }, lockTargets: true, resolution: { kind: "check", check: { roll: "automatic", statistic: "automatic" }, sharedDamage: null, outcomes: { ...none3(), success: { ...none(), effects: [{ kind: "condition", slug: "slowed", value: Number(freeze[4]), duration: { mode: "unlimited", saveEnds: { save: freeze[6].toLowerCase(), dc: Number(freeze[5]) } } }] } } } };
+        return automatic(self, noted({ label: item.name, text: `Its ${blade.name} Strikes have the ${freeze[3]} trait; a creature they hit is slowed ${freeze[4]} (a DC ${freeze[5]} ${freeze[6]} save at the end of each of its turns ends it).`, duration: readDuration(`for ${freeze[2]} minute${freeze[2] === "1" ? "" : "s"}`), strikeRider: { strike: blade.name, plan: slowed } }), {
+            notes: [`Each ${blade.name} hit for ${freeze[2]} minute${freeze[2] === "1" ? "" : "s"} brings its slowed card. The ${freeze[3]} trait doesn't change its damage.`]
+        });
+    }
+    // Whispering Scythe.
+    const scythe = /^Trigger (.+?) Requirements (.+?) Effect [\w' -]+? draws the creature['’]s soul into (?:his|her|its|their) (\w+)\. The next time (?:he|she|it|they) makes? a \3 Strike, the soul is released and the Strike deals an extra (\S+) damage\. The \3 can hold only one soul at a time\.$/i.exec(said);
+    const reaper = scythe ? strikes.find((entry) => squash(entry.name) === squash(scythe[3])) : null;
+    if (scythe && reaper && optionRule.length && type === "reaction") return automatic(self, noted({ label: `A soul in the ${scythe[3]}`, text: `Its next ${reaper.name} Strike deals an extra ${scythe[4]} damage; then the soul is gone.`, duration: null, rules: optionRule, nextStrike: { strike: reaper.name } }), {
+        requires: scythe[2].replace(/\.$/, ""), gateRequires: true,
+        notes: [`Its die is in that Strike's damage roll; a miss releases the soul too.`, `One soul at a time: while it holds one, another does nothing — don't use it again until it's gone.`]
+    });
+    // Scorn Fate.
+    const scorn = /^The [\w' -]+? targets a creature (?:she|he|it|they) can see\. The creature must attempt a DC (\d+) (Fortitude|Reflex|Will) save\. On a failure, (the creature['’]s next roll is cursed\. If the result of the roll is a critical success, it becomes a regular success\. A success becomes a failure, and a failure becomes a critical failure)\. That creature is then temporarily immune to [\w' -]+? for 24 hours\.$/i.exec(said);
+    if (scorn) {
+        const cursed = noted({ label: "Cursed roll", text: `${capital(scorn[3].replace(/^the creature['’]s/i, "its"))}.`, duration: null });
+        return save({ target: "1 creature", range: null, area: null }, scorn[2], scorn[1], { failure: cursed, criticalFailure: cursed }, {
+            recipient: { count: 1, living: false, within: null }, immunity: readImmunity(html, [item.name, owner?.name]),
+            notes: ["The GM applies the curse to its next roll and then removes the effect."]
+        });
+    }
+    // Whispers of Superiority.
+    const whispers = /utters a few words to a non-frightened target within (\d+) feet that can hear (?:them|it|him|her), [^.]+\. The target creature must succeed at a DC (\d+) (Fortitude|Reflex|Will) save, or (it doesn['’]t count frightened creatures as allies and can['’]t Aid them or flank with them)\. This effect lasts for 1 round \(1 minute on a critical failure\)\.$/i.exec(said);
+    if (whispers) {
+        const scorned = (lasting) => noted({ label: "Scorns the frightened", text: `${capital(whispers[4].replace(/^it /, "It "))}.`, duration: readDuration(lasting) });
+        return save({ target: "1 creature", range: `${whispers[1]} feet`, area: null }, whispers[3], whispers[2], { failure: scorned("for 1 round"), criticalFailure: scorned("for 1 minute") }, {
+            recipient: { count: 1, living: false, within: Number(whispers[1]), without: "frightened" },
+            notes: ["Only a creature that can hear it."]
+        });
+    }
+    // Remove Face.
+    const face = /^Requirements (The [\w' -]+? is Impersonating a creature with a face) Effect [^.]*?\bmenace a creature within (\d+) feet\. The creature becomes Frightened (\d+) on a failed DC (\d+) (Fortitude|Reflex|Will) save \(Frightened (\d+) on a critical failure\)\.$/i.exec(said);
+    if (face) {
+        const frightened = (value) => ({ ...none(), effects: [{ kind: "condition", slug: "frightened", value: Number(value), duration: null }] });
+        return save({ target: "1 creature", range: `${face[2]} feet`, area: null }, face[5], face[4], { failure: frightened(face[3]), criticalFailure: frightened(face[6]) }, {
+            recipient: { count: 1, living: false, within: Number(face[2]) }, requires: face[1].replace(/^The [\w' -]+? is/i, "It is"), gateRequires: true
+        });
+    }
+    // Zagresh's Gaze.
+    const gaze = /^Frequency once per day Effect The [\w' -]+? (throws aside (?:her|his|its|their) weapons [^.]+)\. (?:She|He|It|They) attempts? a DC (\d+) (Fortitude|Reflex|Will) save\. On a success, (?:she|he|it|they) gains? access to (?:her|his|its|their) ([\w ,]+?) Strikes\. This effect lasts (\d+d\d+) rounds\.$/i.exec(said);
+    if (gaze) {
+        const access = noted({ label: item.name, text: `It can use its ${gaze[4]} Strikes.`, duration: { mode: "fixed", value: 1, valueRoll: gaze[5], unit: "rounds", expiry: "turn-start", anchor: "effect-start" } });
+        return save(self, gaze[3], gaze[2], { success: access, criticalSuccess: access }, { notes: [`Before its save, whatever the result: it ${gaze[1].replace(/\b(?:her|his|their)\b/g, "its")}.`, "Once per day."] });
+    }
+    return null;
+}
+
 // (Follow-up audit C1, choices, 2026-12-20.) Ways the creature picks or a die picks, written as "<p><strong>Name</strong> …</p>" paragraphs after one
 // save, or a skill check against a listed item's DC:
 // - Mirror Gaze: "Madam Skerzana chooses if she's showing the past or the future … must attempt a @Check[will|dc:26] save or become affected as
@@ -12212,7 +12316,7 @@ function compileAbilityText(source, { basicActions = {}, actor = null } = {}) {
     }
     if (slug === "engulf") return engulf(item, actor);
     // Used in one of several ways (two breath weapons): a plan for each.
-    const modes = wickedBite(item) ?? chosenWays(item, actor) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
+    const modes = wickedBite(item) ?? chosenWays(item, actor) ?? timedReadings(item, actor) ?? compileModes(item, { basicActions, actor }) ?? strideThenEither(item, basicActions) ?? eitherSpell(item, actor) ?? randomTable(item, actor, { basicActions });
     if (modes) return modes;
     // Damage by the number of actions spent (a troop's attacks): one plan, the damage for each count.
     const byActions = actionCountSave(item, actor) ?? flurryByActions(item, actor);

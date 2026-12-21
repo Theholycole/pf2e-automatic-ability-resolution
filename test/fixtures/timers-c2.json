@@ -1,0 +1,1007 @@
+{
+ "Consume Poison | Poison Eater": {
+  "pack": "agents-of-edgewatch-bestiary",
+  "creature": "Poison Eater",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "manipulate"
+  ],
+  "rules": [
+   {
+    "domain": "damage",
+    "key": "RollOption",
+    "label": "The Poison Eater has Consumed a Poison",
+    "option": "consume-poison",
+    "priority": 50,
+    "toggleable": true,
+    "value": true
+   },
+   {
+    "diceNumber": 1,
+    "key": "DamageDice",
+    "predicate": [
+     "consume-poison"
+    ],
+    "selector": "damage"
+   }
+  ],
+  "description": "<p>The poison eater uses an Interact action to draw a dose of poison and eats it, gaining strength.</p>\n<p>The poison-eater's Strikes deal two weapon dice of damage rather than one. The poison eater is affected by the consumed poison normally and, therefore, usually chooses poisons mitigated by their poison resistance and toxin-inured ability.</p>\n<p>At the end of each of their turns, the poison eater attempts a @Check[flat|dc:17|name:Consumed Poison Metabolizes] check; on a success, this ability ends.</p>",
+  "strikes": [
+   {
+    "name": "Dagger",
+    "traits": [
+     "agile",
+     "versatile-s"
+    ],
+    "bonus": 18,
+    "damage": [
+     {
+      "damage": "1d4+6",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Maul",
+    "traits": [
+     "magical",
+     "shove"
+    ],
+    "bonus": 19,
+    "damage": [
+     {
+      "damage": "1d12+6",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Dagger",
+    "traits": [
+     "agile",
+     "thrown-10",
+     "versatile-s"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "1d4+8",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Thorned Armor | The Foresworn": {
+  "pack": "hells-destiny-bestiary",
+  "creature": "The Foresworn",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Trigger</strong> A creature grapples the Foresworn or Strikes him with an unarmed or melee weapon without the reach trait</p><hr /><p><strong>Effect</strong> Barbs tangle the triggering creature's attacking limb, and it must attempt a @Check[reflex|dc:30] save. On a failure, it must attempt a @Check[flat|dc:5] to move away from the Foresworn. On a critical failure, this flat check increases to DC 10.</p>",
+  "strikes": [
+   {
+    "name": "War Flail",
+    "traits": [
+     "disarm",
+     "magical",
+     "sweep",
+     "trip"
+    ],
+    "bonus": 26,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "electricity"
+     },
+     {
+      "damage": "2d10+10",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Composite Shortbow",
+    "traits": [
+     "deadly-d10",
+     "magical",
+     "propulsive",
+     "reload-0"
+    ],
+    "bonus": 22,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "electricity"
+     },
+     {
+      "damage": "2d6+6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Temporal Eddies | Time Archdragon (Spellcaster)": {
+  "pack": "lost-omens-bestiary",
+  "creature": "Time Archdragon (Spellcaster)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "arcane",
+   "illusion"
+  ],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per 10 minutes</p><hr /><p><strong>Effect</strong> The dragon Strides or Flies up to their Speed, leaving behind afterimages of their past and future selves in each space they move through. Until the end of the dragon's next turn, they can use any of these spaces as the origin of their Strikes, spells, and other abilities. Observers also perceive the dragon in all these spaces simultaneously and must succeed at a @Check[flat|dc:15] to target the dragon or fail to affect it. A creature can take a concentrate action to attempt to identify the dragon's true location with a successful @Check[will|dc:46] save.</p>",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "magical",
+     "reach-25"
+    ],
+    "bonus": 41,
+    "damage": [
+     {
+      "damage": "4d12+20",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "magical",
+     "reach-20"
+    ],
+    "bonus": 43,
+    "damage": [
+     {
+      "damage": "4d10+20",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-15"
+    ],
+    "bonus": 43,
+    "damage": [
+     {
+      "damage": "4d8+20",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Temporal Eddies | Time Archdragon": {
+  "pack": "lost-omens-bestiary",
+  "creature": "Time Archdragon",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "arcane",
+   "illusion"
+  ],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per 10 minutes</p><hr /><p><strong>Effect</strong> The dragon Strides or Flies up to their Speed, leaving behind afterimages of their past and future selves in each space they move through. Until the end of the dragon's next turn, they can use any of these spaces as the origin of their Strikes, spells, and other abilities. Observers also perceive the dragon in all these spaces simultaneously and must succeed at a @Check[flat|dc:15] to target the dragon or fail to affect it. A creature can take a concentrate action to attempt to identify the dragon's true location with a successful @Check[will|dc:46] save.</p>",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "magical",
+     "reach-25"
+    ],
+    "bonus": 41,
+    "damage": [
+     {
+      "damage": "4d12+20",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "magical",
+     "reach-20"
+    ],
+    "bonus": 43,
+    "damage": [
+     {
+      "damage": "4d10+20",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-15"
+    ],
+    "bonus": 43,
+    "damage": [
+     {
+      "damage": "4d8+20",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Temporal Eddies | Time Dragon (Ancient, Spellcaster)": {
+  "pack": "lost-omens-bestiary",
+  "creature": "Time Dragon (Ancient, Spellcaster)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "arcane",
+   "illusion"
+  ],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per 10 minutes</p><hr /><p><strong>Effect</strong> The dragon Strides or Flies up to their Speed, leaving behind afterimages of their past and future selves in each space they move through. Until the end of the dragon's next turn, they can use any of these spaces as the origin of their Strikes, spells, and other abilities. Observers also perceive the dragon in all these spaces simultaneously and must succeed at a @Check[flat|dc:15] to target the dragon or fail to affect it. A creature can take a concentrate action to attempt to identify the dragon's true location with a successful @Check[will|dc:40] save.</p>",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "magical",
+     "reach-25"
+    ],
+    "bonus": 36,
+    "damage": [
+     {
+      "damage": "4d12+19",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "magical",
+     "reach-20"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d10+19",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-15"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d8+19",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Temporal Eddies | Time Dragon (Ancient)": {
+  "pack": "lost-omens-bestiary",
+  "creature": "Time Dragon (Ancient)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "arcane",
+   "illusion"
+  ],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per 10 minutes</p><hr /><p><strong>Effect</strong> The dragon Strides or Flies up to their Speed, leaving behind afterimages of their past and future selves in each space they move through. Until the end of the dragon's next turn, they can use any of these spaces as the origin of their Strikes, spells, and other abilities. Observers also perceive the dragon in all these spaces simultaneously and must succeed at a @Check[flat|dc:15] to target the dragon or fail to affect it. A creature can take a concentrate action to attempt to identify the dragon's true location with a successful @Check[will|dc:40] save.</p>",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "magical",
+     "reach-25"
+    ],
+    "bonus": 36,
+    "damage": [
+     {
+      "damage": "4d12+19",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "magical",
+     "reach-20"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d10+19",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-15"
+    ],
+    "bonus": 38,
+    "damage": [
+     {
+      "damage": "4d8+19",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Temporal Eddies | Time Dragon (Adult, Spellcaster)": {
+  "pack": "lost-omens-bestiary",
+  "creature": "Time Dragon (Adult, Spellcaster)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "arcane",
+   "illusion"
+  ],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per 10 minutes</p><hr /><p><strong>Effect</strong> The dragon Strides or Flies up to their Speed, leaving behind afterimages of their past and future selves in each space they move through. Until the end of the dragon's next turn, they can use any of these spaces as the origin of their Strikes, spells, and other abilities. Observers also perceive the dragon in all these spaces simultaneously and must succeed at a @Check[flat|dc:15] to target the dragon or fail to affect it. A creature can take a concentrate action to attempt to identify the dragon's true location with a successful @Check[will|dc:34] save.</p>",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "magical",
+     "reach-20"
+    ],
+    "bonus": 28,
+    "damage": [
+     {
+      "damage": "3d10+15",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "magical",
+     "reach-15"
+    ],
+    "bonus": 30,
+    "damage": [
+     {
+      "damage": "3d8+15",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-10"
+    ],
+    "bonus": 30,
+    "damage": [
+     {
+      "damage": "3d8+15",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Temporal Eddies | Time Dragon (Adult)": {
+  "pack": "lost-omens-bestiary",
+  "creature": "Time Dragon (Adult)",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "arcane",
+   "illusion"
+  ],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per 10 minutes</p><hr /><p><strong>Effect</strong> The dragon Strides or Flies up to their Speed, leaving behind afterimages of their past and future selves in each space they move through. Until the end of the dragon's next turn, they can use any of these spaces as the origin of their Strikes, spells, and other abilities. Observers also perceive the dragon in all these spaces simultaneously and must succeed at a @Check[flat|dc:15] to target the dragon or fail to affect it. A creature can take a concentrate action to attempt to identify the dragon's true location with a successful @Check[will|dc:34] save.</p>",
+  "strikes": [
+   {
+    "name": "Tail",
+    "traits": [
+     "magical",
+     "reach-20"
+    ],
+    "bonus": 28,
+    "damage": [
+     {
+      "damage": "3d10+15",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "magical",
+     "reach-15"
+    ],
+    "bonus": 30,
+    "damage": [
+     {
+      "damage": "3d8+15",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Claw",
+    "traits": [
+     "agile",
+     "magical",
+     "reach-10"
+    ],
+    "bonus": 30,
+    "damage": [
+     {
+      "damage": "3d8+15",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Designate Quarry | Eumenid": {
+  "pack": "myth-speaker-bestiary",
+  "creature": "Eumenid",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "concentrate",
+   "mental"
+  ],
+  "rules": [],
+  "description": "<p>The eumenid designates a single creature as their quarry and focuses their attention on that creature. The eumenid must be able to see or hear the creature, or they must be tracking it. As long as the eumenid has the creature as their quarry, the eumenid gains telepathy with that creature with unlimited range, even between planes. Each day, the quarry can attempt a @Check[will|dc:24] save; a success breaks the connection and makes the creature immune to that eumenid's Designate Quarry for 24 hours. The eumenid can only have one quarry at any given time.</p>",
+  "strikes": [
+   {
+    "name": "Spiked Chain",
+    "traits": [
+     "disarm",
+     "finesse",
+     "magical",
+     "reach-15",
+     "trip"
+    ],
+    "bonus": 17,
+    "damage": [
+     {
+      "damage": "2d6",
+      "damageType": "spirit"
+     },
+     {
+      "damage": "1d8+4",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Bola",
+    "traits": [
+     "nonlethal",
+     "ranged-trip",
+     "thrown-20"
+    ],
+    "bonus": 16,
+    "damage": [
+     {
+      "damage": "1d6+4",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Brace Door | Clockwork Door Warden": {
+  "pack": "outlaws-of-alkenstar-bestiary",
+  "creature": "Clockwork Door Warden",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p>The door warden holds shut an adjacent door. This ends the door warden's turn. Until the start of its next turn, as long as it remains functional and in the same square, other creatures trying to get through must succeed at a @Check[athletics|dc:21|traits:action:force-open] check to @UUID[Compendium.pf2e.actionspf2e.Item.SjmKHgI7a5Z9JzBx]{Force Open} the door.</p>",
+  "strikes": [
+   {
+    "name": "Fist",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 14,
+    "damage": [
+     {
+      "damage": "2d6+7",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Repeating Hand Crossbow",
+    "traits": [
+     "reload-0",
+     "repeating"
+    ],
+    "bonus": 12,
+    "damage": [
+     {
+      "damage": "1d6+3",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Brace Door | Compromised Door Warden": {
+  "pack": "outlaws-of-alkenstar-bestiary",
+  "creature": "Compromised Door Warden",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p>The door warden holds shut an adjacent door. This ends the door warden's turn. Until the start of its next turn, as long as it remains functional and in the same square, other creatures trying to get through must succeed at a @Check[athletics|dc:21|traits:action:force-open] check to @UUID[Compendium.pf2e.actionspf2e.Item.SjmKHgI7a5Z9JzBx]{Force Open} the door.</p>",
+  "strikes": [
+   {
+    "name": "Fist",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 14,
+    "damage": [
+     {
+      "damage": "2d6+7",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Repeating Crossbow",
+    "traits": [
+     "reload-0",
+     "repeating"
+    ],
+    "bonus": 12,
+    "damage": [
+     {
+      "damage": "1d8",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Freeze Blade | Graylok Gatebreaker": {
+  "pack": "quest-for-the-frozen-flame-bestiary",
+  "creature": "Graylok Gatebreaker",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p>The frost giant gatebreaker breathes on the blade of their battleaxe, coating it in a layer of magical ice. For 1 minute, the frost giant's battleaxe Strikes gain the cold trait, and creatures struck by the battleaxe are @UUID[Compendium.pf2e.conditionitems.Item.xYTAsEpcJE1Ccni3]{Slowed 1}; at the end of each of their turns, the slowed creature can attempt a @Check[fortitude|dc:23] save to end the condition.</p>",
+  "strikes": [
+   {
+    "name": "Foot",
+    "traits": [
+     "reach-10",
+     "unarmed"
+    ],
+    "bonus": 20,
+    "damage": [
+     {
+      "damage": "2d8+7",
+      "damageType": "bludgeoning"
+     }
+    ]
+   },
+   {
+    "name": "Battle Axe",
+    "traits": [
+     "magical",
+     "reach-10",
+     "sweep"
+    ],
+    "bonus": 20,
+    "damage": [
+     {
+      "damage": "2d8+9",
+      "damageType": "slashing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Whispering Scythe | Harlo Krant": {
+  "pack": "book-of-the-dead-bestiary",
+  "creature": "Harlo Krant",
+  "actions": null,
+  "actionType": "reaction",
+  "traits": [
+   "divine"
+  ],
+  "rules": [
+   {
+    "domain": "damage",
+    "key": "RollOption",
+    "option": "whispering-scythe",
+    "toggleable": true
+   },
+   {
+    "damageType": "void",
+    "diceNumber": 1,
+    "dieSize": "d6",
+    "key": "DamageDice",
+    "predicate": [
+     "whispering-scythe"
+    ],
+    "selector": "scythe-damage"
+   }
+  ],
+  "description": "<p><strong>Trigger</strong> An undead controlled by Krant and within 20 feet of him is destroyed</p>\n<p><strong>Requirements</strong> Krant is holding his scythe</p>\n<hr />\n<p><strong>Effect</strong> Krant draws the creature's soul into his scythe. The next time he makes a scythe Strike, the soul is released and the Strike deals an extra @Damage[1d6[void]] damage. The scythe can hold only one soul at a time.</p>",
+  "strikes": [
+   {
+    "name": "Scythe",
+    "traits": [
+     "deadly-d10",
+     "trip"
+    ],
+    "bonus": 12,
+    "damage": [
+     {
+      "damage": "1d10+8",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Fist",
+    "traits": [
+     "unarmed"
+    ],
+    "bonus": 12,
+    "damage": [
+     {
+      "damage": "1d8+8",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Scorn Fate | Path Maiden": {
+  "pack": "season-of-ghosts-bestiary",
+  "creature": "Path Maiden",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "curse",
+   "misfortune",
+   "occult"
+  ],
+  "rules": [],
+  "description": "<p>The path maiden targets a creature she can see. The creature must attempt a @Check[will|dc:32] save. On a failure, the creature's next roll is cursed. If the result of the roll is a critical success, it becomes a regular success. A success becomes a failure, and a failure becomes a critical failure. That creature is then temporarily immune to Scorn Fate for 24 hours.</p>",
+  "strikes": [
+   {
+    "name": "Apostate's Shroud",
+    "traits": [
+     "agile",
+     "finesse",
+     "magical"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "3d10+8",
+      "damageType": "mental"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Whispers of Superiority | Mateena Lumlin": {
+  "pack": "night-of-the-gray-death-bestiary",
+  "creature": "Mateena Lumlin",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "auditory",
+   "concentrate",
+   "mental"
+  ],
+  "rules": [],
+  "description": "<p>The director general utters a few words to a non-frightened target within 60 feet that can hear them, bolstering the target's indignation of cowards. The target creature must succeed at a @Check[will|dc:39] save, or it doesn't count frightened creatures as allies and can't Aid them or flank with them. This effect lasts for 1 round (1 minute on a critical failure).</p>",
+  "strikes": [
+   {
+    "name": "Sword Cane",
+    "traits": [
+     "agile",
+     "concealable",
+     "finesse"
+    ],
+    "bonus": 32,
+    "damage": [
+     {
+      "damage": "3d6+8",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Dagger",
+    "traits": [
+     "agile",
+     "thrown-10",
+     "versatile-s"
+    ],
+    "bonus": 32,
+    "damage": [
+     {
+      "damage": "2d4+8",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Dagger",
+    "traits": [
+     "agile",
+     "finesse",
+     "versatile-s"
+    ],
+    "bonus": 32,
+    "damage": [
+     {
+      "damage": "2d4+8",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Whispers of Superiority | Gray Gardener Director General": {
+  "pack": "night-of-the-gray-death-bestiary",
+  "creature": "Gray Gardener Director General",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [
+   "auditory",
+   "concentrate",
+   "mental"
+  ],
+  "rules": [],
+  "description": "<p>The director general utters a few words to a non-frightened target within 60 feet that can hear them, bolstering the target's indignation of cowards. The target creature must succeed at a @Check[will|dc:39] save, or it doesn't count frightened creatures as allies and can't Aid them or flank with them. This effect lasts for 1 round (1 minute on a critical failure).</p>",
+  "strikes": [
+   {
+    "name": "Sword Cane",
+    "traits": [
+     "agile",
+     "concealable",
+     "finesse"
+    ],
+    "bonus": 32,
+    "damage": [
+     {
+      "damage": "3d6+8",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Dagger",
+    "traits": [
+     "agile",
+     "thrown-10",
+     "versatile-s"
+    ],
+    "bonus": 32,
+    "damage": [
+     {
+      "damage": "2d4+8",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Dagger",
+    "traits": [
+     "agile",
+     "finesse",
+     "versatile-s"
+    ],
+    "bonus": 32,
+    "damage": [
+     {
+      "damage": "2d4+8",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Remove Face | Noppera-bo Trickster": {
+  "pack": "season-of-ghosts-bestiary",
+  "creature": "Noppera-bo Trickster",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "emotion",
+   "fear",
+   "mental",
+   "occult",
+   "visual"
+  ],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The noppera-bo trickster is Impersonating a creature with a face</p>\n<hr />\n<p><strong>Effect</strong> The noppera-bo trickster's facial features melt into nothingness, and they menace a creature within 30 feet. The creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} on a failed @Check[will|dc:17|options:inflicts:frightened] save (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure).</p>",
+  "strikes": [
+   {
+    "name": "Shortbow",
+    "traits": [
+     "deadly-d10",
+     "reload-0"
+    ],
+    "bonus": 8,
+    "damage": [
+     {
+      "damage": "1d6",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Shortsword",
+    "traits": [
+     "agile",
+     "finesse",
+     "versatile-s"
+    ],
+    "bonus": 8,
+    "damage": [
+     {
+      "damage": "1d6+1",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Remove Face | Noppera-bo Occultist": {
+  "pack": "season-of-ghosts-bestiary",
+  "creature": "Noppera-bo Occultist",
+  "actions": 2,
+  "actionType": "action",
+  "traits": [
+   "emotion",
+   "fear",
+   "mental",
+   "occult",
+   "visual"
+  ],
+  "rules": [],
+  "description": "<p><strong>Requirements</strong> The noppera-bo is Impersonating a creature with a face</p><hr /><p><strong>Effect</strong> The noppera-bo's facial features melt into nothingness, and they menace a creature within 30 feet. The creature becomes @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} on a failed @Check[will|dc:18|options:inflicts:frightened] save (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure).</p>",
+  "strikes": [
+   {
+    "name": "Staff",
+    "traits": [
+     "two-hand-d8"
+    ],
+    "bonus": 7,
+    "damage": [
+     {
+      "damage": "1d4+3",
+      "damageType": "bludgeoning"
+     }
+    ]
+   }
+  ],
+  "others": []
+ },
+ "Zagresh's Gaze | Oracle of Zagresh": {
+  "pack": "triumph-of-the-tusk-bestiary",
+  "creature": "Oracle of Zagresh",
+  "actions": 1,
+  "actionType": "action",
+  "traits": [],
+  "rules": [],
+  "description": "<p><strong>Frequency</strong> once per day</p><hr /><p><strong>Effect</strong> The oracle of Zagresh throws aside her weapons and focuses on the pure divine power of destruction. She attempts a @Check[will|dc:27] save. On a success, she gains access to her claw and jaws Strikes. This effect lasts [[/gmr 1d4 #rounds]]{1d4 rounds}.</p>",
+  "strikes": [
+   {
+    "name": "Claw",
+    "traits": [
+     "acid",
+     "agile",
+     "unarmed"
+    ],
+    "bonus": 20,
+    "damage": [
+     {
+      "damage": "2d8+6",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Javelin",
+    "traits": [
+     "thrown-30"
+    ],
+    "bonus": 21,
+    "damage": [
+     {
+      "damage": "2d6+6",
+      "damageType": "piercing"
+     }
+    ]
+   },
+   {
+    "name": "Orc Necksplitter",
+    "traits": [
+     "forceful",
+     "magical",
+     "sweep"
+    ],
+    "bonus": 23,
+    "damage": [
+     {
+      "damage": "2d8+6",
+      "damageType": "slashing"
+     }
+    ]
+   },
+   {
+    "name": "Jaws",
+    "traits": [
+     "acid",
+     "unarmed"
+    ],
+    "bonus": 20,
+    "damage": [
+     {
+      "damage": "2d8+6",
+      "damageType": "piercing"
+     }
+    ]
+   }
+  ],
+  "others": []
+ }
+}

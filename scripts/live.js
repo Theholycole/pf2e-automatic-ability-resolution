@@ -209,6 +209,7 @@ export function setUpLivePlay({ compileItem, basicActions, loaded }) {
         cardForSkillAction(message).catch((error) => console.error(`${MODULE_ID} | skill action card`, error));
         spendOffGuard(message).catch((error) => console.error(`${MODULE_ID} | spending off-guard`, error));
         toggleAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | putting a toggle back`, error));
+        nextStrikeAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | a released effect`, error));
         counterAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | a series' counter`, error));
         seriesAfterDamage(message).catch((error) => console.error(`${MODULE_ID} | a series' damage`, error));
     });
@@ -636,6 +637,9 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const refused = recipientRefusal(plan, item.name, sourceToken, chosenTargets);
         if (refused) { ui.notifications?.warn?.(refused); return; }
     }
+    // (Follow-up audit C2: a requirement the module can't see — Remove Face's "Impersonating a creature with a face", Whispering Scythe's "holding
+    // his scythe" — the GM says yes on its words first; no, and nothing is posted.)
+    if (plan?.gateRequires && plan.requires && !(await confirmPrinted(item, sourceToken, plan))) return;
     // (2026-10-27: a card turned back, plan.reflect — reflectCard, at the user's own targets.)
     if (plan?.reflect) {
         await reflectCard({ plan, item, userToken: sourceToken, targets: [...(chosenTargets ?? [])] });
@@ -2071,6 +2075,8 @@ function recipientRefusal(plan, name, source, tokens) {
         const traits = actor?.system?.traits?.value ?? [];
         if (rule.living && (mode ? mode !== "living" : traits.some((trait) => ["undead", "construct"].includes(trait)))) return `${name}: ${token.name ?? to.name} isn't a living creature.`;
         // (Position family, Solidify Mist: "a single Medium or smaller creature" — a known bigger one refused.)
+        // (Follow-up audit C2, Whispers of Superiority: "a non-frightened target" — one that has the condition refused.)
+        if (rule.without && (actor.hasCondition?.(rule.without) || (actor.conditions?.active ?? []).some((condition) => condition?.slug === rule.without))) return `${name}: ${token.name ?? to.name} is ${rule.without}.`;
         if (rule.maxSize && !fitsSize(actor.system?.traits?.size?.value, rule.maxSize)) return `${name}: ${token.name ?? to.name} is bigger than ${rule.maxSize}.`;
         if (rule.within != null && (!grid || (to.parent !== from.parent && to.parent?.id !== from.parent?.id) || !sameLevel(from, to) || distanceFeet(box(from, grid.size), box(to, grid.size), grid) > rule.within)) return `${name}: ${token.name ?? to.name} isn't ${what.replace(/^an? (living )?creature /, "")} of ${source?.name ?? "it"}, on its Level.`;
     }
@@ -2145,6 +2151,48 @@ async function boundHit(item, plan, sourceToken, prior) {
     return { token, hit: { turn: fresh.turn ?? null, strike: fresh.strike.name, outcome: fresh.context.outcome, total: roll?.total ?? null, natural: roll?.dice?.[0]?.total ?? null, dc: fresh.context.dc?.value ?? null, tokenUuid: uuidOf(token), actorUuid: token.actor.uuid, name: token.name ?? token.actor.name } };
 }
 
+// (Follow-up audit C2) Effects on a creature that ride its Strikes. strikeRider { strike, plan }: Freeze Blade's "creatures struck by the
+// battleaxe are slowed 1" — its card at each creature that Strike hits while the effect lasts. nextStrike { strike }: Whispering Scythe's soul,
+// "the next time he makes a scythe Strike, the soul is released" — gone with a miss; after a hit, gone once that Strike's damage is rolled
+// (nextStrikeAfterDamage), its die in that roll.
+const strikeKey = (name) => String(name ?? "").toLowerCase().replace(/[^a-z]/g, "");
+async function heldEffects(actor, strike, context, target, message) {
+    const name = strikeKey(strike?.name);
+    const hit = ["success", "criticalSuccess"].includes(context.outcome);
+    const sourceToken = message.token ?? null;
+    for (const effect of [...(actor.itemTypes?.effect ?? [])]) {
+        const flags = effect.flags?.[MODULE_ID] ?? {};
+        const rider = flags.strikeRider;
+        if (rider?.plan && hit && target?.actor && strikeKey(rider.strike) === name) {
+            const item = rider.ability ? await Promise.resolve(fromUuid(rider.ability)).catch(() => null) : null;
+            await postCard({ plan: rider.plan, item: item ?? { name: rider.abilityName ?? effect.name, uuid: null, actor }, sourceActor: actor, sourceToken, tokens: [target], rider: { strikeName: strike.name, cost: "free" } });
+        }
+        const next = flags.nextStrike;
+        if (next && !next.hit && strikeKey(next.strike) === name) {
+            if (hit) await effect.setFlag?.(MODULE_ID, "nextStrike", { ...next, hit: { origin: message.flags?.pf2e?.origin?.uuid ?? null, token: uuidOf(sourceToken), target: context.target?.token ?? null } });
+            else {
+                await actor.deleteEmbeddedDocuments("Item", [effect.id]);
+                await noteToGM(actor, sourceToken, [`<strong>${htmlEscape(next.ability ?? effect.name)}</strong>: released with that ${htmlEscape(strike.name)} Strike, which missed — gone.`]);
+            }
+        }
+    }
+}
+// (Follow-up audit C2: that Strike's damage roll — the same weapon, token and target — the effect it waited for gone after it.)
+export async function nextStrikeAfterDamage(message) {
+    const context = message.flags?.pf2e?.context;
+    if (context?.type !== "damage-roll") return;
+    const origin = message.flags?.pf2e?.origin?.uuid ?? null;
+    const actor = (origin ? fromUuidSync?.(origin)?.actor : null) ?? message.actor ?? null;
+    if (!actor?.itemTypes?.effect) return;
+    const token = uuidOf(message.token);
+    const target = context.target?.token ?? null;
+    const done = actor.itemTypes.effect.filter((effect) => {
+        const hit = effect.flags?.[MODULE_ID]?.nextStrike?.hit;
+        return hit && (!hit.origin || !origin || hit.origin === origin) && (!hit.token || !token || hit.token === token) && (!hit.target || !target || hit.target === target);
+    });
+    if (done.length) await actor.deleteEmbeddedDocuments("Item", done.map((effect) => effect.id));
+}
+
 // A follow-up's card: on the creature the monster's last Strike hit when that Strike allows it (its results by that Strike's
 // degree when they differ); otherwise on the GM's targets, a hit's results, with a line to check the requirement.
 async function followUpCard(item, plan, sourceToken, warning) {
@@ -2216,6 +2264,8 @@ export async function cardsForRiders(message) {
     // (Recheck 10: a Strike with no creature to find still comes between — the old hit is gone.)
     if (!target?.actor) lastStrikes.delete(actor.uuid);
     if (target?.actor) lastStrikes.set(actor.uuid, { message, actor, strike, target, targetToken, context, sourceToken: message.token ?? null, at: Date.now(), victim: { token: uuidOf(targetToken ?? target), actor: target.actor.uuid ?? null }, from: uuidOf(message.token), turn: turnKey(message.token) });
+    // (Follow-up audit C2: effects on it that ride its Strikes — Freeze Blade's, Whispering Scythe's.)
+    if (!character) await heldEffects(actor, strike, context, target, message).catch((error) => console.warn(`${MODULE_ID} | a held effect`, error));
     // (A poisoned weapon, batch 41: a weapon Strike, not an unarmed attack; it hits, or a critical miss wastes the poison.)
     const poisoned = pendingPoisons.get(actor.uuid);
     if (poisoned && Date.now() - poisoned.at <= ACTIVITY_WAIT && !(strike.system?.traits?.value ?? []).includes("unarmed")) {
@@ -4226,7 +4276,7 @@ async function noteEffect(actor, note, state) {
         // (2026-10-20: a note Effect may carry PF2e's own rules — a misfortune's RollTwice, Concealed while Invisible — then it's a real one; once:
         // for one roll, gone after it, scripts/escape.js.)
         // (2026-10-20: note.saveEnds, a new save at its turns that ends it — src/live/recurring.js, scripts/recurring.js.)
-        flags: { [MODULE_ID]: { note: { source: state.source.actorUuid }, ...(note.once ? { once: true } : {}), ...(note.delayedSave ? { delayedSave: { ...note.delayedSave, source: state.source.actorUuid, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(recurring ? { saveEnds: { ...recurring, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(lasting ? { whilePersistent: lasting } : {}), ...(escapeDC ? { escape: { dc: escapeDC, ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(inside ? { whileInside: inside } : {}) } },
+        flags: { [MODULE_ID]: { note: { source: state.source.actorUuid }, ...(note.once ? { once: true } : {}), ...(note.strikeRider ? { strikeRider: { ...note.strikeRider, ability: state.ability.uuid ?? null, abilityName: state.ability.name } } : {}), ...(note.nextStrike ? { nextStrike: { ...note.nextStrike, ability: state.ability.name } } : {}), ...(note.delayedSave ? { delayedSave: { ...note.delayedSave, source: state.source.actorUuid, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(recurring ? { saveEnds: { ...recurring, what: note.label ?? "the effect" }, ability: state.ability.name } : {}), ...(lasting ? { whilePersistent: lasting } : {}), ...(escapeDC ? { escape: { dc: escapeDC, ...(state.applicationId ? { restraint: state.applicationId } : {}) } } : {}), ...(inside ? { whileInside: inside } : {}) } },
         system: {
             description: { value: `<p>${escape(note.text)}${escape(recurringNote(recurring))}</p>${lasting && !/\bpersistent\b/i.test(note.text) ? `<p>It lasts while taking persistent ${escape(lasting)} damage.</p>` : ""}${escapeDC ? `<p>${escape(escapeWords({ dc: escapeDC }).trim())}</p>` : ""}${inside ? "<p>It lasts while it stays inside the area.</p>" : ""}<p>From <strong>${escape(state.ability.name)}</strong> (${escape(state.source.name)}).</p>` },
             duration,

@@ -222,6 +222,12 @@ async function press(message, action) {
     const actor = await fromUuid(state.actorUuid);
     if (!actor) return ui.notifications.warn("That creature isn't here.");
     if (!game.user.isGM && !actor.isOwner) return ui.notifications.warn(`Only ${state.name}'s owner or the GM rolls this.`);
+    // (Follow-up audit C2, Consume Poison: a flat check — PF2e's, a d20 alone against the DC.)
+    if (state.save === "flat") {
+        const { Check, CheckModifier } = game.pf2e ?? {};
+        if (!Check?.roll || !CheckModifier) return ui.notifications.warn("PF2e's check roller isn't available.");
+        return Check.roll(new CheckModifier(`${state.ability}: flat check`, { modifiers: [] }, []), { actor, type: "flat-check", identifier: `${PREFIX}${message.id}`, dc: { value: state.dc, label: `${state.ability} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
+    }
     const statistic = actor.saves?.[state.save] ?? actor.getStatistic?.(state.save);
     if (!statistic) return ui.notifications.warn(`${state.name} has no ${state.save} save.`);
     // (A delayed save's traits — the fumes' poison —, as the roll options PF2e's bonuses key on.)
