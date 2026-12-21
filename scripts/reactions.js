@@ -454,6 +454,28 @@ async function snagTrigger(token, combat, trigger, positions = [null]) {
     }
 }
 
+// Match the posted action, not a later damage or save message. A verbal
+// component can be suppressed, so even a spell post needs confirmation.
+async function disruptOffers(message, token, combat, context, origin) {
+    if (context?.type && !["action","spell-cast","skill-check"].includes(context.type)) return;
+    const action = message.item;
+    const spell = (origin?.type ?? action?.type) === "spell" && context?.type !== "skill-check";
+    const traits = [...(action?.system?.traits?.value ?? []), ...(context?.traits ?? []).map(t => t.name ?? t)];
+    const beyond = (action?.slug ?? action?.system?.slug) === "communicate-from-beyond" ||
+        action?.name === "Communicate from Beyond" || context?.options?.includes("action:communicate-from-beyond");
+    const vocal = spell || traits.some(t => t === "linguistic" || t === "vocal");
+    if (!beyond && !vocal) return;
+    for (const {token:monster, actor, reactions} of reactors(token.parent,combat)) {
+        if (actor.uuid === token.actor?.uuid || !sameLevel(monster,token)) continue;
+        for (const {item,plan} of reactions) {
+            if (!(beyond && plan.fieldAction === "beyond" || vocal && plan.fieldAction === "stifle")) continue;
+            if (feetBetween(monster,token,gridOf(token.parent)) > plan.recipient.within) continue;
+            await offer({ kind:"card", item, monster, actor, target:token, encounter:combat, confirm:plan.question,
+                trigger: beyond ? "attempted to Communicate from Beyond" : "attempted a vocal action or spell" });
+        }
+    }
+}
+
 async function onMessage(message) {
     if (message.flags?.[MODULE_ID]) return;
     const context = message.flags?.pf2e?.context;
@@ -462,6 +484,7 @@ async function onMessage(message) {
     const scene = token?.parent;
     const combat = scene && runningCombat(scene);
     if (!combat || !inEncounter(combat).has(token.id)) return;
+    await disruptOffers(message, token, combat, context, origin);
     if (["attack-roll", "spell-attack-roll", "damage-taken"].includes(context?.type))
         await woundTrigger(message, token, combat, context, origin);
     const rangedAttack = ["attack-roll", "spell-attack-roll"].includes(context?.type) &&

@@ -109,6 +109,55 @@ async function ruse(item, plan, rows) {
     }
 }
 
+// One secret check against each eligible observer's own DC. No public
+// "unnoticed" state: a different observer may have noticed the same act.
+async function observers(item, kind, rows, token) {
+    const verbal = kind === "verbal";
+    if (!await ask(item.name, verbal ? "Is its next action Casting a Spell with a verbal component?" :
+        "At most twelve words it heard in the last week?", "Yes", "Cancel")) return;
+    const watching = [];
+    for (const row of rows) {
+        if (verbal) {
+            const eligible = await ask(item.name, "Does it have cover or greater cover against " + row.name + ", or concealment from them?", "Include", "Skip");
+            if (eligible == null) return;
+            if (!eligible) continue;
+        }
+        watching.push(row);
+    }
+    if (!watching.length) return verbal ? tell("The verbal component can be removed for this spell. No observer check.") : warn("Choose the listeners.");
+    for (const row of watching) {
+        if (!await present(row)) return;
+        row.dc = dc(row.actor, "perception");
+        if (!Number.isFinite(row.dc)) return warn("Missing Perception DC for " + row.name + ".");
+    }
+    const roll = await check(item.actor, verbal ? "stealth" : "deception", watching[0].dc, { token });
+    if (!roll) return;
+    const lines = watching.map(row => {
+        const success = ["success","criticalSuccess"].includes(degreeFrom(roll.total, roll.dice?.[0]?.total, row.dc));
+        return row.name + " — " + (verbal ? (success ? "doesn't notice the casting" : "not concealed by this check") :
+            (success ? "indistinguishable sound" : "imitation unsuccessful"));
+    });
+    return tell(item.name + ". " + lines.join(". ") + (verbal ? ". Remove the verbal component for this spell only." :
+        ". No voice abilities, spells or automatic belief."));
+}
+
+async function sabotage(item, rows) {
+    if (!await ask(item.name, "Is the gunsmith holding a one-handed firearm with a hand free?", "Yes", "Cancel")) return;
+    const value = dc(item.actor, "crafting");
+    if (!Number.isFinite(value)) return warn("The gunsmith's Crafting DC is missing.");
+    await tell("The firearm automatically misfires on its next use unless repaired with Crafting DC " + value + ". Detection alone doesn't repair it.");
+    for (const row of rows) {
+        const detect = await ask(item.name, row.name + " — check for sabotage or attempt to reverse it?", "Detect", "Reverse");
+        if (detect == null || !await present(row)) return;
+        const roll = await check(row.actor, detect ? "perception" : "crafting", value, { token: row.token });
+        if (!roll) return;
+        const success = ["success","criticalSuccess"].includes(degreeFrom(roll.total, roll.dice?.[0]?.total, value));
+        await tell(row.name + (detect ? (success ? " detects the sabotage." : " doesn't detect it.") :
+            (success ? " reverses the sabotage. No automatic misfire." : " fails to reverse the sabotage.")));
+        if (!detect && success) return;
+    }
+}
+
 export function playSecret(item, plan, targets, sourceToken) {
     const token = sourceToken?.document ?? sourceToken;
     if (!game.user.isGM) return;
@@ -121,6 +170,8 @@ export function playSecret(item, plan, targets, sourceToken) {
     }
     const chosen = [...rows.values()];
     return serially("secret:" + actor.uuid, () => {
+        if (["words","verbal"].includes(plan.kind)) return observers(item, plan.kind, chosen, token);
+        if (plan.kind === "sabotage") return sabotage(item, chosen);
         if (plan.kind === "mimic") return mimic(item, plan, chosen, token);
         if (plan.kind === "size-up") return sizeUp(item, plan, chosen, token);
         return ruse(item, plan, chosen);

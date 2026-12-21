@@ -1,0 +1,2069 @@
+{
+  "236": {
+    "others": [
+      {
+        "_id": "BaHAyByHp2FbbPIV",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 200000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 8
+          },
+          "damageRolls": {
+            "r3cl5wUGDYZZgms8": {
+              "damage": "1d6+1",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "LKz2SRg3Lr03MXRk",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Jaws",
+        "sort": 100000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 8
+          },
+          "damageRolls": {
+            "QqBTuhsi9mIuY8vA": {
+              "damage": "1d8+1",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "finesse",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "n8oCyZ449dRTuGuc",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Mimicry",
+      "sort": 300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "interaction",
+        "description": {
+          "value": "<p>The troodon repeats up to twelve words it heard in the last week. If it succeeds at a @Check[deception|defense:perception] check against the listeners' Perception DC, the sound is indistinguishable from the original. The troodon can't duplicate voice-based abilities or spells, although it can mimic the verbal sounds of spellcasting.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Troodon",
+    "pack": "howl-of-the-wild-bestiary",
+    "level": 1
+  },
+  "305": {
+    "others": [
+      {
+        "_id": "8Q3k0Jc6ZChJC3d1",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "N3nNqO5Nw2DIFhrv"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Flintlock Pistol",
+        "sort": 700000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 7
+          },
+          "damageRolls": {
+            "rhu9itiqi3l3jix3jxox": {
+              "damage": "1d4",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": 40,
+            "max": null
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "concussive",
+              "fatal-d8",
+              "reload-1"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "oQn9MbofdpQllV9x",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fist",
+        "sort": 600000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 4
+          },
+          "damageRolls": {
+            "acuqpcu7e7zryqwtf35e": {
+              "damage": "1d4",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "finesse",
+              "nonlethal",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "yd3kEK21YknZLlcT",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.equipment-srd.Item.yd3kEK21YknZLlcT"
+        },
+        "img": "systems/pf2e/icons/equipment/alchemical-items/alchemical-bombs/alchemists-fire.webp",
+        "name": "Alchemist's Fire (Lesser)",
+        "sort": 100000,
+        "system": {
+          "baseItem": "alchemical-bomb",
+          "bonus": {
+            "value": 0
+          },
+          "bonusDamage": {
+            "value": 0
+          },
+          "bulk": {
+            "value": 0.1
+          },
+          "category": "martial",
+          "containerId": null,
+          "damage": {
+            "damageType": "fire",
+            "dice": 1,
+            "die": "d8",
+            "persistent": {
+              "faces": null,
+              "number": 1,
+              "type": "fire"
+            }
+          },
+          "description": {
+            "value": "<p><strong>Activate</strong> <span class=\"action-glyph\">A</span> Strike</p>\n<p>Alchemist's fire is a combination of volatile liquids that ignite when exposed to air. Alchemist's fire deals 1d8 fire damage, 1 persistent fire damage, and 1 fire splash damage.</p>"
+          },
+          "equipped": {
+            "carryType": "worn",
+            "handsHeld": 0,
+            "invested": null
+          },
+          "expend": 1,
+          "group": "bomb",
+          "hardness": 0,
+          "hp": {
+            "max": 0,
+            "value": 0
+          },
+          "level": {
+            "value": 1
+          },
+          "material": {
+            "grade": null,
+            "type": null
+          },
+          "price": {
+            "value": {
+              "gp": 3
+            }
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Core Rulebook"
+          },
+          "quantity": 1,
+          "range": 20,
+          "reload": {
+            "value": "-"
+          },
+          "rules": [],
+          "runes": {
+            "potency": 0,
+            "property": [],
+            "striking": 0
+          },
+          "size": "med",
+          "slug": "alchemists-fire-lesser",
+          "splashDamage": {
+            "value": 1
+          },
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "alchemical",
+              "bomb",
+              "consumable",
+              "fire",
+              "splash"
+            ]
+          },
+          "usage": {
+            "value": "held-in-one-hand"
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "weapon",
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "68ivw53rqkiw884q",
+      "img": "systems/pf2e/icons/actions/ThreeActions.webp",
+      "name": "Toss and Shoot",
+      "sort": 1100000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 3
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The gunner is holding a loaded firearm</p>\n<hr />\n<p><strong>Effect</strong> The gunner Interacts to draw an alchemist's fire, throws it at a point within 30 feet, and then shoots the bomb in midair. Creatures within a @Template[burst|distance:10]{10-foot radius} of the shot bomb must succeed at a @Check[reflex|dc:15] save or take the splash and persistent damage from the alchemist's fire.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Powderkeg Punk Gunner",
+    "pack": "outlaws-of-alkenstar-bestiary",
+    "level": 0
+  },
+  "309": {
+    "others": [
+      {
+        "_id": "KKkWifgG7SHLOwVt",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "zyo1tEI1ErNEoww4"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Jax",
+        "sort": 700000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "crack-shot"
+            ]
+          },
+          "bonus": {
+            "value": 18
+          },
+          "damageRolls": {
+            "kgaz0ak7adfu5zvyiioj": {
+              "damage": "2d6+4",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": 40,
+            "max": null
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "concussive",
+              "fatal-aim-d10",
+              "magical",
+              "reload-1"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "VfXe7V5ktIW7m0z9",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Jaws",
+        "sort": 600000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 15
+          },
+          "damageRolls": {
+            "op2y1mfa8mgmjjhwki3h": {
+              "damage": "1d8+7",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "suUb0kVpQj2xlW7a",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "zyo1tEI1ErNEoww4"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Jax",
+        "sort": 500000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 18
+          },
+          "damageRolls": {
+            "3bq8pq4w51r67gcmc740": {
+              "damage": "2d4+7",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "critical-fusion",
+              "finesse",
+              "forceful",
+              "magical",
+              "sweep"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "acOdiOCobE7ht9bU",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Howling Bullet",
+      "sort": 900000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> Palzu has rolled initiative but hasn't acted yet in combat</p>\n<hr />\n<p><strong>Effect</strong> Palzu lets loose a blood-curdling howl while firing his rifle, making the report sound unearthly and disturbing. Palzu makes a Jax Strike against a foe within 40 feet. On a hit, creatures in a @Template[emanation|distance:10] centered on the target hit must attempt a @Check[will|dc:26] save or become @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1}.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "fear"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Palzu",
+    "pack": "outlaws-of-alkenstar-bestiary",
+    "level": 8
+  },
+  "352": {
+    "others": [
+      {
+        "_id": "2aiKUon3GulChkhX",
+        "flags": {
+          "pf2e": {
+            "linkedWeapon": "DhRHSdAsRPpFV146"
+          }
+        },
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Dueling Pistol",
+        "sort": 500000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 8
+          },
+          "damageRolls": {
+            "MJPSPz8dOocly0et": {
+              "damage": "1d6+2",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": ""
+          },
+          "range": {
+            "increment": 60,
+            "max": null
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "concealable",
+              "concussive",
+              "fatal-d10",
+              "reload-1"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "Q9RYUErWjcFDBeM7",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fist",
+        "sort": 400000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 8
+          },
+          "damageRolls": {
+            "hn9tea6FcGLCnPJ0": {
+              "damage": "1d4+1",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "ORC",
+            "remaster": true,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "nonlethal",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "W3jGxbNNZU3alzxe",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Firearm Sabotage",
+      "sort": 900000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The gunsmith is wielding or holding a one-handed firearm and has a free hand</p><hr /><p><strong>Effect</strong> The gunsmith deftly makes a minor modification to a firearm that can be detected with a @Check[perception|against:crafting|rollerRole:target] check opposed by the gunsmith's Crafting DC. If the sabotage is not reversed with a successful Crafting check against the gunsmith's Crafting DC, the firearm automatically misfires the next time it is used (the flat check is an automatic failure; see the Misfires sidebar).</p>"
+        },
+        "publication": {
+          "license": "ORC",
+          "remaster": true,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "manipulate"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Gunsmith",
+    "pack": "pathfinder-npc-core",
+    "level": 1
+  },
+  "392": {
+    "others": [
+      {
+        "_id": "6nIv0OI76xRQBvEG",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Proboscis",
+        "sort": 3400000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 21
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d12+9",
+              "damageType": "slashing"
+            },
+            "1": {
+              "damage": "1d4",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "deadly-d12"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "73oN7130poosB0cM",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Tendril",
+        "sort": 3500000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 21
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d10+9",
+              "damageType": "slashing"
+            },
+            "1": {
+              "damage": "1d4",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "reach-10"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "vG13MKLFTfoDMIQt",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Thorn",
+        "sort": 3600000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 21
+          },
+          "damageRolls": {
+            "0": {
+              "damage": "2d4+9",
+              "damageType": "piercing"
+            },
+            "1": {
+              "damage": "1d4",
+              "damageType": "bleed"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": {
+            "increment": null,
+            "max": 60
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "uhTOSjCBo9dPMbpa",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Secret Spells",
+      "sort": 4300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>Qxal knows how to disguise the manifestations of their spellcasting to catch their foes off guard. If the next action they use is Casting a Spell that has a verbal component, they can remove the verbal component. This makes the spell quieter and allows them to cast it in areas where sound can't carry. Additionally, if Qxal has cover or greater cover against or is @UUID[Compendium.pf2e.conditionitems.Item.DmAIPqOBomZ7H95W]{Concealed} from one or more observers while Casting a Spell, they can attempt a @Check[stealth] check against one or more of those observers' Perception DC. If they succeed at their check against an observer's DC, that observer doesn't notice Qxal is casting a spell.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Qxal, The Thorned Monarch",
+    "pack": "pfs-season-2-bestiary",
+    "level": 9
+  },
+  "417": {
+    "others": [
+      {
+        "_id": "hkDg5DYYKcQmwvmZ",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Tail Slap",
+        "sort": 1000000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "grab"
+            ]
+          },
+          "bonus": {
+            "value": 12
+          },
+          "damageRolls": {
+            "y8omgb2c8lk3ang4qv01": {
+              "damage": "1d12+6",
+              "damageType": "bludgeoning"
+            },
+            "5o85vt7idrbhapz3pjin": {
+              "damage": "1d6",
+              "damageType": "spirit"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "chaotic",
+              "magical",
+              "reach-10"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "veY1ZKqgMKzfpSly",
+      "img": "systems/pf2e/icons/actions/Reaction.webp",
+      "name": "Discordant Diversion",
+      "sort": 1600000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "defensive",
+        "description": {
+          "value": "<p><strong>Trigger</strong> A creature within 30 feet attempts to Communicate from Beyond.</p>\n<hr />\n<p><strong>Effect</strong> A shimmer of distracting chaos flashes out from the pelagastr tail. Unless the triggering creature succeeds at a @Check[will|dc:19] save, the activity is disrupted.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Thick Pelagastr Tail",
+    "pack": "pfs-season-3-bestiary",
+    "level": 5
+  },
+  "419": {
+    "others": [
+      {
+        "_id": "hkDg5DYYKcQmwvmZ",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Tail Slap",
+        "sort": 800000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "grab"
+            ]
+          },
+          "bonus": {
+            "value": 10
+          },
+          "damageRolls": {
+            "y8omgb2c8lk3ang4qv01": {
+              "damage": "1d12+3",
+              "damageType": "bludgeoning"
+            },
+            "5o85vt7idrbhapz3pjin": {
+              "damage": "1d4",
+              "damageType": "spirit"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "chaotic",
+              "magical",
+              "reach-10"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "veY1ZKqgMKzfpSly",
+      "img": "systems/pf2e/icons/actions/Reaction.webp",
+      "name": "Discordant Diversion",
+      "sort": 1400000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "defensive",
+        "description": {
+          "value": "<p><strong>Trigger</strong> A creature within 30 feet attempts to Communicate from Beyond.</p>\n<hr />\n<p><strong>Effect</strong> A shimmer of distracting chaos flashes out from the pelagastr tail. Unless the triggering creature succeeds at a @Check[will|dc:17] save, the activity is disrupted.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Pelagastr Tail",
+    "pack": "pfs-season-3-bestiary",
+    "level": 3
+  },
+  "469": {
+    "others": [],
+    "item": {
+      "_id": "9o47ekgkdc945ugj",
+      "img": "systems/pf2e/icons/actions/Reaction.webp",
+      "name": "Stifle",
+      "sort": 300000,
+      "system": {
+        "actionType": {
+          "value": "reaction"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "defensive",
+        "description": {
+          "value": "<p><strong>Trigger</strong> A creature in the swarm's space attempts to Cast a Spell with a verbal component or attempts an action with the linguistic or vocal traits</p><hr />\n<p><strong>Effect</strong> The swarming hands clamp over the triggering creature's mouth, preventing it from vocalizing. The affected creature must succeed at a @Check[reflex|dc:22] save or the triggering action is disrupted.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": []
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Crawling Hand Swarm",
+    "pack": "quest-for-the-frozen-flame-bestiary",
+    "level": 5
+  },
+  "532": {
+    "others": [
+      {
+        "_id": "68hcqX4h4YdgWr9o",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fist",
+        "sort": 1200000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 12
+          },
+          "damageRolls": {
+            "i5fbgjw1zgotvbbzldkv": {
+              "damage": "1d8+8",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "cuI5TrIQCtm5H6Bt",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Club",
+        "sort": 1100000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 12
+          },
+          "damageRolls": {
+            "nusqnum0eomge4z5cy5v": {
+              "damage": "1d6+10",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": []
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "jjm9aum1hxm0xf4c",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Command Zombie",
+      "sort": 1500000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The zombie lord intones blasphemous words to gain control over a zombie they can see within 100 feet. A zombie that is mindless and not under someone else's control falls under their control automatically; otherwise, the zombie or its controller can attempt a @Check[will|dc:22] save to avoid it being controlled (whichever has the higher modifier). The target zombie is temporarily immune for 24 hours if successful. The attempt fails if the zombie is the same level as the zombie lord or higher</p>\n<p>The zombie remains controlled by the zombie lord until either is destroyed. A zombie lord can control up to 8 zombies at a time. If the zombie lord would control a number of zombies over this limit, they choose which to release.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "concentrate",
+            "divine",
+            "incapacitation"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Mumkuh",
+    "pack": "sky-kings-tomb-bestiary",
+    "level": 4
+  },
+  "556": {
+    "others": [
+      {
+        "_id": "InbOqflgAyisb22C",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.kdhbPaBMK1d1fpbA"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Telepathy 100 feet",
+        "sort": 2000000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Telepathy]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "telepathy",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "aura",
+              "magical"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      },
+      {
+        "_id": "hqn9qpyh7m66gsg2",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 1900000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": []
+          },
+          "bonus": {
+            "value": 32
+          },
+          "damageRolls": {
+            "NRLsxGyOTxqb3DmQ": {
+              "damage": "3d8+6",
+              "damageType": "slashing"
+            },
+            "axro9k1ki8kncjt5i3vl": {
+              "damage": "4d6",
+              "damageType": "mental"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "finesse",
+              "magical",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "wjm7wty7dc72fbgi",
+      "img": "systems/pf2e/icons/actions/ThreeActions.webp",
+      "name": "Project Calm",
+      "sort": 2500000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 3
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The contemplative mentor projects a field of perfect calm in a @Template[emanation|distance:60]{60-foot emanation}. All creatures within the area of effect must succeed at a @Check[will|dc:40] save or be unable to take hostile actions for 1 round.</p>\n<p>After using this ability, the contemplative is @UUID[Compendium.pf2e.conditionitems.Item.4D2KBtexWXa6oUMR]{Drained 1}, or increases its drained value by 1 if it was already drained. A contemplative mentor can't use this ability if its drained value is 3 or more.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "emotion",
+            "mental",
+            "occult"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Contemplative Mentor",
+    "pack": "strength-of-thousands-bestiary",
+    "level": 18
+  },
+  "575": {
+    "others": [
+      {
+        "_id": "b7598mb5v2o8l0eg",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Claw",
+        "sort": 900000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": []
+          },
+          "bonus": {
+            "value": 33
+          },
+          "damageRolls": {
+            "X9WyePOgBFLxDcSS": {
+              "damage": "3d12+12",
+              "damageType": "slashing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "magical",
+              "reach-15",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "qSDQgoXAtXlxB9Ul",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": "Compendium.pf2e.bestiary-ability-glossary-srd.Item.kdhbPaBMK1d1fpbA"
+        },
+        "img": "systems/pf2e/icons/actions/Passive.webp",
+        "name": "Telepathy 200 feet",
+        "sort": 1100000,
+        "system": {
+          "actionType": {
+            "value": "passive"
+          },
+          "actions": {
+            "value": null
+          },
+          "category": "interaction",
+          "description": {
+            "value": "<p>@Localize[PF2E.NPC.Abilities.Glossary.Telepathy]</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": "Pathfinder Bestiary"
+          },
+          "rules": [],
+          "slug": "telepathy",
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "aura",
+              "magical"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "vtu09hkvrs6w8zly",
+      "img": "systems/pf2e/icons/actions/OneAction.webp",
+      "name": "Possess Formian",
+      "sort": 1400000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 1
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>A formian queen transfers her consciousness to the body of any formian within range of her telepathy to whom she has a line of effect. As long as the queen's consciousness is outside her body, her body is @UUID[Compendium.pf2e.conditionitems.Item.fBnFDH2MTzgFijKf]{Unconscious} (though she is aware if any damage is dealt to it).</p>\n<p>An unwilling target can attempt a @Check[will|dc:38] saving throw to resist being possessed, but the queen's offspring are part of her hive mind and thus are almost always willing. The queen receives all sensory input from the target creature; she can speak through it, and she can use her own modifier for Intelligence-, Wisdom-, and Charisma-based skill checks.</p>\n<p>If the target creature is slain or moves to a different plane from the queen's body, the queen returns to her own body immediately and is @UUID[Compendium.pf2e.conditionitems.Item.dfCMdR4wnpbYNTix]{Stunned 1}; otherwise, she can return to her own body as a free action, ending the possession effect.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "incapacitation",
+            "mental",
+            "possession",
+            "primal"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Formian Queen",
+    "pack": "strength-of-thousands-bestiary",
+    "level": 17
+  },
+  "591": {
+    "others": [
+      {
+        "_id": "BKQy9dPbhIEeZwCE",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Tusks",
+        "sort": 1300000,
+        "system": {
+          "attackEffects": {
+            "value": []
+          },
+          "bonus": {
+            "value": 28
+          },
+          "damageRolls": {
+            "5wu6ukCXEIfCddSA": {
+              "category": "persistent",
+              "damage": "1d6",
+              "damageType": "bleed"
+            },
+            "UBas71Ycn5Dvs0IB": {
+              "damage": "3d6+11",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "deadly-d10",
+              "sweep"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "VDLpVPLsBOKvrTJ1",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Fist",
+        "sort": 1200000,
+        "system": {
+          "attackEffects": {
+            "value": [
+              "grab"
+            ]
+          },
+          "bonus": {
+            "value": 28
+          },
+          "damageRolls": {
+            "noGJYjevQTuS2QFa": {
+              "damage": "3d8+14",
+              "damageType": "bludgeoning"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "value": [
+              "agile",
+              "finesse",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "d0cBM4eNSHg14efM",
+      "img": "systems/pf2e/icons/default-icons/action.svg",
+      "name": "Revel in Destruction",
+      "sort": 1900000,
+      "system": {
+        "actionType": {
+          "value": "free"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p><strong>Requirements</strong> The Carcass Man's last action reduced a creature to 0 HP</p><hr /><p><strong>Effect</strong> The Carcass Man exults in his victory, painting his face in the creature's blood. He is @UUID[Compendium.pf2e.conditionitems.Item.nlCjDvLMf2EkV2dl]{Quickened} until the end of his next turn but can use this extra action only to Strike. Non-worshippers of Zagresh who witness the display must succeed at a @Check[will|dc:31] save or be @UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 1} (@UUID[Compendium.pf2e.conditionitems.Item.TBSHQspnbcqxsmjL]{Frightened 2} on a critical failure).</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "divine",
+            "emotion",
+            "fear",
+            "mental",
+            "visual"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "The Carcass Man",
+    "pack": "triumph-of-the-tusk-bestiary",
+    "level": 13
+  },
+  "594": {
+    "others": [
+      {
+        "_id": "73fsCGNUERkE3I1S",
+        "img": "systems/pf2e/icons/actions/OneAction.webp",
+        "name": "Hypnotic Stare",
+        "sort": 900000,
+        "system": {
+          "actionType": {
+            "value": "action"
+          },
+          "actions": {
+            "value": 1
+          },
+          "category": "offensive",
+          "description": {
+            "value": "<p>The Kurnugian jackal opens their third eye to look at a target within 30 feet that can see the jackal. That target takes a -2 penalty to Will saving throws until the end of the Kurnugian jackal's next turn. The Kurnugian jackal can maintain this stare against only one opponent at a time; if the jackal uses it on a second target, it ends for the first target. The jackal can dismiss it as a free action and use their Remove Memory ability if they so choose.</p>\n<p>@UUID[Compendium.pf2e.bestiary-effects.Item.qFDiWpzk8cuwQGyH]{Effect: Hypnotic Stare}</p>"
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "concentrate",
+              "divine",
+              "mental",
+              "visual"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "action",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      },
+      {
+        "_id": "YB4lJDTFGnMJZxPX",
+        "img": "systems/pf2e/icons/default-icons/melee.svg",
+        "name": "Jaws",
+        "sort": 700000,
+        "system": {
+          "attack": {
+            "value": ""
+          },
+          "attackEffects": {
+            "custom": "",
+            "value": [
+              "knockdown"
+            ]
+          },
+          "bonus": {
+            "value": 15
+          },
+          "damageRolls": {
+            "vwrh5idvdh6azfrky0l6": {
+              "damage": "2d6+5",
+              "damageType": "piercing"
+            }
+          },
+          "description": {
+            "value": ""
+          },
+          "publication": {
+            "license": "OGL",
+            "remaster": false,
+            "title": ""
+          },
+          "range": null,
+          "rules": [],
+          "slug": null,
+          "traits": {
+            "rarity": "common",
+            "value": [
+              "agile",
+              "unarmed"
+            ]
+          },
+          "_migration": {
+            "version": 0.959,
+            "previous": null
+          }
+        },
+        "type": "melee",
+        "_stats": {
+          "coreVersion": "14.361",
+          "systemId": "pf2e",
+          "systemVersion": "8.6.1",
+          "compendiumSource": null
+        },
+        "effects": []
+      }
+    ],
+    "item": {
+      "_id": "Nc23oEL8srJURx0P",
+      "img": "systems/pf2e/icons/actions/FreeAction.webp",
+      "name": "Remove Memory",
+      "sort": 1000000,
+      "system": {
+        "actionType": {
+          "value": "free"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "offensive",
+        "description": {
+          "value": "<p>The Kurnugian ends their Hypnotic Stare ability early, and just before this happens, the target must succeed at a @Check[will|dc:24] saving throw or forget any hostile activities the Kurnugian jackal performed against it.</p>"
+        },
+        "publication": {
+          "license": "OGL",
+          "remaster": false,
+          "title": ""
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "rarity": "common",
+          "value": [
+            "concentrate",
+            "divine",
+            "mental"
+          ]
+        },
+        "_migration": {
+          "version": 0.959,
+          "previous": null
+        }
+      },
+      "type": "action",
+      "_stats": {
+        "coreVersion": "14.361",
+        "systemId": "pf2e",
+        "systemVersion": "8.6.1",
+        "compendiumSource": null
+      },
+      "effects": []
+    },
+    "actor": "Kurnugian Jackal",
+    "pack": "troubles-in-otari-bestiary",
+    "level": 6
+  }
+}

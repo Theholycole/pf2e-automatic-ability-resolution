@@ -29,6 +29,7 @@ import { serially } from "./serial.js";
 import { chooseSkill, crackedGround, sharedEffect, setUpShared } from "./shared-actions.js";
 import { attachPrevious, followShadow, together, wirePrevious } from "./previous.js";
 import { linkedDamage, disrupt, endQi, startShadow, markShadow, shadowHit, raiseFear } from "./linked.js";
+import { playField } from "./field-actions.js";
 import { playSecret } from "./secret-checks.js";
 import { playObject, exitObject } from "./object-actions.js";
 import { postMoves, pressMove, pressTeleport, requiredMovesMade } from "./placement.js";
@@ -344,7 +345,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
     const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
-    if (secret && (plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
+    if (secret && (plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
     if (secret) state.gmOnly = true;
     if (stageOf) state.stageOf = stageOf;
     // (Recheck 3: the source's being hidden kept on the card — its token gone later, the card still doesn't name it.)
@@ -356,7 +357,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
         ...(secret ? { whisper: gms } : {}),
         flags: { [MODULE_ID]: { [FLAG]: state } }
     });
-    if (secret && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, Boolean(state.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
+    if (secret && !plan.defender && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, Boolean(state.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
     // (Recheck 16, save assist: the printed words, whole, to the GMs alone — beside the card, never on it.)
     if (card?.id && gmText) {
         const words = String(gmText).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
@@ -562,7 +563,7 @@ async function cardForAbility(message) {
         ui.notifications.warn("Use Capsize from the attacking token so its position is known.");
         return;
     }
-    if ((plan?.damageStrike || plan?.brutalDisarm || plan?.painfulWound || plan?.snagPenalty) && !message.token &&
+    if ((plan?.fieldAction || plan?.howl || plan?.builtin === "end-stare" || plan?.damageStrike || plan?.brutalDisarm || plan?.painfulWound || plan?.snagPenalty) && !message.token &&
         (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use the ability from its acting token.");
     const sourceToken = message.token ?? item.actor.getActiveTokens(true, true)[0] ?? null;
@@ -627,7 +628,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     // none left, nothing posted; spent only once its card is posted.)
     // (Recheck 65: the encounter the source token itself is in; the targets as pressed, captured before the queue and found again inside it;
     // the same eligibility as its offers — alive, above 0 HP, a reaction left.)
-    const encounter = !budget && plan?.trigger?.sustain && plan.trigger.reaction && item?.actor && sourceToken ? encounterOf(sourceToken) : null;
+    const encounter = !budget && (plan?.trigger?.sustain || plan?.fieldAction) && plan.trigger?.reaction && item?.actor && sourceToken ? encounterOf(sourceToken) : null;
     if (encounter) {
         const pressed = [...(targets ?? game.user.targets ?? [])].filter(Boolean).map((token) => token?.document?.uuid ?? token?.uuid).filter(Boolean);
         return serially(`reaction:${item.actor.uuid}`, async () => {
@@ -666,6 +667,15 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     if (item?.actor?.uuid && pendingActivities.get(item.actor.uuid)?.plan?.series && plan?.builtin !== "strike-activity") await retirePending(item.actor.uuid);
     if (plan?.linkedQi && toggleOn(item.actor, "damage", "disrupt-qi")) return ui.notifications.warn("Turn off the sheet's Disrupt Qi switch before using its card, to avoid duplicate damage.");
     if (plan?.bodyStrike) return bodyCard(item, plan, sourceToken, chosenTargets);
+    if (plan?.fieldAction || plan?.builtin === "end-stare") {
+        if (!isActiveGM()) return;
+        const made = await playField({
+            item, plan, source: sourceToken, targets: chosenTargets, refusal: recipientRefusal, post: postCard,
+            tell: noteToGM, around: areaRecipients, sameLevel, setCondition, timedCondition
+        });
+        if (budget && made?.id && plan.trigger?.reaction) await markUsed(item.actor, sourceToken.document ?? sourceToken, item.name, budget);
+        return made;
+    }
     if (plan?.builtin === "secret-check") return isActiveGM() ? playSecret(item, plan, chosenTargets, sourceToken) : null;
     if (plan?.previous) {
         if (!isActiveGM()) return;
@@ -1156,6 +1166,14 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const refused = recipientRefusal(plan, item.name, sourceToken, [...chosenTargets]);
         if (refused) { ui.notifications?.warn?.(refused); return; }
     }
+    if (plan?.howl) {
+        const encounter = encounterOf(sourceToken);
+        const victim = chosenTargets[0]?.actor?.uuid;
+        if (!encounter) return ui.notifications.warn("Howling Bullet requires rolled initiative.");
+        if (!await gmConfirms(item.name, "Has Palzu rolled initiative without acting yet in this combat?")) return;
+        if (encounter !== encounterOf(sourceToken) || !victim || chosenTargets[0]?.actor?.uuid !== victim ||
+            recipientRefusal(plan,item.name,sourceToken,chosenTargets)) return ui.notifications.warn("The encounter or target changed.");
+    }
     if (plan?.builtin === "strike-activity" && plan.atUse?.length) {
         const own = sourceToken ? [sourceToken.object ?? sourceToken] : [];
         const at = (card) => (card.self ? own : [...chosenTargets]);
@@ -1226,6 +1244,10 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
         const earlier = seriesCounters.get(item.actor.uuid);
         if (earlier && earlier.pending !== pendingActivities.get(item.actor.uuid)) await releaseCounter(item.actor, earlier.pending);
         if (plan.series?.hitCounter && pendingActivities.get(item.actor.uuid)?.at === at) await raiseHitCounter(item.actor, pendingActivities.get(item.actor.uuid), 0, item.name);
+        if (plan.howl) {
+            await noteToGM(item.actor, sourceToken, ["Make the ranged Jax Strike against the chosen foe. On a hit the emanation is centred on that foe."]);
+            return true;
+        }
         if (plan.damageStrike) {
             await noteToGM(item.actor, sourceToken, plan.notes);
             return true;
@@ -2715,7 +2737,7 @@ export async function cardsForRiders(message) {
         const granted = !["weapon", "melee"].includes(strike?.type) && !(pending.plan.strikeAssist && spellRoll) ? strikesFromOptions(options).find((each) => strikeMatches(pending.plan, each)) : null;
         const used = granted ? { name: granted.name.replace(/\b\w/g, (letter) => letter.toUpperCase()), system: strike?.system ?? {}, actor } : strike;
         // (Recheck 22: an any-Strike assist takes a weapon or natural Strike, never a spell's attack roll.)
-        const spellAttack = pending.plan.hitAction ? spellRoll || !["weapon", "melee"].includes(strike?.type) : pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
+        const spellAttack = (pending.plan.hitAction || pending.plan.howl) ? spellRoll || !["weapon", "melee"].includes(strike?.type) : pending.plan.strikeAssist && (spellRoll || (!granted && !["weapon", "melee"].includes(strike?.type)));
         // (Recheck 105: a series takes weapon or natural Strikes only, never a spell's attack roll; a Strike with another weapon ends it.)
         const seriesStrikeRoll = pending.plan.series && !spellRoll && ["weapon", "melee"].includes(strike?.type) && strikeMatches(pending.plan, strike);
         // (Recheck 106: any other attack between — a spell's too — ends it.)
@@ -3349,6 +3371,15 @@ async function resolveHit(message, pending, { actor, strike, target, targetToken
 }
 
 async function activityCard(message, pending, { actor, strike, target, targetToken, context }) {
+    if (pending.plan.howl) {
+        const source = message.token ?? pending.token;
+        const area = pending.plan.onHit.save;
+        if (recipientRefusal(pending.plan,pending.item.name,source,[target]))
+            return noteToGM(actor,source,["Check the original foe and range before resolving Howling Bullet by hand."]);
+        const tokens = areaRecipients({ targeting: { ...area.targeting, around:true } },targetToken ?? target);
+        if (!tokens?.length) return noteToGM(actor,source,["Nobody else is in the emanation."]);
+        return postCard({ plan:area, item:pending.item, sourceActor:actor, sourceToken:source, tokens });
+    }
     if (pending.plan.hitAction) return resolveHit(message, pending, { actor, strike, target, targetToken, context });
     // (Astra's C3 review, Running Poison Strike: "no effect on a Strike that already deals poison damage" — its Strike's own damage read.)
     const unless = pending.plan.onHit?.unlessType;
@@ -3512,7 +3543,14 @@ async function rollTarget(message, target) {
         return Check.roll(new CheckModifier(`${state.ability.name}: flat check`, { modifiers: [] }, []), { actor, type: "flat-check", ...secret, identifier, item, dc: { value: state.check.dc, label: `${state.ability.name} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
     }
     if (state.check.kind === "save") {
-        const statistic = actor?.getStatistic?.(state.check.statistic);
+        let roller = actor;
+        if (state.plan?.defender) {
+            const defender = await fromUuid(state.plan.defender.token);
+            if (!defender?.actor || defender.actor.uuid !== state.plan.defender.actor)
+                throw new Error("The controller changed. Check the defender before rolling.");
+            roller = defender.actor;
+        }
+        const statistic = roller?.getStatistic?.(state.check.statistic);
         // (2026-10-27: a Lore it hasn't — untrained, its Intelligence modifier.)
         if (!statistic && isLore(state.check.statistic)) return untrainedLore(actor, state, identifier, item, { value: state.check.dc, label: `${state.ability.name} DC` }, secret);
         if (!statistic) throw new Error(`${target.name} has no ${statisticLabel(state.check.statistic)}${["fortitude", "reflex", "will"].includes(state.check.statistic) ? " save" : ""}.`);
@@ -4847,7 +4885,7 @@ async function postPendingStages(message, state) {
 async function timedCondition(actor, slug, value, duration, state, { recurring = null } = {}) {
     const template = game.pf2e.ConditionManager.getCondition(slug);
     if (!template) return setCondition(actor, slug, value);
-    const combat = state.plan?.exposure === "focus" || state.plan?.snagPenalty ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
+    const combat = state.plan?.exposure === "focus" || state.plan?.fieldAction === "revel" || state.plan?.snagPenalty ? encounterOf(await fromUuid(state.source.tokenUuid)) : game.combat;
     const timed = duration.mode === "fixed";
     const rounds = timed ? turnRounds(duration, duration.anchor === "target-turn" ? actor.uuid : duration.anchor === "source-turn" ? state.source.actorUuid : null, combat) : -1;
     const origin = duration.anchor === "target-turn" ? actor.uuid : state.source.actorUuid;

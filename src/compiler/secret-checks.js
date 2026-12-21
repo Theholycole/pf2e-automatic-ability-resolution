@@ -2,6 +2,9 @@
 export function secretCheck(item) {
     const text = item.system?.description?.value ?? "";
     const plan = (kind, fields = {}) => ({ builtin: "secret-check", kind, ...fields });
+    if (/repeats up to twelve words.*last week.*@Check\[deception\|defense:perception\].*indistinguishable/is.test(text)) return plan("words");
+    if (/one-handed firearm.*free hand.*perception\|against:crafting.*successful Crafting check.*automatically misfires/is.test(text)) return plan("sabotage");
+    if (/next action.*verbal component.*cover or greater cover.*@Check\[stealth\].*Perception DC/is.test(text)) return plan("verbal");
     if (/@Check\[deception\] check against listeners['’] Will DC/i.test(text)
         && /\+4 bonus to this Deception check.*at least 10 minutes.*last 24 hours/i.test(text)) {
         const native = item.system.rules?.some(r => r.key === "FlatModifier" && [r.selector].flat().join() === "deception"

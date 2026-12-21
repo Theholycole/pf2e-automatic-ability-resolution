@@ -1,4 +1,5 @@
 import { damageCheckReading } from "./damage-check.js";
+import { fieldReading } from "./field-actions.js";
 // Monster abilities (NPC "action" items) as plans for the resolution core.
 //
 // - Glossary abilities (Grab, Knockdown, Push, Constrict, Frightful Presence,
@@ -12155,6 +12156,8 @@ function compileMonsterAbilityAt(source, options = {}) {
     if (secret) return secret;
     const damageCheck = source.type === "action" && damageCheckReading(source, base, none, options.basicActions);
     if (damageCheck) return damageCheck;
+    const field = source.type === "action" && fieldReading(source, options.actor ?? source.actor ?? source.parent, base, none);
+    if (field) return field;
     const linked = source.type === "action" && linkedReading(source, base, none);
     if (linked) return linked;
     const curse = source.type === "action" && curseReading(source, base, none);
