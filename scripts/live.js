@@ -59,6 +59,9 @@ export const stateOf = (message) => message?.getFlag?.(MODULE_ID, FLAG) ?? null;
 // another GM's client asks over the module's socket and waits for the answer. With no active GM, or on the active GM, here.
 const CHANNEL = `module.${MODULE_ID}`;
 const ANSWER_MS = 20000;
+// (Re-review 12-22: another GM's press runs on the active GM's client, and some ask there — a square to pick, a confirmation —; the presser waits
+// long enough for that, and the active GM is told whose press it is.)
+const PRESS_MS = 150000;
 const waiting = new Map();
 // (Other parts' card controls through the same writer — the swallow damage card's Apply: registerGMAction(name, (message, data) => …).)
 const GM_ACTIONS = new Map();
@@ -93,8 +96,8 @@ export function asGM(message, action, targetId, data) {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
             waiting.delete(id);
-            reject(new Error(`no answer from ${gm.name}; check the card before pressing again`));
-        }, ANSWER_MS);
+            reject(new Error(`no answer from ${gm.name} (anything to pick or confirm appears on their screen); check the card before pressing again`));
+        }, PRESS_MS);
         waiting.set(id, (answer) => {
             clearTimeout(timer);
             waiting.delete(id);
@@ -139,8 +142,8 @@ export function viaActiveGM(kind, message, payload = {}) {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
             waiting.delete(id);
-            reject(new Error(`no answer from ${gm.name}; check the card before pressing again`));
-        }, ANSWER_MS);
+            reject(new Error(`no answer from ${gm.name} (anything to pick or confirm appears on their screen); check the card before pressing again`));
+        }, PRESS_MS);
         waiting.set(id, (answer) => {
             clearTimeout(timer);
             waiting.delete(id);
@@ -162,7 +165,8 @@ function listenForPresses() {
             if (!sender?.isGM) error = "only a GM can use this control";
             else if (!message) error = "that card isn't there any more";
             else if (!run) error = `nothing handles ${request.kind}`;
-            else await Promise.resolve().then(() => run(message, { ...(request.payload ?? {}), fromUser: sender.id })).catch((caught) => (error = caught.message ?? String(caught)));
+            else if (sender.id !== game.user.id) ui.notifications?.info?.(`${sender.name} used a control on a card; anything it needs picked or confirmed asks you here.`);
+            if (!error) await Promise.resolve().then(() => run(message, { ...(request.payload ?? {}), fromUser: sender.id })).catch((caught) => (error = caught.message ?? String(caught)));
             game.socket.emit(CHANNEL, { type: "answer", id: request.id, to: sender?.id ?? senderId, error });
             return;
         }
@@ -172,7 +176,8 @@ function listenForPresses() {
         let error = null;
         if (!sender?.isGM) error = "only a GM can use this control";
         else if (!message) error = "that card isn't there any more";
-        else await serially(message, () => press(message, request.action, request.targetId, { ...(request.data ?? {}), fromUser: sender.id })).catch((caught) => (error = caught.message ?? String(caught)));
+        if (!error && sender.id !== game.user.id) ui.notifications?.info?.(`${sender.name} pressed a control on a card; anything it needs picked or confirmed asks you here.`);
+        if (!error) await serially(message, () => press(message, request.action, request.targetId, { ...(request.data ?? {}), fromUser: sender.id })).catch((caught) => (error = caught.message ?? String(caught)));
         game.socket.emit(CHANNEL, { type: "answer", id: request.id, to: sender?.id ?? senderId, error });
     });
 }
@@ -346,7 +351,11 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
     // speaker not named — so no hidden name reaches the players.)
     // (Recheck 4: a source hidden on an earlier card — its token since gone — stays hidden here: sourceHidden carried in.)
     const hiddenSource = Boolean(sourceHidden || hiddenTokenOf(sourceToken));
-    const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf);
+    // (Re-review 12-22: a secret check — PF2e's secret trait — on a card the players can read kept its result only behind a display filter,
+    // with the result in the message's content and flags all the same; its card is now the GMs', as a hidden creature's is — a save's owners
+    // get the mirror card to roll on, showing only "rolled" —, and the players a line that it was used.)
+    const secretTrait = Boolean(state.check?.secret) && !(gmOnly || hiddenSource || tokens.some(hiddenTokenOf));
+    const secret = gmOnly || hiddenSource || tokens.some(hiddenTokenOf) || secretTrait;
     if (secret && (plan.previous === "bond" || plan.special || plan.fieldAction || plan.brutalDisarm || plan.snagPenalty || plan.painfulWound || plan.dirtyBomb)) state.check.secret = true;
     if (secret) state.gmOnly = true;
     if (stageOf) state.stageOf = stageOf;
@@ -359,6 +368,7 @@ export async function postCard({ plan, item, sourceActor, sourceToken, tokens, r
         ...(secret ? { whisper: gms } : {}),
         flags: { [MODULE_ID]: { [FLAG]: state } }
     });
+    if (secretTrait && card?.id && state.check?.kind !== "save") await Promise.resolve(ChatMessage.create({ content: `<p><strong>${htmlEscape(item?.name ?? plan.source?.name ?? "")}</strong>: rolled in secret by the GM.</p>`, speaker: ChatMessage.getSpeaker({ actor: sourceActor, token: sourceToken ?? undefined }) })).catch(() => null);
     if (secret && !plan.defender && card?.id && state.check?.kind === "save") await postSaveMirror(card, state, tokens, gms, Boolean(state.sourceHidden)).catch((error) => console.warn(`${MODULE_ID} | save mirror`, error));
     // (Recheck 16, save assist: the printed words, whole, to the GMs alone — beside the card, never on it.)
     if (card?.id && gmText) {
@@ -569,11 +579,16 @@ async function cardForAbility(message) {
         (message.speaker?.token || item.actor.getActiveTokens(true, true).length !== 1))
         return ui.notifications.warn("Use the ability from its acting token.");
     const sourceToken = message.token ?? item.actor.getActiveTokens(true, true)[0] ?? null;
+    // (Re-review 12-22: this runs on the active GM's client; the targets are those of whoever used it — an assistant GM, a player who owns the
+    // creature — as card presses already are. Foundry keeps every user's targets on each client. None: this client's, as before.)
+    const author = message.author ?? null;
+    const usersTargets = author && author.id !== game.user.id ? [...(author.targets ?? [])].filter(Boolean) : [];
+    const targets = usersTargets.length ? usersTargets : null;
     // A random effect table (batch 255): its die rolled in chat, the way it picks played as the ability; a bomb's table, its row
     // the Strike's results on a hit; random Strikes, the ones the dice give, for the GM to roll from the sheet.
     if (plan?.builtin === "modes" && plan.random) {
         // (Recheck 46, Pick a Card: its one adjacent living creature first, before anything's drawn; each card then on it alone.)
-        const drawn = plan.recipient ? [...(game.user.targets ?? [])] : null;
+        const drawn = plan.recipient ? (targets ?? [...(game.user.targets ?? [])]) : null;
         if (drawn) {
             const refusal = recipientRefusal(plan, item.name, sourceToken, drawn);
             if (refusal) { ui.notifications?.warn?.(refusal); return; }
@@ -587,7 +602,7 @@ async function cardForAbility(message) {
         await rollsToChat(item, sourceToken, rolls, [...picks.map(({ face, way }) => `${face}: ${way?.name?.replace(/^[\d–-]+:\s*/, "") ?? "nothing happens"}`), ...(plan.notes ?? [])], { secret: Boolean(plan.random.gm) });
         for (const { way } of picks) {
             if (way?.plan && drawn) await playAbility(item, { ...way.plan, lockTargets: true }, sourceToken, drawn);
-            else if (way?.plan) await playAbility(item, way.plan, sourceToken);
+            else if (way?.plan) await playAbility(item, way.plan, sourceToken, targets);
             else if (way?.notes?.length && !way.again) await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${way.notes.join(" ")}`]);
         }
         return;
@@ -596,7 +611,7 @@ async function cardForAbility(message) {
         const roll = await new Roll(plan.randomOnHit.formula).evaluate();
         const rowed = withRow(plan, roll.total);
         await rollsToChat(item, sourceToken, [roll], [`${roll.total}: ${rowed.rowName ?? "nothing"}`]);
-        return playAbility(item, rowed, sourceToken);
+        return playAbility(item, rowed, sourceToken, targets);
     }
     if (plan?.builtin === "random-strikes") {
         const rolls = await Promise.all(Array.from({ length: plan.times ?? 1 }, () => new Roll(plan.formula).evaluate()));
@@ -607,7 +622,7 @@ async function cardForAbility(message) {
         await noteToGM(item.actor, sourceToken, [`<strong>${item.name}</strong>: ${made.length ? `${words}${made.length > 1 && made[0] !== made[1] ? ", in either order" : ""} — roll ${made.length > 1 ? "them" : "it"} from the sheet.` : "no Strike this time."}`]);
         return;
     }
-    return playAbility(item, plan, sourceToken);
+    return playAbility(item, plan, sourceToken, targets);
 }
 
 // The dice a random table rolled, in chat: each roll and what it picked.
@@ -3593,7 +3608,13 @@ async function rollTarget(message, target) {
     // (Recheck of cc18f10: the card's own secrecy kept apart — a GM rolling on a GM-only card, or a target hidden since; a player's save for its
     // own visible creature on the mirror card stays its own to see.)
     const hiddenSave = state.check.kind === "save" && ((state.gmOnly && game.user.isGM) || hiddenTokenOf(target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null));
-    const secret = state.check.secret || hiddenSave || (state.gmOnly && (state.plan?.sharedAction || state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind", rollMode: game.user.isGM ? "gmroll" : "blindroll" } : {};
+    // (Re-review 12-22: a check its creature rolls against a target — Grab, Trip, Shove, a skill check — on a GM-only card, or with its creature
+    // or its target hidden now: the GM's alone too, as a save is, and its DC not named after a hidden target.)
+    const hiddenSourceNow = state.check.kind !== "save" ? hiddenTokenOf(state.source.tokenUuid ? await fromUuid(state.source.tokenUuid).catch(() => null) : null) : false;
+    const hiddenTargetNow = state.check.kind !== "save" ? hiddenTokenOf(target.tokenUuid ? await fromUuid(target.tokenUuid).catch(() => null) : null) : false;
+    const hiddenCheck = state.check.kind !== "save" && Boolean(state.gmOnly || hiddenSourceNow || hiddenTargetNow);
+    const dcOwner = hiddenTargetNow ? "Its target" : target.name;
+    const secret = state.check.secret || hiddenSave || hiddenCheck || (state.gmOnly && (state.plan?.sharedAction || state.plan?.objectAction || state.plan?.exposure || state.plan?.shadow || state.plan?.shadowFear || state.plan?.illusionCost)) ? { messageMode: game.user.isGM ? "gm" : "blind", rollMode: game.user.isGM ? "gmroll" : "blindroll" } : {};
     // (Follow-up audit A4, Snuff: the target's flat check — PF2e's, a d20 alone, against the card's DC.)
     if (state.check.kind === "save" && state.check.statistic === "flat") {
         const { Check, CheckModifier } = game.pf2e ?? {};
@@ -3667,10 +3688,10 @@ async function rollTarget(message, target) {
             await bodyParticipants(state);
             return Check.roll(check, { actor: source, type: "attack-roll", identifier, item, dc: { value: target.dc }, options: new Set(["item:magical"]), domains: ["attack-roll"], traits: ["attack", "magical"], skipDialog: false, ...(state.gmOnly ? { messageMode: "gm" } : {}) });
         }
-        return Check.roll(check, { actor: source, type: "skill-check", identifier, item, dc: { value: target.dc, label: `${target.name}'s ${statisticLabel(state.check.against)} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true });
+        return Check.roll(check, { actor: source, type: "skill-check", identifier, item, dc: { value: target.dc, label: `${dcOwner}'s ${statisticLabel(state.check.against)} DC` }, options: new Set(), domains: [], traits: [], skipDialog: true, ...secret });
     }
     const statistic = source?.getStatistic?.(state.check.statistic);
-    const dcLabel = state.check.against ? `${target.name}'s ${statisticLabel(state.check.against)} DC` : `${state.ability.name} DC`;
+    const dcLabel = state.check.against ? `${dcOwner}'s ${statisticLabel(state.check.against)} DC` : `${state.ability.name} DC`;
     if (!statistic && isLore(state.check.statistic) && Number.isFinite(target.dc)) return untrainedLore(source, state, identifier, item, { value: target.dc, label: dcLabel }, secret);
     if (!statistic) throw new Error(`${state.source.name} has no ${statisticLabel(state.check.statistic)}.`);
     if (!Number.isFinite(target.dc)) throw new Error(`${target.name}'s ${statisticLabel(state.check.against)} DC is unknown.`);
@@ -5440,7 +5461,7 @@ function injectStyles() {
 .pf2e-aar-card .aar-success { color: #388e3c; }
 .pf2e-aar-card .aar-failure { color: #c62828; }
 .pf2e-aar-card .aar-criticalFailure { color: #b71c1c; font-weight: bold; }
-.pf2e-aar-card .aar-controls { display: flex; gap: 0.25rem; margin-top: 0.25rem; }
+.pf2e-aar-card .aar-controls { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
 .pf2e-aar-card .aar-applied li { font-size: 0.9em; }
 .pf2e-aar-card .aar-hint { font-size: 0.9em; font-style: italic; }
 .pf2e-aar-card .aar-warning { margin: 0.25rem 0; font-size: 0.9em; font-weight: bold; color: #b26a00; }

@@ -1,7 +1,7 @@
 {
   "id": "pf2e-automatic-ability-resolution",
   "title": "PF2e Automatic Ability Resolution",
-  "description": "Automates PF2e basic actions and monster abilities in Foundry and supports the Combat Simulator. Requires PF2e Resolution Core. Integrates with other modules in the Automatic Resolution suite when enabled.",
+  "description": "Automates PF2e basic actions, monster and hazard abilities and creature afflictions in Foundry, and supports the Combat Simulator. Requires PF2e Resolution Core. Other Automatic Resolution modules use its cards when both are enabled.",
   "version": "0.10.1",
   "url": "https://github.com/Theholycole/pf2e-automatic-ability-resolution",
   "manifest": "https://github.com/Theholycole/pf2e-automatic-ability-resolution/releases/latest/download/module.json",

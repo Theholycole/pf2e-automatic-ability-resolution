@@ -1,6 +1,6 @@
 # PF2e Automatic Ability Resolution
 
-The `pf2e-automatic-ability-resolution` Foundry module (milestone 3): automation for everything in PF2e that isn't a spell or an item (basic actions, class features, feats, monster abilities, afflictions). Items (consumables, weapons, armor, worn items) will get their own module later (the user, 2026-10-10). It compiles them into plans for `pf2e-resolution-core`, which resolves them for live play and the PF2e Combat Simulator, the same way the spell module does.
+The `pf2e-automatic-ability-resolution` Foundry module: automation for PF2e's basic actions, monster and hazard abilities and creature afflictions. It compiles them into plans for `pf2e-resolution-core`, which resolves them for live play (confirmation cards in the chat) and for the Combat Simulator. Character feats and items have their own modules (PF2e Automatic Feat Resolution, PF2e Automatic Item Resolution); each works without this one and uses its cards when it's active.
 
 - Plan and family order: [the simulator's docs/ability-module-plan.md](https://github.com/Theholycole/pf2e-combat-simulator/blob/main/docs/ability-module-plan.md)
 - Census of what there is to automate: [docs/census.md](docs/census.md), with raw data in `reports/census.json`
@@ -15,7 +15,11 @@ https://github.com/Theholycole/pf2e-automatic-ability-resolution/releases/latest
 
 It needs **PF2e Resolution Core**, which Foundry offers to install with it. Foundry 14 and the PF2e system 8.5 or later. For afflictions it hands the stages to the **Pseudo Afflictions** module when that's active. MIT licensed (see [LICENSE](LICENSE)); the Pathfinder rules text it reads comes from the PF2e system under Paizo's ORC license.
 
-**Status (2026-10-08): first slice, monster abilities.** See [docs/milestone-3.md](docs/milestone-3.md).
+**Status (2026-12-22): monster and hazard abilities play as confirmation cards.** The history below is how it got here; [docs/milestone-3.md](docs/milestone-3.md) has the first slice.
+
+- **Cards:** a monster's or hazard's ability used from its sheet posts a card with its targets (those of whoever used it), its check or save, and Apply. Every change is written by the active GM's client, one at a time per card, so two GMs or a GM and a player pressing at once apply it once.
+- **Hidden creatures:** a card whose creature or target is hidden goes to the GMs alone, and its rolls are the GM's alone.
+- **Several GMs:** another GM's press runs on the active GM's client; anything it needs picked or confirmed asks there, and that GM is told whose press it is.
 
 - **Basic actions** from PF2e's actions pack: Demoralize, Trip, Grapple, Shove, Escape, Disarm, Feint, Create a Diversion, Administer First Aid (to stabilize) and Reposition. They're read from PF2e's own text: the check against a DC, outcome sections, conditions, durations, push distances, and effects on the actor itself. Disarm, Feint, Create a Diversion and First Aid get their non-condition results (a dropped weapon, off-guard to one creature, stabilizing) from `checks.js`.
 - **Monster abilities:**
@@ -25,7 +29,7 @@ It needs **PF2e Resolution Core**, which Foundry offers to install with it. Foun
   - skill-check abilities
   - Swallow Whole, Trample, Stench, and creature afflictions with their stages (`afflictions.js`)
   - Ferocity, Rend, Sneak Attack, Pack Attack, Regeneration, Fast Healing, Draconic Frenzy, Pounce, Draconic Momentum and save bonuses against magic are flagged as builtins for the simulator to play (`builtins.js`)
-- Compiling Monster Core 1–2 and NPC Core gives 922 plans from 5,796 abilities, with 200 more built in and no errors. Live-play confirmation cards come later.
+- Compiling Monster Core 1–2 and NPC Core gives 922 plans from 5,796 abilities, with 200 more built in and no errors.
 - **Other publishers' monsters** (2026-10-10): the Battlezoo bestiaries by Roll For Combat (Bestiary, Strange and Unusual, Elemental Storm, and the Battle, Fairy, Leshy and Misfit dragons) compile like PF2e's own.
   - Their older inline syntax is read as PF2e's current syntax: `[[/r 2d6[fire]]]` damage rolls, `@Compendium[…]` links (by ID or by name), and "basic" written only in a check's label or before it.
   - Of their 4,910 abilities, 1,353 get a card and 571 are built in. Before, it was 1,221 and 562, and some of those plans were wrong.

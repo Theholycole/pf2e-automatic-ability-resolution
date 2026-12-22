@@ -111,7 +111,8 @@ Hooks.once("ready", () => {
 Hooks.once("init", () => registerReminderSetting());
 
 Hooks.once("ready", async () => {
-    await loadBasicActions();
+    // (Re-review 12-22: the API published first — basicActions is a getter, filled once they load below —, so the item and feat modules
+    // don't take this module for absent in the seconds its basic actions take to load.)
     const module = game.modules.get(MODULE_ID);
     // (zoneEvent: the zones' Region script behaviours call it, batch 256.)
     // (initiativeSkills, batch 302: the skills an ability names for its creature's own initiative — the simulator's.)
@@ -122,4 +123,5 @@ Hooks.once("ready", async () => {
     // (live.playAbility, 2026-10-30: the feat module's character feats, played as a monster's ability is: playAbility(item, plan, sourceToken,
     // targets).)
     if (module) module.api = Object.freeze({ get basicActions() { return basicActions; }, compileAbility: compileWithActor, initiativeSkills, zoneEvent, live: Object.freeze({ applyChange, postCard, playAbility, startZone, pickZone, startConjure, endZones, pickCreature, reflect: reflectCard }) });
+    await loadBasicActions();
 });
