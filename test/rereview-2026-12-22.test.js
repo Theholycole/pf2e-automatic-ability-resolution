@@ -21,7 +21,7 @@ test("a hidden target: the roll the GM's alone, and its DC not named after it", 
 test("an ability used from the sheet on the active GM's client takes the targets of whoever used it", async () => {
     const source = (await import("node:fs")).readFileSync(new URL("../scripts/live.js", import.meta.url), "utf8");
     const body = source.slice(source.indexOf("async function cardForAbility"), source.indexOf("export async function playAbility"));
-    assert.match(body, /message\.author/);
+    assert.match(body, /authorTargets\(message/);
     assert.match(body, /return playAbility\(item, plan, sourceToken, targets\);/);
 });
 
@@ -40,4 +40,16 @@ test("a secret-trait check's card is the GMs' (whispered), with a public line th
 test("card controls wrap on a narrow chat", async () => {
     const source = (await import("node:fs")).readFileSync(new URL("../scripts/live.js", import.meta.url), "utf8");
     assert.match(source, /\.aar-controls \{ display: flex; flex-wrap: wrap;/);
+});
+
+test("Astra's 12-22 recheck 3: a player's use with nothing targeted stays without targets; the GM's own use reads the GM's", async () => {
+    const { authorTargets } = await import("../scripts/live.js");
+    const gm = { id: "gm", targets: new Set(["Ally"]) };
+    assert.deepEqual(authorTargets({ author: { id: "p", targets: new Set() } }, gm), []);
+    assert.deepEqual(authorTargets({ author: { id: "p", targets: new Set(["Foe"]) } }, gm), ["Foe"]);
+    assert.equal(authorTargets({ author: gm }, gm), null);
+    const source = (await import("node:fs")).readFileSync(new URL("../scripts/live.js", import.meta.url), "utf8");
+    const body = source.slice(source.indexOf("async function cardForAbility"), source.indexOf("export async function playAbility"));
+    assert.match(body, /authorTargets\(message, game\.user\)/);
+    assert.doesNotMatch(body, /\.length \? \w+ : null/);
 });

@@ -559,6 +559,13 @@ export async function postEffectCard({ plan, item, sourceActor, sourceToken, tok
 }
 
 // A monster's or a hazard's ability, used from its sheet (PF2e's own message for the action).
+/** The targets of whoever used it: another user's, as they stand — an empty selection stays empty, never this GM's targets in its place
+ * (Astra's 12-22 recheck 3) —; this client's own use, null (this client's targets). */
+export function authorTargets(message, user) {
+    const author = message?.author ?? null;
+    return author && author.id !== user?.id ? [...(author.targets ?? [])].filter(Boolean) : null;
+}
+
 async function cardForAbility(message) {
     if (message.flags?.pf2e?.context?.type || stateOf(message)) return;
     const origin = message.flags?.pf2e?.origin;
@@ -581,9 +588,7 @@ async function cardForAbility(message) {
     const sourceToken = message.token ?? item.actor.getActiveTokens(true, true)[0] ?? null;
     // (Re-review 12-22: this runs on the active GM's client; the targets are those of whoever used it — an assistant GM, a player who owns the
     // creature — as card presses already are. Foundry keeps every user's targets on each client. None: this client's, as before.)
-    const author = message.author ?? null;
-    const usersTargets = author && author.id !== game.user.id ? [...(author.targets ?? [])].filter(Boolean) : [];
-    const targets = usersTargets.length ? usersTargets : null;
+    const targets = authorTargets(message, game.user);
     // A random effect table (batch 255): its die rolled in chat, the way it picks played as the ability; a bomb's table, its row
     // the Strike's results on a hit; random Strikes, the ones the dice give, for the GM to roll from the sheet.
     if (plan?.builtin === "modes" && plan.random) {
@@ -866,7 +871,7 @@ export async function playAbility(item, plan, sourceToken, targets = null, { bud
     }
     // A follow-up to a Strike (batch 36, "last action was a successful jaws Strike"): on the creature that Strike hit.
     if (plan?.resolution && plan.trigger?.followUp && (plan.trigger.event ?? "use") === "use") {
-        await followUpCard(item, plan, sourceToken, warning);
+        await followUpCard(item, plan, sourceToken, warning, targets);
         return;
     }
     // (Recheck 63, Perverse Prayer: a reaction whose other trigger the module can't see — a Sustain — played from the sheet at the GM's targets.)
@@ -2678,7 +2683,7 @@ async function soulAtDamage(actor, message, origin, token, target) {
 
 // A follow-up's card: on the creature the monster's last Strike hit when that Strike allows it (its results by that Strike's
 // degree when they differ); otherwise on the GM's targets, a hit's results, with a line to check the requirement.
-async function followUpCard(item, plan, sourceToken, warning) {
+async function followUpCard(item, plan, sourceToken, warning, targets = null) {
     const last = lastStrikes.get(item.actor.uuid);
     const fresh = last && Date.now() - last.at <= ACTIVITY_WAIT && last.target?.actor ? last : null;
     const fits = fresh && followUpFits(plan.trigger.followUp, { outcome: fresh.context.outcome, strikeName: fresh.strike.name, ranged: !!fresh.strike.isRanged, attackEffects: fresh.strike.system?.attackEffects?.value ?? [] });
@@ -2713,7 +2718,7 @@ async function followUpCard(item, plan, sourceToken, warning) {
     if (need.strict) { ui.notifications?.warn?.(`${item.name}: ${item.actor.name}'s last action wasn't a ${need.melee ? "melee " : ""}Strike that hit — it can't be used now.`); return null; }
     const strike = `${need.on?.length === 1 && need.on[0] === "criticalSuccess" ? "critical hit" : "hit"}${need.strike ? ` with its ${need.strike}` : ""}`;
     const unchecked = `No ${strike} just before was found: check ${item.name}'s requirement.`;
-    return postCard({ plan: followUpAsHit(plan), item, sourceActor: item.actor, sourceToken: token, tokens: [...game.user.targets], warning: [warning, unchecked].filter(Boolean).join(" ") });
+    return postCard({ plan: followUpAsHit(plan), item, sourceActor: item.actor, sourceToken: token, tokens: [...(targets ?? game.user.targets ?? [])].filter(Boolean), warning: [warning, unchecked].filter(Boolean).join(" ") });
 }
 
 // PF2e's built-in unarmed attack as a Strike to match against (strikeMatches): its name, melee, the unarmed trait; or null.
