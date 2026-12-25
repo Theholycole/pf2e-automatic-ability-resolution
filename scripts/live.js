@@ -4400,6 +4400,8 @@ async function applyCardNow(message) {
     // or temporary Hit Points were lost to it.)
     const ifHurt = new Set(state.plan?.conditionIfDamaged ?? []);
     if (ifHurt.size) result.changes.sort((a, b) => (a.op === "damage" ? 0 : 1) - (b.op === "damage" ? 0 : 1));
+    USES.delete(state);
+    cardUse(state, message.id);
     for (const change of result.changes) {
         if (ifHurt.size && change.op === "condition" && ifHurt.has(change.slug) && !(TAKEN.get(state)?.get(change.target) > 0)) {
             lines.push(`${state.targets.find((target) => target.id === change.target)?.name ?? "It"} took none of its damage: not ${change.slug}.`);
@@ -4690,6 +4692,17 @@ const hitPointsOf = (actor) => (Number(actor?.system?.attributes?.hp?.value) || 
 // Grease Snare's "clumsy 1 for 1 hour" stayed on for good).
 const TIMED_UNITS = ["rounds", "minutes", "hours", "days"];
 
+// (2026-12-25: a stand and its user share Hit Points, so one effect on both counts once. The Stand module knows it by the same `effectUse`
+// on each creature's damage: this card's id, and which of the creature's damages it is.)
+const USES = new WeakMap();
+let useSerial = 0;
+const cardUse = (state, id = null) => { if (!USES.has(state)) USES.set(state, { id: id ?? `${Date.now().toString(36)}.${++useSerial}`, counts: new Map() }); return USES.get(state); };
+function effectUse(state, kind, target) {
+    const use = cardUse(state), key = `${kind}:${target}`, n = use.counts.get(key) ?? 0;
+    use.counts.set(key, n + 1);
+    return `ability:${use.id}:${kind}:${n}`;
+}
+
 // One change from the core, applied in Foundry. Returns an extra line for the card, or null.
 // (2026-10-15: exported on the module api as api.live.applyChange for the item module's cards — run it on the active GM's client, with a state
 // { plan, ability: { name, uuid }, source: { actorUuid, tokenUuid, name }, targets: [{ id, actorUuid, tokenUuid, name }] }. Keep its
@@ -4719,7 +4732,7 @@ export async function applyChange(change, state) {
             const before = hitPointsOf(actor);
             // (2026-10-27: its roll options and the resistance and immunities it ignores, src/live/card.js damageExtras.)
             const { rollOptions, ...ignores } = damageExtras(state.plan);
-            const options = { damage: roll, token: token ?? undefined, item: item ?? undefined, ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores };
+            const options = { damage: roll, token: token ?? undefined, item: item ?? undefined, effectUse: effectUse(state, "damage", change.target), ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores };
             let receipt;
             if (held || state.plan?.illusionCost) receipt = await linkedDamage(actor, options);
             else await actor.applyDamage(options);
@@ -4759,7 +4772,7 @@ export async function applyChange(change, state) {
                 const roll = await new DamageRoll(`(${change.damage?.formula ?? dice ?? change.damage?.amount ?? 1})[${["persistent", change.damage?.type ?? "untyped", ...(change.damage?.materials ?? [])].join(",")}]`).evaluate();
                 // (Recheck 52: its first application with the card's damage options — an area's "area-damage" — as the damage change gets them.)
                 const { rollOptions, ...ignores } = damageExtras(state.plan);
-                const options = { damage: roll, token: token ?? undefined, ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores };
+                const options = { damage: roll, token: token ?? undefined, effectUse: effectUse(state, "persistent", change.target), ...(rollOptions ? { rollOptions: new Set(rollOptions) } : {}), ...ignores };
                 if (state.plan?.linkedQi) return disrupt(actor, state.plan.linkedQi, () => linkedDamage(actor, options));
                 await actor.applyDamage(options);
                 return null;
@@ -4917,14 +4930,19 @@ export async function applyChange(change, state) {
             // (2026-10-15: a dying creature healed to 1 HP or more loses Dying and Unconscious and gains Wounded — the core's dying recovery,
             // shared with the spell and item modules; PF2e leaves Dying to the table.)
             const wasDying = isDying(actor);
+            // (A stand and its user: what this effect already healed the other of them doesn't heal the Hit Points they share again.)
+            const share = await game.modules?.get?.("pf2e-stand-class-archetype")?.api?.shareHit?.(actor, -change.amount, effectUse(state, "heal", change.target)) ?? null;
             const hp = actor.system?.attributes?.hp ?? {};
             const value = Number(hp.value) || 0;
             const max = Number(hp.max) || value;
-            const healed = Math.min(change.amount, Math.max(0, max - value));
-            const excess = change.excessAsTemp ? change.amount - healed : 0;
+            const amount = share ? -share.delta : change.amount;
+            const healed = Math.min(amount, Math.max(0, max - value));
+            const excess = change.excessAsTemp ? amount - healed : 0;
             const update = { "system.attributes.hp.value": value + healed };
             if (excess > (Number(hp.temp) || 0)) update["system.attributes.hp.temp"] = excess;
-            await actor.update(update);
+            // (All of it counted already: the Hit Points stay as they are.)
+            if (share && !amount) delete update["system.attributes.hp.value"];
+            await actor.update(update, ...(share ? [share.options] : []));
             // (2026-12-20, Astra's full Ability review spec 2: the HP read back — a write that didn't land says so, no false receipt.)
             const after = Number(actor.system?.attributes?.hp?.value) || 0;
             if (healed > 0 && after !== value + healed) { change.failed = true; return `${target.name}'s healing couldn't be written (still ${after} Hit Points) — the GM heals it by hand`; }
@@ -5460,20 +5478,20 @@ function injectStyles() {
 .pf2e-aar-card header { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: baseline; margin-bottom: 0.25rem; }
 .pf2e-aar-card .aar-check, .pf2e-aar-card .aar-rider { font-size: 0.85em; opacity: 0.8; }
 .pf2e-aar-card ul { list-style: none; margin: 0.25rem 0; padding: 0; }
-.pf2e-aar-card .aar-target { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.15rem 0; border-bottom: 1px solid rgba(0,0,0,0.1); }
+.pf2e-aar-card .aar-target { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.15rem 0; border-bottom: 1px solid var(--color-border); }
 .pf2e-aar-card .aar-target button { flex: 0 0 auto; width: auto; line-height: 1.4; padding: 0 0.5rem; }
-.pf2e-aar-card .aar-criticalSuccess { color: #2e7d32; font-weight: bold; }
-.pf2e-aar-card .aar-success { color: #388e3c; }
-.pf2e-aar-card .aar-failure { color: #c62828; }
-.pf2e-aar-card .aar-criticalFailure { color: #b71c1c; font-weight: bold; }
+.pf2e-aar-card .aar-criticalSuccess { color: var(--color-pf-text-critical-success); font-weight: bold; }
+.pf2e-aar-card .aar-success { color: var(--color-pf-text-success); }
+.pf2e-aar-card .aar-failure { color: var(--color-pf-text-failure); }
+.pf2e-aar-card .aar-criticalFailure { color: var(--color-pf-text-critical-failure); font-weight: bold; }
 .pf2e-aar-card .aar-controls { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
 .pf2e-aar-card .aar-applied li { font-size: 0.9em; }
 .pf2e-aar-card .aar-hint { font-size: 0.9em; font-style: italic; }
-.pf2e-aar-card .aar-warning { margin: 0.25rem 0; font-size: 0.9em; font-weight: bold; color: #b26a00; }
+.pf2e-aar-card .aar-warning { margin: 0.25rem 0; font-size: 0.9em; font-weight: bold; }
 .pf2e-aar-card .aar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin: 0.25rem 0; font-size: 0.9em; }
 .pf2e-aar-card .aar-actions button { flex: 0 0 auto; width: auto; line-height: 1.4; padding: 0 0.6rem; }
 .pf2e-aar-card .aar-actions button[data-aar-action="move-pick"] { flex: 1 1 100%; width: auto; max-width: 100%; height: auto; min-height: 1.8em; white-space: normal; line-height: 1.3; padding: 0.15rem 0.6rem; }
-.pf2e-aar-card .aar-actions button.aar-chosen { font-weight: bold; opacity: 1; box-shadow: 0 0 0 2px #b26a00 inset; }
+.pf2e-aar-card .aar-actions button.aar-chosen { font-weight: bold; opacity: 1; outline: 1px solid var(--button-focus-outline-color); }
 .pf2e-aar-card .aar-modes { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .pf2e-aar-card .aar-modes button { max-width: 100%; overflow-wrap: anywhere; height: auto; min-height: 1.8em; white-space: normal; line-height: 1.3; }
 .pf2e-aar-card .aar-notes { margin: 0.25rem 0; padding-left: 1.1rem; font-size: 0.9em; }
